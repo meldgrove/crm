@@ -1,0 +1,33 @@
+# Adds a PostgreSQL 18 next to the application:
+#   docker compose -f compose.yaml -f compose.postgres.yaml up -d --build
+# Set DATABASE_URL=postgres://crm:<POSTGRES_PASSWORD>@postgres:5432/crm in .env.
+# Back up the `postgres` volume (docs/deployment.md).
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: crm
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:

@@ -1,0 +1,179 @@
+import { useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
+import type { ImportField, ImportRowResult, ImportRowStatus, ImportType } from "@crm/shared/api/imports";
+import { RECORD_PATHS } from "@crm/shared/entities";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useFormatter } from "@/hooks/use-me";
+import { useT } from "@/i18n";
+import { common } from "@/i18n/common";
+import { wizardMessages } from "./messages";
+
+export const PAGE_SIZE = 100;
+
+export type ResultFilter = "all" | "error" | "duplicate" | "valid";
+
+type Translate = (
+  key: keyof typeof wizardMessages.en & string,
+  params?: Record<string, string | number>,
+) => string;
+
+/** The messages of a row result, in the person's language (field labels from the field list). */
+export function rowMessages(result: ImportRowResult, t: Translate, fields: readonly ImportField[]): string[] {
+  if (result.status === "duplicate") {
+    const value = result.value;
+    if (result.duplicateOfRow !== null) {
+      return [
+        t(result.rule === "email" ? "dup_email_row" : "dup_name_row", { row: result.duplicateOfRow, value }),
+      ];
+    }
+    return [t(result.rule === "email" ? "dup_email_existing" : "dup_name_existing", { value })];
+  }
+  if (result.status !== "error") return [];
+  const labels = new Map(fields.map((field) => [field.id, field.label]));
+  const messages = Object.entries(result.fields).flatMap(([field, list]) =>
+    list.map((message) => (labels.has(field) ? `${labels.get(field)}: ${message}` : message)),
+  );
+  return messages.length > 0 ? messages : [result.message];
+}
+
+const BADGES: Record<ImportRowStatus, "default" | "secondary" | "destructive" | "outline"> = {
+  valid: "secondary",
+  created: "default",
+  duplicate: "outline",
+  error: "destructive",
+};
+
+function matches(result: ImportRowResult, filter: ResultFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "valid") return result.status === "valid" || result.status === "created";
+  return result.status === filter;
+}
+
+/** Row results with a filter and pages of 100 rows. */
+export function ReviewTable(props: {
+  type: ImportType;
+  results: readonly ImportRowResult[];
+  fields: readonly ImportField[];
+}) {
+  const t = useT(wizardMessages);
+  const tc = useT(common);
+  const format = useFormatter();
+  const [filter, setFilter] = useState<ResultFilter>("all");
+  const [page, setPage] = useState(1);
+  const filtered = useMemo(
+    () => props.results.filter((result) => matches(result, filter)),
+    [props.results, filter],
+  );
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const shown = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="import-filter">{t("show")}</Label>
+        <Select
+          value={filter}
+          onValueChange={(value) => {
+            setFilter(value as ResultFilter);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger id="import-filter" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(["all", "error", "duplicate", "valid"] as const).map((value) => (
+              <SelectItem key={value} value={value}>
+                {t(`filter_${value}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="max-h-[45vh] overflow-y-auto rounded-md border">
+        <Table>
+          <TableCaption className="sr-only">{t("resultsCaption")}</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-16">{t("row")}</TableHead>
+              <TableHead className="w-28">{t("result")}</TableHead>
+              <TableHead>{t("details")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={3} className="text-muted-foreground text-center">
+                  {t("noRows")}
+                </TableCell>
+              </TableRow>
+            ) : (
+              shown.map((result) => (
+                <TableRow key={result.row}>
+                  <TableCell className="tabular-nums">{format.number(result.row)}</TableCell>
+                  <TableCell>
+                    <Badge variant={BADGES[result.status]}>{t(`status_${result.status}`)}</Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words">
+                    <ul className="flex flex-col gap-0.5">
+                      {rowMessages(result, t, props.fields).map((message, index) => (
+                        <li key={index}>{message}</li>
+                      ))}
+                    </ul>
+                    {result.status === "duplicate" && result.existingId ? (
+                      <Link
+                        to={`/${RECORD_PATHS[props.type]}/${result.existingId}`}
+                        target="_blank"
+                        className="text-primary inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
+                      >
+                        {t("openExisting")}
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={current <= 1}
+          onClick={() => setPage(current - 1)}
+        >
+          {t("previousPage")}
+        </Button>
+        <p className="text-muted-foreground text-sm" aria-live="polite">
+          {tc("page", { page: format.number(current), pages: format.number(pages) })} ·{" "}
+          {tc("rows", { count: format.number(filtered.length) })}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={current >= pages}
+          onClick={() => setPage(current + 1)}
+        >
+          {t("nextPage")}
+        </Button>
+      </div>
+    </div>
+  );
+}

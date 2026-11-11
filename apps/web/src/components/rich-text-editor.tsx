@@ -1,0 +1,463 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import Placeholder from "@tiptap/extension-placeholder";
+import {
+  Bold,
+  Braces,
+  Heading2,
+  Heading3,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListOrdered,
+  Quote,
+  Redo2,
+  Strikethrough,
+  Underline as UnderlineIcon,
+  Undo2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { defineMessages, useT } from "@/i18n";
+import { common } from "@/i18n/common";
+import { cn } from "@/lib/utils";
+
+const messages = defineMessages({
+  en: {
+    toolbar: "Formatting",
+    bold: "Bold",
+    italic: "Italic",
+    underline: "Underline",
+    strike: "Strikethrough",
+    heading2: "Heading",
+    heading3: "Subheading",
+    bulletList: "Bulleted list",
+    orderedList: "Numbered list",
+    blockquote: "Quote",
+    link: "Link",
+    undo: "Undo",
+    redo: "Redo",
+    insertField: "Insert field",
+    fields: "Merge fields",
+    linkTitle: "Link",
+    linkText: "Links open in a new tab. Use https://, mailto: or a merge field such as {{unsubscribe.url}}.",
+    linkUrl: "Address",
+    linkInvalid: "Enter an address that starts with https://, http:// or mailto:",
+    removeLink: "Remove link",
+  },
+  de: {
+    toolbar: "Formatierung",
+    bold: "Fett",
+    italic: "Kursiv",
+    underline: "Unterstrichen",
+    strike: "Durchgestrichen",
+    heading2: "Überschrift",
+    heading3: "Zwischenüberschrift",
+    bulletList: "Aufzählung",
+    orderedList: "Nummerierte Liste",
+    blockquote: "Zitat",
+    link: "Link",
+    undo: "Rückgängig",
+    redo: "Wiederholen",
+    insertField: "Feld einfügen",
+    fields: "Platzhalter",
+    linkTitle: "Link",
+    linkText:
+      "Links öffnen sich in einem neuen Tab. Verwende https://, mailto: oder einen Platzhalter wie {{unsubscribe.url}}.",
+    linkUrl: "Adresse",
+    linkInvalid: "Gib eine Adresse ein, die mit https://, http:// oder mailto: beginnt",
+    removeLink: "Link entfernen",
+  },
+});
+
+/** A merge field the insert menu offers: inserted as `{{key}}`. */
+export type MergeFieldOption = { key: string; label: string; group?: string };
+
+const MERGE_FIELD_ONLY = /^\{\{[^{}]{1,100}\}\}$/;
+const SAFE_URL = /^(https?:\/\/|mailto:)/i;
+
+/** Whether a link target is allowed: http(s), mailto, or exactly one merge field. */
+export function isAllowedLink(url: string): boolean {
+  const value = url.trim();
+  return MERGE_FIELD_ONLY.test(value) || (SAFE_URL.test(value) && !/\s/.test(value));
+}
+
+/** Styles of rich text, in the editor and when showing stored rich text. */
+export const richTextClass = cn(
+  "text-sm leading-relaxed break-words",
+  "[&_p]:my-2 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0",
+  "[&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold",
+  "[&_h3]:mt-3 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold",
+  "[&_h4]:mt-3 [&_h4]:mb-1 [&_h4]:font-semibold",
+  "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_li_p]:my-0",
+  "[&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground",
+  "[&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2",
+  "[&_hr]:my-4 [&_hr]:border-border [&_img]:max-w-full",
+  "[&_table]:my-2 [&_table]:border-collapse [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1",
+);
+
+export type RichTextEditorProps = {
+  /** HTML; an empty editor reports "". */
+  value: string;
+  onChange: (html: string) => void;
+  /** Merge fields for the insert menu; without them the menu is hidden. */
+  mergeFields?: MergeFieldOption[];
+  placeholder?: string;
+  /** Id of the editable area, for `<label htmlFor>`. */
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  invalid?: boolean;
+  disabled?: boolean;
+  className?: string;
+  /** Tailwind min-height class of the writing area. */
+  minHeightClass?: string;
+};
+
+function LinkDialog(props: { editor: Editor; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const inputId = useId();
+  const [url, setUrl] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const { editor } = props;
+  const existing = editor.getAttributes("link").href as string | undefined;
+
+  useEffect(() => {
+    if (props.open) {
+      setUrl(existing ?? "");
+      setInvalid(false);
+    }
+  }, [props.open, existing]);
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    const href = url.trim();
+    if (!isAllowedLink(href)) {
+      setInvalid(true);
+      return;
+    }
+    const chain = editor.chain().focus().extendMarkRange("link");
+    if (editor.state.selection.empty && !existing) {
+      chain.insertContent({ type: "text", text: href, marks: [{ type: "link", attrs: { href } }] }).run();
+    } else {
+      chain.setLink({ href }).run();
+    }
+    props.onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={save} className="grid gap-4" noValidate>
+          <DialogHeader>
+            <DialogTitle>{t("linkTitle")}</DialogTitle>
+            <DialogDescription>{t("linkText")}</DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={invalid || undefined}>
+            <FieldLabel htmlFor={inputId}>{t("linkUrl")}</FieldLabel>
+            <Input
+              id={inputId}
+              value={url}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setInvalid(false);
+              }}
+              placeholder="https://"
+              inputMode="url"
+              spellCheck={false}
+              autoFocus
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? `${inputId}-error` : undefined}
+            />
+            {invalid ? (
+              <FieldDescription id={`${inputId}-error`} className="text-destructive">
+                {t("linkInvalid")}
+              </FieldDescription>
+            ) : null}
+          </Field>
+          <DialogFooter className="gap-2">
+            {existing ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="sm:mr-auto"
+                onClick={() => {
+                  editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                  props.onOpenChange(false);
+                }}
+              >
+                {t("removeLink")}
+              </Button>
+            ) : null}
+            <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>
+              {tc("cancel")}
+            </Button>
+            <Button type="submit">{tc("save")}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Toolbar(props: { editor: Editor; mergeFields?: MergeFieldOption[]; disabled?: boolean }) {
+  const t = useT(messages);
+  const { editor } = props;
+  const [linkOpen, setLinkOpen] = useState(false);
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current.isActive("bold"),
+      italic: current.isActive("italic"),
+      underline: current.isActive("underline"),
+      strike: current.isActive("strike"),
+      h2: current.isActive("heading", { level: 2 }),
+      h3: current.isActive("heading", { level: 3 }),
+      bulletList: current.isActive("bulletList"),
+      orderedList: current.isActive("orderedList"),
+      blockquote: current.isActive("blockquote"),
+      link: current.isActive("link"),
+      canUndo: current.can().undo(),
+      canRedo: current.can().redo(),
+    }),
+  });
+  const chain = () => editor.chain().focus();
+  const toggles = [
+    { key: "bold", icon: Bold, active: state.bold, run: () => chain().toggleBold().run() },
+    { key: "italic", icon: Italic, active: state.italic, run: () => chain().toggleItalic().run() },
+    {
+      key: "underline",
+      icon: UnderlineIcon,
+      active: state.underline,
+      run: () => chain().toggleUnderline().run(),
+    },
+    { key: "strike", icon: Strikethrough, active: state.strike, run: () => chain().toggleStrike().run() },
+    null,
+    {
+      key: "heading2",
+      icon: Heading2,
+      active: state.h2,
+      run: () => chain().toggleHeading({ level: 2 }).run(),
+    },
+    {
+      key: "heading3",
+      icon: Heading3,
+      active: state.h3,
+      run: () => chain().toggleHeading({ level: 3 }).run(),
+    },
+    null,
+    { key: "bulletList", icon: List, active: state.bulletList, run: () => chain().toggleBulletList().run() },
+    {
+      key: "orderedList",
+      icon: ListOrdered,
+      active: state.orderedList,
+      run: () => chain().toggleOrderedList().run(),
+    },
+    { key: "blockquote", icon: Quote, active: state.blockquote, run: () => chain().toggleBlockquote().run() },
+  ] as const;
+
+  const groups = new Map<string, MergeFieldOption[]>();
+  for (const field of props.mergeFields ?? []) {
+    const group = field.group ?? "";
+    groups.set(group, [...(groups.get(group) ?? []), field]);
+  }
+
+  return (
+    <div
+      role="toolbar"
+      aria-label={t("toolbar")}
+      className="bg-muted/40 flex flex-wrap items-center gap-0.5 border-b p-1"
+    >
+      {toggles.map((item, index) =>
+        item === null ? (
+          <Separator key={`separator-${index}`} orientation="vertical" className="mx-1 h-5" />
+        ) : (
+          <Toggle
+            key={item.key}
+            size="sm"
+            pressed={item.active}
+            onPressedChange={() => item.run()}
+            aria-label={t(item.key)}
+            title={t(item.key)}
+            disabled={props.disabled}
+          >
+            <item.icon />
+          </Toggle>
+        ),
+      )}
+      <Toggle
+        size="sm"
+        pressed={state.link}
+        onPressedChange={() => setLinkOpen(true)}
+        aria-label={t("link")}
+        title={t("link")}
+        disabled={props.disabled}
+      >
+        <LinkIcon />
+      </Toggle>
+      <Separator orientation="vertical" className="mx-1 h-5" />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("undo")}
+        title={t("undo")}
+        disabled={props.disabled || !state.canUndo}
+        onClick={() => chain().undo().run()}
+      >
+        <Undo2 />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("redo")}
+        title={t("redo")}
+        disabled={props.disabled || !state.canRedo}
+        onClick={() => chain().redo().run()}
+      >
+        <Redo2 />
+      </Button>
+      {props.mergeFields && props.mergeFields.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={props.disabled}>
+              <Braces />
+              {t("insertField")}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
+            {[...groups].map(([group, fields], index) => (
+              <div key={group || index}>
+                {index > 0 ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuLabel>{group || t("fields")}</DropdownMenuLabel>
+                {fields.map((field) => (
+                  <DropdownMenuItem
+                    key={field.key}
+                    onSelect={() => chain().insertContent(`{{${field.key}}}`).run()}
+                    className="flex flex-col items-start gap-0"
+                  >
+                    <span>{field.label}</span>
+                    <code className="text-muted-foreground text-xs">{`{{${field.key}}}`}</code>
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      <LinkDialog editor={editor} open={linkOpen} onOpenChange={setLinkOpen} />
+    </div>
+  );
+}
+
+/**
+ * The rich-text editor of templates, emails, mailings and event descriptions:
+ * bold, italic, underline, strikethrough, headings, lists, quotes, links,
+ * undo/redo and an optional merge-field menu. Controlled: `value` is HTML,
+ * `onChange` receives the new HTML (the server sanitizes it again).
+ */
+export function RichTextEditor(props: RichTextEditorProps) {
+  const { onChange } = props;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const lastEmitted = useRef(props.value);
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: { levels: [2, 3, 4] },
+        code: false,
+        codeBlock: false,
+        link: {
+          openOnClick: false,
+          autolink: true,
+          defaultProtocol: "https",
+          isAllowedUri: (url) => isAllowedLink(url),
+          HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
+        },
+      }),
+      Placeholder.configure({ placeholder: props.placeholder ?? "" }),
+    ],
+    content: props.value,
+    editable: !props.disabled,
+    editorProps: {
+      attributes: {
+        ...(props.id ? { id: props.id } : {}),
+        role: "textbox",
+        "aria-multiline": "true",
+        ...(props["aria-label"] ? { "aria-label": props["aria-label"] } : {}),
+        ...(props["aria-labelledby"] ? { "aria-labelledby": props["aria-labelledby"] } : {}),
+        ...(props["aria-describedby"] ? { "aria-describedby": props["aria-describedby"] } : {}),
+        ...(props.invalid ? { "aria-invalid": "true" } : {}),
+        class: cn(
+          richTextClass,
+          "px-3 py-2 outline-none",
+          props.minHeightClass ?? "min-h-48",
+          "[&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)]",
+        ),
+      },
+    },
+    onUpdate: ({ editor: current }) => {
+      // The editor keeps an empty paragraph after lists and quotes to type into; it is not content.
+      const html = current.isEmpty ? "" : current.getHTML().replace(/(<p><\/p>)+$/, "");
+      lastEmitted.current = html;
+      onChangeRef.current(html);
+    },
+  });
+
+  // A new value from outside (a template was chosen, the form was reset).
+  useEffect(() => {
+    if (!editor || props.value === lastEmitted.current) return;
+    lastEmitted.current = props.value;
+    editor.commands.setContent(props.value || "", { emitUpdate: false });
+  }, [editor, props.value]);
+
+  useEffect(() => {
+    if (editor && editor.isEditable === Boolean(props.disabled)) editor.setEditable(!props.disabled, false);
+  }, [editor, props.disabled]);
+
+  return (
+    <div
+      className={cn(
+        "border-input dark:bg-input/30 overflow-hidden rounded-md border shadow-xs",
+        "focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]",
+        props.invalid && "border-destructive",
+        props.disabled && "opacity-60",
+        props.className,
+      )}
+    >
+      {editor ? <Toolbar editor={editor} mergeFields={props.mergeFields} disabled={props.disabled} /> : null}
+      <EditorContent editor={editor} />
+    </div>
+  );
+}
+
+/** Shows stored rich text. Only for HTML the server sanitized (templates, notes, descriptions). */
+export function RichTextView(props: { html: string; className?: string }) {
+  return (
+    <div className={cn(richTextClass, props.className)} dangerouslySetInnerHTML={{ __html: props.html }} />
+  );
+}

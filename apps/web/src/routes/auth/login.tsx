@@ -1,0 +1,141 @@
+import { useState, type FormEvent } from "react";
+import { createRoute, Link, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
+import { Fingerprint, LogIn } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import { authClient } from "@/lib/auth-client";
+import { queryClient } from "@/lib/query";
+import { useT } from "@/i18n";
+import { rootRoute } from "../root";
+import { AuthLayout, authConfigQuery, useAuthConfig } from "./auth-layout";
+import { authMessages } from "./messages";
+import { redirect } from "@tanstack/react-router";
+
+const searchSchema = z.object({ redirect: z.string().optional() });
+
+/** Only same-site paths, never another origin. */
+export function safeRedirect(target: string | undefined): string {
+  return target && target.startsWith("/") && !target.startsWith("//") ? target : "/";
+}
+
+function LoginPage() {
+  const t = useT(authMessages);
+  const config = useAuthConfig();
+  const navigate = useNavigate();
+  const { redirect: target } = loginRoute.useSearch();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const done = async () => {
+    await queryClient.invalidateQueries();
+    await navigate({ to: safeRedirect(target) });
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    const result = await authClient.signIn.email({ email, password });
+    setPending(false);
+    if (result.error) {
+      // Rate-limited attempts say so; anything else stays vague on purpose.
+      setError(result.error.status === 429 ? t("tooManyAttempts") : t("invalidLogin"));
+      return;
+    }
+    if ((result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+      await navigate({ to: "/login/two-factor", search: { redirect: target } });
+      return;
+    }
+    await done();
+  };
+
+  const passkey = async () => {
+    setError(null);
+    const result = await authClient.signIn.passkey();
+    if (result?.error) setError(result.error.message ?? t("invalidLogin"));
+    else await done();
+  };
+
+  const sso = () =>
+    authClient.signIn.social({
+      provider: "oidc",
+      callbackURL: safeRedirect(target),
+      errorCallbackURL: "/login",
+    });
+
+  return (
+    <AuthLayout title={config ? t("signInTo", { name: config.organizationName }) : t("signIn")}>
+      <FieldGroup>
+        {config?.sso.enabled ? (
+          <Button type="button" variant="outline" onClick={() => void sso()}>
+            <LogIn />
+            {t("sso", { name: config.sso.name })}
+          </Button>
+        ) : null}
+        {config?.passwordLogin !== false ? (
+          <>
+            {config?.sso.enabled ? <FieldSeparator>{t("or")}</FieldSeparator> : null}
+            <form onSubmit={submit} className="grid gap-4" noValidate>
+              <Field>
+                <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  autoComplete="username webauthn"
+                  required
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </Field>
+              <Field data-invalid={Boolean(error)}>
+                <div className="flex items-center justify-between">
+                  <FieldLabel htmlFor="password">{t("password")}</FieldLabel>
+                  <Link
+                    to="/forgot-password"
+                    className="text-muted-foreground text-sm underline-offset-4 hover:underline"
+                  >
+                    {t("forgotPassword")}
+                  </Link>
+                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  aria-invalid={Boolean(error)}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+                {error ? <FieldError>{error}</FieldError> : null}
+              </Field>
+              <Button type="submit" disabled={pending || !email || !password}>
+                {pending ? <Spinner /> : null}
+                {pending ? t("signingIn") : t("signIn")}
+              </Button>
+            </form>
+            <Button type="button" variant="ghost" onClick={() => void passkey()}>
+              <Fingerprint />
+              {t("passkey")}
+            </Button>
+          </>
+        ) : null}
+      </FieldGroup>
+    </AuthLayout>
+  );
+}
+
+export const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  validateSearch: searchSchema,
+  beforeLoad: async ({ context }) => {
+    const config = await context.queryClient.ensureQueryData(authConfigQuery);
+    if (config.needsSetup) throw redirect({ to: "/setup" });
+  },
+  component: LoginPage,
+});

@@ -1,0 +1,127 @@
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { secureHeaders } from "hono/secure-headers";
+import { bodyLimit } from "hono/body-limit";
+import { OpenAPIHono } from "@hono/zod-openapi";
+import { ZodError } from "zod";
+import type { AppEnv } from "./env";
+import { AppError } from "./errors";
+import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
+import { idempotency } from "./idempotency";
+import { apiKeyRateLimit } from "../auth/api-keys";
+import { zodFieldErrors } from "./openapi";
+import { webApp } from "./static";
+import { auth } from "../auth/auth";
+import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
+import { API_MODULES } from "../modules";
+import health from "../modules/health/routes";
+import { publicNotFound, publicSite } from "../public";
+import { allowFormEmbedding, EMBEDDABLE_PATHS } from "../modules/forms/embed";
+import { mountMcp } from "../mcp/routes";
+import { logger } from "../logger";
+import { config } from "../config";
+
+export function createApp() {
+  const app = new Hono<AppEnv>();
+  app.use("*", requestId, requestLog);
+  // Before secureHeaders, so it can relax the frame policy of public form pages afterwards.
+  app.use(EMBEDDABLE_PATHS, allowFormEmbedding);
+  app.use(
+    "*",
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "https:"],
+        fontSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        objectSrc: ["'none'"],
+      },
+      referrerPolicy: "strict-origin-when-cross-origin",
+      crossOriginEmbedderPolicy: false,
+    }),
+  );
+
+  app.onError((error, c) => {
+    if (error instanceof AppError) {
+      return c.json(
+        { error: { code: error.code, message: error.message, fields: error.fields } },
+        error.status,
+      );
+    }
+    if (error instanceof ZodError) {
+      return c.json(
+        {
+          error: {
+            code: "validation_error",
+            message: "Check the highlighted fields",
+            fields: zodFieldErrors(error),
+          },
+        },
+        422,
+      );
+    }
+    if (error instanceof HTTPException) {
+      return c.json(
+        {
+          error: { code: error.status === 413 ? "payload_too_large" : "bad_request", message: error.message },
+        },
+        error.status,
+      );
+    }
+    logger.error({ err: error, requestId: c.get("requestId"), path: c.req.path }, "unhandled error");
+    return c.json({ error: { code: "internal_error", message: "Something went wrong. Try again." } }, 500);
+  });
+
+  app.route("/", health);
+
+  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+    // Replace any client-supplied value with the address the app trusts.
+    const headers = new Headers(c.req.raw.headers);
+    headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
+    const body = c.req.method === "GET" ? undefined : c.req.raw.body;
+    return auth().handler(
+      new Request(c.req.raw.url, {
+        method: c.req.method,
+        headers,
+        body,
+        duplex: "half",
+        signal: c.req.raw.signal,
+      } as RequestInit),
+    );
+  });
+
+  const api = new OpenAPIHono<AppEnv>();
+  api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);
+  // API keys: per-key rate limit, then Idempotency-Key replays (docs/api.md).
+  api.use("*", apiKeyRateLimit, idempotency);
+  for (const module of API_MODULES) api.route("/", module);
+  api.openAPIRegistry.registerComponent("securitySchemes", "session", {
+    type: "apiKey",
+    in: "cookie",
+    name: "crm.session_token",
+  });
+  api.openAPIRegistry.registerComponent("securitySchemes", "apiKey", { type: "http", scheme: "bearer" });
+  api.doc31("/openapi.json", {
+    openapi: "3.1.0",
+    info: {
+      title: `${config().APP_NAME} API`,
+      version: "1",
+      description:
+        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`.",
+    },
+    servers: [{ url: `${config().APP_URL}/api/v1` }],
+  });
+  app.route("/api/v1", api);
+  app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
+
+  mountMcp(app);
+  app.route("/", publicSite());
+  app.all("/public/*", publicNotFound);
+  app.route("/", webApp());
+  return app;
+}

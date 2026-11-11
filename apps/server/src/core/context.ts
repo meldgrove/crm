@@ -1,0 +1,38 @@
+import { roleAtLeast, type ApiScope, type Role } from "@crm/shared/roles";
+import type { Db } from "../db/client";
+import type { Principal, UserPrincipal } from "../auth/principal";
+import { forbidden } from "../http/errors";
+
+export type RequestInfo = { ip: string | null; userAgent: string | null; requestId: string };
+
+/**
+ * Everything a service needs: the database, who is acting, and request
+ * metadata for the audit log. Routes build it with `ctx(c)`; jobs build it
+ * with `systemContext()`.
+ */
+export type ServiceContext = { db: Db; principal: Principal; request?: RequestInfo };
+
+/** Throws 403 unless the principal has at least `role`. */
+export function requireRole(ctx: ServiceContext, role: Role) {
+  if (!roleAtLeast(ctx.principal.role, role)) throw forbidden();
+}
+
+/** Throws 403 unless the principal may perform `scope`. People have every scope; API keys only granted ones. */
+export function requireScope(ctx: ServiceContext, scope: ApiScope) {
+  if (ctx.principal.kind === "api_key" && !ctx.principal.scopes.includes(scope)) {
+    throw forbidden(`This API key lacks the ${scope} scope`);
+  }
+}
+
+/** For account and administration endpoints that API keys must never use. */
+export function requireUser(ctx: ServiceContext): UserPrincipal {
+  if (ctx.principal.kind !== "user") throw forbidden("Only signed-in people can do this");
+  return ctx.principal;
+}
+
+/** Signed-in administrator (never an API key). */
+export function requireAdmin(ctx: ServiceContext): UserPrincipal {
+  const user = requireUser(ctx);
+  if (user.role !== "admin") throw forbidden();
+  return user;
+}

@@ -1,0 +1,30 @@
+import path from "node:path";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { runMigrations } from "graphile-worker";
+import { config } from "../config";
+import { SERVER_ROOT } from "../paths";
+import { getDb, getPool } from "./client";
+import { logger } from "../logger";
+
+export function migrationsFolder(): string {
+  return config().MIGRATIONS_DIR ?? path.join(SERVER_ROOT, "drizzle");
+}
+
+/**
+ * Applies the SQL migrations and the job queue's own schema. Runs under an
+ * advisory lock so parallel deploys wait for each other.
+ */
+export async function runAllMigrations() {
+  const pool = getPool();
+  const client = await pool.connect();
+  try {
+    await client.query("select pg_advisory_lock(hashtext('crm.migrations'))");
+    logger.info({ folder: migrationsFolder() }, "applying database migrations");
+    await migrate(getDb(), { migrationsFolder: migrationsFolder() });
+    await runMigrations({ pgPool: pool });
+    logger.info("database migrations applied");
+  } finally {
+    await client.query("select pg_advisory_unlock(hashtext('crm.migrations'))").catch(() => undefined);
+    client.release();
+  }
+}

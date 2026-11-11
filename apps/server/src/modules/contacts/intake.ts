@@ -1,0 +1,81 @@
+import { and, eq, isNull, or, sql } from "drizzle-orm";
+import type { Actor } from "@crm/shared/attribution";
+import type { DbOrTx } from "../../db/client";
+import { contacts } from "../../db/schema";
+import { createdByColumns } from "../../auth/principal";
+import { refreshSearchText } from "../../core/search-text";
+import { addActivity } from "../../core/activities";
+import { emailStatusFor } from "../../email/suppression";
+import { ensureTags } from "../../records/tags";
+
+export type IntakeInput = {
+  email: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  phone?: string | null;
+  jobTitle?: string | null;
+  /** Owner and team of a newly created contact. */
+  ownerId?: string | null;
+  teamId?: string | null;
+  source: string;
+  tags?: string[];
+  /** Mark new contacts as created automatically (to review later). */
+  autoCreated?: boolean;
+};
+
+export type IntakeResult = { contactId: string; outcome: "created" | "matched" };
+
+/**
+ * Finds the active contact with this email address (primary or additional),
+ * or creates one. A matched contact is never changed: whoever submitted the
+ * address has not proven they own it ("unverified match"). Used by public
+ * forms, event registrations and email logging, inside their transaction.
+ */
+export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor): Promise<IntakeResult> {
+  const email = input.email.trim().toLowerCase();
+  // Serialize concurrent intakes of the same address.
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`contact-intake:${email}`}))`);
+  const [existing] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(
+      and(
+        isNull(contacts.deletedAt),
+        or(eq(contacts.email, email), sql`${email} = any(${contacts.additionalEmails})`),
+      ),
+    )
+    .orderBy(sql`${contacts.email} = ${email} desc`, contacts.createdAt)
+    .limit(1);
+  if (existing) return { contactId: existing.id, outcome: "matched" };
+
+  const firstName = input.firstName?.trim() || null;
+  const lastName = input.lastName?.trim() || null;
+  const [created] = await db
+    .insert(contacts)
+    .values({
+      firstName,
+      // A contact needs a name; fall back to the address's local part.
+      lastName: lastName ?? (firstName ? null : email.split("@")[0]!),
+      email,
+      phone: input.phone?.trim() || null,
+      jobTitle: input.jobTitle?.trim() || null,
+      ownerId: input.ownerId ?? null,
+      teamId: input.teamId ?? null,
+      source: input.source,
+      tags: await ensureTags(db, input.tags ?? []),
+      autoCreated: input.autoCreated ?? false,
+      emailStatus: await emailStatusFor(db, email),
+      ...createdByColumns(actor),
+    })
+    .returning({ id: contacts.id });
+  await refreshSearchText(db, "contact", [created!.id]);
+  await addActivity(db, {
+    entityType: "contact",
+    entityId: created!.id,
+    type: "system",
+    title: "Contact created",
+    metadata: { source: input.source },
+    actor,
+  });
+  return { contactId: created!.id, outcome: "created" };
+}
