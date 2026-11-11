@@ -52,7 +52,7 @@ export function meetingCalendar(
 ): string {
   const start = meeting.startAt ?? meeting.createdAt;
   const calendar = ical({
-    prodId: { company: config().APP_NAME, product: "CRM", language: "EN" },
+    prodId: { company: config().APP_NAME, product: "Meldgrove CRM", language: "EN" },
     method: options.method === "request" ? ICalCalendarMethod.REQUEST : ICalCalendarMethod.PUBLISH,
   });
   calendar.createEvent({

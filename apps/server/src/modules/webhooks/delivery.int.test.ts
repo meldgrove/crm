@@ -36,6 +36,17 @@ async function runWorkerOnce() {
     },
   };
   await runOnce({ pgPool: getPool(), taskList, logger: silent });
+  // runOnce can return before a failed job's error and next run time are
+  // written (the worker doesn't wait for that write): wait until no job is
+  // still locked.
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const locked = await getDb().execute<{ count: number }>(
+      sql`select count(*)::int as count from graphile_worker._private_jobs where locked_at is not null`,
+    );
+    if (locked.rows[0]!.count === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("A job stayed locked after the worker ran");
 }
 
 async function jobRows() {

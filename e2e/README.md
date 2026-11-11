@@ -20,7 +20,7 @@ psql postgres://crm:crm@localhost:55433/postgres \
 secret() { node -p "require('node:crypto').randomBytes(32).toString('base64')"; }
 export DATABASE_URL=postgres://crm:crm@localhost:55433/crm_e2e APP_URL=http://localhost:3000 \
   AUTH_SECRET="$(secret)" ENCRYPTION_KEY="$(secret)" \
-  SMTP_URL=smtp://localhost:1025 MAIL_FROM="CRM <crm@example.org>" PUBLIC_CAPTCHA_DIFFICULTY=1000 \
+  SMTP_URL=smtp://localhost:1025 MAIL_FROM="Meldgrove CRM <crm@example.org>" PUBLIC_CAPTCHA_DIFFICULTY=1000 \
   WEBHOOK_ALLOW_HTTP=true WEBHOOK_ALLOW_PRIVATE_NETWORKS=true
 
 npm run build

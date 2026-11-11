@@ -150,7 +150,7 @@ describe("one-to-one email", () => {
     const [mail] = await mailTo(other);
     expect(mail!.To.map((to) => to.Address)).toEqual([first.email, other]);
     expect(mail!.Cc?.map((entry) => entry.Address)).toEqual([cc]);
-    expect(mail!.Subject).toBe("Team news from CRM");
+    expect(mail!.Subject).toBe("Team news from Meldgrove CRM");
   });
 
   it("needs read access to every contact and member role", async () => {

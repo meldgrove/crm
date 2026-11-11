@@ -1,6 +1,6 @@
-# CRM
+# Meldgrove CRM
 
-A self-hosted CRM for nonprofits and small teams. It keeps your contacts,
+Meldgrove CRM is a self-hosted CRM for nonprofits and small teams. It keeps your contacts,
 organizations and deals in one place, runs your events and forms, sends
 mailings, logs the email you exchange with people, and connects to other
 systems through a REST API, webhooks and an MCP server for AI agents.

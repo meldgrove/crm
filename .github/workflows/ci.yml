@@ -108,7 +108,7 @@ jobs:
         run: |
           export DATABASE_URL=postgres://crm:crm@localhost:55433/crm APP_URL=http://localhost:3000 PORT=3000
           export AUTH_SECRET="$(openssl rand -base64 32)" ENCRYPTION_KEY="$(openssl rand -base64 32)"
-          export SMTP_URL=smtp://localhost:1025 MAIL_FROM="CRM <crm@example.org>" PUBLIC_CAPTCHA_DIFFICULTY=1000
+          export SMTP_URL=smtp://localhost:1025 MAIL_FROM="Meldgrove CRM <crm@example.org>" PUBLIC_CAPTCHA_DIFFICULTY=1000
           export NODE_ENV=production RUN_MIGRATIONS=true WEBHOOK_ALLOW_HTTP=true WEBHOOK_ALLOW_PRIVATE_NETWORKS=true
           nohup node apps/server/dist/main.mjs > "$RUNNER_TEMP/app.log" 2>&1 &
           for i in $(seq 1 60); do

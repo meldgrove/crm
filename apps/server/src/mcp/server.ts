@@ -14,7 +14,7 @@ const INSTRUCTIONS = `This server is the CRM of an organization: contacts (peopl
 /** A new MCP server with the CRM tools, acting through `api`. One per request (stateless). */
 export function createMcpServer(api: ApiClient): McpServer {
   const server = new McpServer(
-    { name: "crm", title: `${config().APP_NAME} CRM`, version: "1.0.0" },
+    { name: "meldgrove-crm", title: config().APP_NAME, version: "1.0.0" },
     { instructions: INSTRUCTIONS, capabilities: { tools: {} }, maxToolInputElements: 10_000 },
   );
   registerTools(server, api);

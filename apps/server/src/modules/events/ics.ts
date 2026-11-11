@@ -29,7 +29,7 @@ export type IcsEvent = {
 export function buildIcs(event: IcsEvent, options: { organizationName: string; includeOnlineUrl?: boolean }) {
   const calendar = ical({
     name: event.title,
-    prodId: { company: options.organizationName || "CRM", product: "events", language: "EN" },
+    prodId: { company: options.organizationName || "Meldgrove CRM", product: "events", language: "EN" },
     method: ICalCalendarMethod.PUBLISH,
   });
   const url = eventPublicUrl(event.slug);

@@ -33,7 +33,7 @@ const schema = z
     APP_URL: withDefault(z.url(), "http://localhost:3000"),
     /** Optional separate URL for public event and form pages. Defaults to APP_URL. */
     PUBLIC_URL: optional(z.url()),
-    APP_NAME: withDefault(z.string().min(1).max(100), "CRM"),
+    APP_NAME: withDefault(z.string().min(1).max(100), "Meldgrove CRM"),
     DATABASE_URL: z.string().min(1),
     DATABASE_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(200), 10),
     /** Signs sessions, tokens and links. At least 32 characters. */

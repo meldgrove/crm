@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A self-hosted CRM for nonprofits and small teams: contacts, organizations,
+Meldgrove CRM is a self-hosted CRM for nonprofits and small teams: contacts, organizations,
 deals, meetings, events with public registration, forms, segments, mailings,
 email logging, custom fields, sharing, a REST API, webhooks and an MCP server.
 User documentation is in `docs/`; contributor setup is in `CONTRIBUTING.md`.

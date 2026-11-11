@@ -128,7 +128,7 @@ describe("MCP endpoint", () => {
     expect(init.headers.get("mcp-session-id")).toBeNull();
     expect(init.body.result).toMatchObject({
       protocolVersion: "2025-06-18",
-      serverInfo: { name: "crm" },
+      serverInfo: { name: "meldgrove-crm", title: "Meldgrove CRM" },
       capabilities: { tools: {} },
     });
     expect(init.body.result.instructions).toContain("describe_record_type");
