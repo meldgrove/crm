@@ -20,6 +20,7 @@ import { allowFormEmbedding, EMBEDDABLE_PATHS } from "../modules/forms/embed";
 import { mountMcp } from "../mcp/routes";
 import { logger } from "../logger";
 import { config } from "../config";
+import { errorReportingSources } from "../error-reporting";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -35,7 +36,7 @@ export function createApp() {
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "https:"],
         fontSrc: ["'self'", "data:"],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", ...errorReportingSources()],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
@@ -73,7 +74,15 @@ export function createApp() {
         error.status,
       );
     }
-    logger.error({ err: error, requestId: c.get("requestId"), path: c.req.path }, "unhandled error");
+    logger.error(
+      {
+        err: error,
+        requestId: c.get("requestId"),
+        route: `${c.req.method} ${c.req.routePath}`,
+        path: c.req.path,
+      },
+      "unhandled error",
+    );
     return c.json({ error: { code: "internal_error", message: "Something went wrong. Try again." } }, 500);
   });
 

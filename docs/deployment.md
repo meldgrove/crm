@@ -402,6 +402,11 @@ Set `LOG_LEVEL=debug` for more detail while you investigate a problem.
 Collect the logs with your container platform's log driver or a log
 collector of your choice.
 
+With `SENTRY_DSN` set, errors and crashes of the server and the web app also
+go to Sentry, without personal data (see
+[Configuration](configuration.md#error-reports)). A report's `requestId`
+leads to the matching log lines.
+
 ## Running without Docker
 
 You need Node.js 26 and PostgreSQL. In a checkout of the repository:

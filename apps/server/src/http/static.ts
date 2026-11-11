@@ -5,6 +5,7 @@ import path from "node:path";
 import type { AppEnv } from "./env";
 import { config } from "../config";
 import { SERVER_ROOT } from "../paths";
+import { withErrorReportingSettings } from "../error-reporting";
 
 /** The built web app (apps/web/dist): hashed assets, and index.html for every app route. */
 export function webApp() {
@@ -25,7 +26,7 @@ export function webApp() {
   app.get("*", async (c) => {
     if (!c.req.header("accept")?.includes("text/html")) return c.notFound();
     try {
-      indexHtml ??= await readFile(path.join(root, "index.html"), "utf8");
+      indexHtml ??= withErrorReportingSettings(await readFile(path.join(root, "index.html"), "utf8"));
     } catch {
       return c.text("The web app is not built. Run `npm run build` or use the Vite dev server.", 503);
     }

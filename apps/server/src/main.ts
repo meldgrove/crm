@@ -6,6 +6,7 @@ import { closeDb } from "./db/client";
 import { runAllMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
 import { startWorker } from "./jobs/worker";
+import { flushErrorReports, startErrorReporting } from "./error-reporting";
 
 /**
  * One entry point for every process. APP_ROLE selects what runs:
@@ -16,6 +17,7 @@ import { startWorker } from "./jobs/worker";
  */
 async function main() {
   const settings = config();
+  startErrorReporting();
   const role = settings.APP_ROLE;
   if (role === "migrate") {
     await runAllMigrations();
@@ -42,13 +44,16 @@ async function main() {
       runner?.stop(),
     ]);
     await closeDb();
+    // Jobs that failed while stopping may have queued reports.
+    await flushErrorReports();
     process.exit(0);
   };
   process.on("SIGTERM", () => void stop("SIGTERM"));
   process.on("SIGINT", () => void stop("SIGINT"));
 }
 
-main().catch((error: unknown) => {
+main().catch(async (error: unknown) => {
   logger.fatal({ err: error }, "startup failed");
+  await flushErrorReports();
   process.exit(1);
 });
