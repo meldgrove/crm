@@ -44,6 +44,8 @@ async function main() {
       runner?.stop(),
     ]);
     await closeDb();
+    // Jobs that failed while stopping may have queued reports.
+    await flushErrorReports();
     process.exit(0);
   };
   process.on("SIGTERM", () => void stop("SIGTERM"));
