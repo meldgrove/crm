@@ -1,0 +1,87 @@
+# Administration
+
+This guide is for administrators: the organization's settings, the status
+page and how long the audit log keeps entries. For people, teams, sign-in
+and the audit log itself, see [Users and access](users-and-access.md).
+
+## Organization settings
+
+**Administration → Settings** holds the organization-wide settings. Change any of
+them and choose **Save settings**; **Discard changes** goes back to the saved
+values. Every save is recorded in the audit log (**Settings changed**) with
+the old and new values.
+
+| Setting                            | What it does                                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization name                  | Shown in the app, on public pages and in emails.                                                                                                                 |
+| Default time zone                  | For new people (until they choose their own) and for public pages and emails. Search the list by city or region.                                                 |
+| Default currency                   | Three-letter code (EUR, USD, …) for new deals and amounts.                                                                                                       |
+| Default language                   | English or German; for new people and for public pages and emails.                                                                                               |
+| Brand color                        | Buttons and accents of public pages and emails, as `#rrggbb`. The preview shows a button in that color.                                                          |
+| Logo URL                           | An `https://` image shown in the header of public pages. Leave empty for none.                                                                                   |
+| Privacy policy URL                 | Linked from public forms and event registration.                                                                                                                 |
+| Email signature                    | HTML added to emails sent from the CRM. The preview shows how it looks; scripts, forms, event handlers and `javascript:` links are removed when you save.        |
+| Public events page                 | Lists published events marked as listed.                                                                                                                         |
+| Create contacts from logged emails | Unknown recipients of logged emails become contacts to review.                                                                                                   |
+| Require two-factor authentication  | People who sign in with a password must set up an authenticator app before they continue. See [Users and access](users-and-access.md#two-factor-authentication). |
+
+People change their own language, date and number formats, time zone and
+appearance in **Account settings → Preferences**. Their choices apply only to
+what they see; public pages, emails, exports and the API keep the standard
+formats.
+
+The same settings are available to administrators through the REST API:
+`GET /api/v1/settings` returns every setting with its default, and
+`PUT /api/v1/settings` changes only the keys you send. Unknown keys and
+invalid values are rejected (422) without changing anything. API keys can't
+use these endpoints.
+
+## Status page
+
+**Administration → Status** shows the health of the installation. It refreshes every
+15 seconds while the page is visible. **Pause auto-refresh** holds the
+current view; **Refresh now** checks right away, also while paused. When a
+refresh fails, the page keeps the last data under a warning that says how
+old it is.
+
+- **Database:** whether it answers, the round-trip time of a simple query,
+  and how many migrations are applied.
+- **Background jobs:** jobs waiting, running and failed (out of attempts),
+  and how long the oldest due job has been waiting. A growing wait means the
+  worker is not running or can't keep up: check that a process runs with
+  `APP_ROLE=all` or `APP_ROLE=worker`.
+- **Jobs by task:** the same counts per task.
+- **Schedules:** recurring tasks with their schedule (UTC) and when each last
+  ran. "Not run yet" right after installation is normal.
+- **Recent errors:** the last errors of background jobs with the number of
+  attempts. **Retrying** jobs run again with increasing delays; **Gave up**
+  jobs need attention (for example a mail server that rejects messages).
+- **Messages:** transactional emails waiting or failed (invitations, password
+  links, confirmations), incoming emails that failed, and webhook deliveries
+  waiting or failed.
+- **Configuration:** the application and public addresses, the process role,
+  whether single sign-on, password sign-in, a fallback mail server and a
+  sender address are set, whether a trusted proxy is configured, the audit
+  log retention and the version. Secrets are never shown, only whether a
+  setting is present.
+
+The same data is available as `GET /api/v1/status` for monitoring by an
+administrator session. For unattended health checks use `/-/livez` and
+`/-/readyz`, which need no sign-in (see
+[Deployment](deployment.md#health-checks)).
+
+## Audit log retention
+
+By default the audit log keeps every entry. To delete old entries, set
+`AUDIT_LOG_RETENTION_DAYS` to a number of days (1 or more) and restart (see
+[Configuration](configuration.md#security)). A
+background task runs every night (03:41 UTC) and deletes entries older than
+that, in batches. Leave the variable empty to keep everything.
+
+Retention affects everything that reads the audit log: the **Audit log**
+page, security events such as sign-ins, and the **History** of records.
+Agree on a period with whoever is responsible for your data before turning
+it on; 180 days or more is a common choice for sign-in history. Deleted
+entries can't be restored.
+
+The status page shows the retention in effect.

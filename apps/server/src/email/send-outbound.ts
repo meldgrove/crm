@@ -1,0 +1,130 @@
+import { eq } from "drizzle-orm";
+import type { JobHelpers } from "graphile-worker";
+import type { Actor } from "@crm/shared/attribution";
+import { getDb, type DbOrTx } from "../db/client";
+import { outboundMessages, users } from "../db/schema";
+import { enqueue } from "../jobs/queue";
+import { logger } from "../logger";
+import { resolveSender, sendMessage, type Sender } from "./transport";
+import { reserveSendSlot, retryAt } from "./throttle";
+import { recordEmail } from "./log";
+import { mailErrorMessage } from "./errors";
+
+type OutboundMessage = typeof outboundMessages.$inferSelect;
+
+async function actorFor(db: DbOrTx, userId: string | null): Promise<Actor> {
+  if (userId) {
+    const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+    if (user) return { kind: "user", id: userId, label: user.name };
+  }
+  return { kind: "system", id: null, label: "Email" };
+}
+
+/** Records a sent (or finally failed) message in the email log and on its contacts' timelines. */
+async function logOutbound(
+  db: DbOrTx,
+  message: OutboundMessage,
+  sender: Sender,
+  outcome: { status: "sent" | "failed"; error?: string | null },
+): Promise<string> {
+  const links = [
+    ...(message.contactId ? [{ contactId: message.contactId, role: "to" as const }] : []),
+    ...message.contactLinks,
+  ];
+  return recordEmail(db, {
+    direction: "outbound",
+    origin: "sent",
+    status: outcome.status,
+    messageId: message.messageId,
+    inReplyTo: message.inReplyTo,
+    from: { email: sender.fromEmail, name: message.fromName ?? sender.fromName },
+    to: [{ email: message.toEmail, name: message.toName }, ...message.toMore],
+    cc: message.cc,
+    subject: message.subject,
+    bodyText: message.bodyText,
+    bodyHtml: message.bodyHtml,
+    userId: message.userId,
+    accountId: sender.account?.id ?? null,
+    teamId: sender.account?.teamId ?? message.teamId,
+    templateId: message.templateId,
+    error: outcome.error ?? null,
+    contacts: links,
+    actor: await actorFor(db, message.userId),
+  });
+}
+
+/**
+ * Sends one queued message (task `email.send-outbound`). Within the account's
+ * send rate; when the rate is used up the job is rescheduled, not failed.
+ * Messages with `logToTimeline` are stored in the email log when sent, or
+ * when the last attempt failed.
+ */
+export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, "job">): Promise<void> {
+  const db = getDb();
+  const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
+  if (!message || message.status === "sent") return;
+  const sender = await resolveSender(db, message.teamId, message.accountId);
+  if (sender.account) {
+    const slot = await reserveSendSlot(db, sender.account);
+    if (!slot.allowed) {
+      await enqueue(
+        db,
+        "email.send-outbound",
+        { messageId },
+        { runAt: retryAt(slot.retryAfterSeconds), maxAttempts: 8, jobKey: `outbound:${messageId}` },
+      );
+      return;
+    }
+  }
+  const headers: Record<string, string> = { ...message.headers };
+  if (message.inReplyTo) {
+    headers["In-Reply-To"] = message.inReplyTo;
+    headers.References ??= message.inReplyTo;
+  }
+  try {
+    await sendMessage(
+      { ...sender, fromName: message.fromName ?? sender.fromName },
+      {
+        to: [{ email: message.toEmail, name: message.toName }, ...message.toMore],
+        cc: message.cc,
+        replyTo: message.replyTo,
+        subject: message.subject,
+        html: message.bodyHtml,
+        text: message.bodyText,
+        headers,
+        attachments: message.attachments,
+        messageId: message.messageId ?? undefined,
+      },
+    );
+  } catch (error) {
+    const lastAttempt = helpers.job.attempts >= helpers.job.max_attempts;
+    const reason = mailErrorMessage(error, "Sending failed");
+    await db.transaction(async (tx) => {
+      const emailId =
+        lastAttempt && message.logToTimeline && !message.emailId
+          ? await logOutbound(tx, message, sender, { status: "failed", error: reason })
+          : message.emailId;
+      await tx
+        .update(outboundMessages)
+        .set({
+          status: lastAttempt ? "failed" : "pending",
+          attempts: message.attempts + 1,
+          lastError: reason,
+          emailId,
+        })
+        .where(eq(outboundMessages.id, messageId));
+    });
+    logger.warn({ messageId, kind: message.kind, err: error }, "email failed");
+    throw error;
+  }
+  await db.transaction(async (tx) => {
+    const emailId =
+      message.logToTimeline && !message.emailId
+        ? await logOutbound(tx, message, sender, { status: "sent" })
+        : message.emailId;
+    await tx
+      .update(outboundMessages)
+      .set({ status: "sent", sentAt: new Date(), attempts: message.attempts + 1, lastError: null, emailId })
+      .where(eq(outboundMessages.id, messageId));
+  });
+}

@@ -1,0 +1,142 @@
+import { z } from "zod";
+import { LOCALES } from "@crm/shared/locales";
+
+/**
+ * Application settings from the environment. Read them only through
+ * `config()`; blank values count as unset. Document every variable in
+ * docs/configuration.md.
+ */
+const blankToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+const optional = <T extends z.ZodType>(schema: T) => z.preprocess(blankToUndefined, schema.optional());
+const withDefault = <T extends z.ZodType>(schema: T, fallback: z.input<T>) =>
+  z.preprocess(blankToUndefined, schema.default(fallback as never));
+const flag = (fallback: boolean) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() !== ""
+        ? ["1", "true", "yes", "on"].includes(value.trim().toLowerCase())
+        : undefined,
+    z.boolean().default(fallback),
+  );
+
+const EXAMPLE_SECRET = "change-me-to-a-long-random-value";
+
+const schema = z
+  .object({
+    NODE_ENV: withDefault(z.enum(["development", "test", "production"]), "development"),
+    /** Which part of the application this process runs. */
+    APP_ROLE: withDefault(z.enum(["all", "web", "worker", "migrate"]), "all"),
+    PORT: withDefault(z.coerce.number().int().min(1).max(65535), 3000),
+    HOST: withDefault(z.string(), "0.0.0.0"),
+    /** The public URL of the staff application, e.g. https://crm.example.org */
+    APP_URL: withDefault(z.url(), "http://localhost:3000"),
+    /** Optional separate URL for public event and form pages. Defaults to APP_URL. */
+    PUBLIC_URL: optional(z.url()),
+    APP_NAME: withDefault(z.string().min(1).max(100), "Meldgrove CRM"),
+    DATABASE_URL: z.string().min(1),
+    DATABASE_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(200), 10),
+    /** Signs sessions, tokens and links. At least 32 characters. */
+    AUTH_SECRET: z.string().min(32),
+    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook secrets). 32 bytes, base64. */
+    ENCRYPTION_KEY: z.string().min(1),
+    LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
+    DEFAULT_LOCALE: withDefault(z.enum(LOCALES), "en"),
+    DEFAULT_TIME_ZONE: withDefault(z.string(), "UTC"),
+    /**
+     * Reverse proxies in front of the app that append to X-Forwarded-For:
+     * `true` (one), a number of hops, or `false`/0 (use the socket address).
+     */
+    TRUST_PROXY: z.preprocess((value) => {
+      if (typeof value !== "string" || value.trim() === "") return undefined;
+      const text = value.trim().toLowerCase();
+      if (["true", "yes", "on"].includes(text)) return 1;
+      if (["false", "no", "off"].includes(text)) return 0;
+      return text;
+    }, z.coerce.number().int().min(0).max(10).default(0)),
+    WORKER_CONCURRENCY: withDefault(z.coerce.number().int().min(1).max(50), 5),
+    /** Apply database migrations when the web or worker process starts (single-container setups). */
+    RUN_MIGRATIONS: flag(false),
+    /** The worker touches this file every 30 seconds, for container health checks. */
+    WORKER_HEARTBEAT_FILE: optional(z.string()),
+    /** Directory with the built web app. */
+    WEB_DIST_DIR: optional(z.string()),
+    MIGRATIONS_DIR: optional(z.string()),
+    /** If set, the first-run setup asks for this value, so nobody else can claim a new installation. */
+    SETUP_TOKEN: optional(z.string().min(16)),
+    /** Optional single sign-on with an OpenID Connect provider. */
+    OIDC_ISSUER: optional(z.url()),
+    OIDC_CLIENT_ID: optional(z.string()),
+    OIDC_CLIENT_SECRET: optional(z.string()),
+    OIDC_PROVIDER_NAME: withDefault(z.string(), "Single sign-on"),
+    OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
+    /** Create a viewer account at the first OIDC sign-in of an unknown person. */
+    OIDC_AUTO_CREATE_USERS: flag(false),
+    /** Hide the password form when single sign-on is configured. */
+    DISABLE_PASSWORD_LOGIN: flag(false),
+    /** Fallback SMTP server for system emails before an email account is configured. */
+    SMTP_URL: optional(z.string()),
+    MAIL_FROM: optional(z.string()),
+    /**
+     * Work of the public forms' security check: the largest number the browser
+     * may have to try (half on average). The default takes well under a second
+     * on a current phone.
+     */
+    PUBLIC_CAPTCHA_DIFFICULTY: withDefault(z.coerce.number().int().min(1000).max(50_000_000), 250_000),
+    /** Requests per minute per API key on /api/v1; 0 turns the limit off. */
+    API_RATE_LIMIT_PER_MINUTE: withDefault(z.coerce.number().int().min(0).max(1_000_000), 600),
+    /** Allow plain-http webhook URLs (always allowed when NODE_ENV is development). */
+    WEBHOOK_ALLOW_HTTP: flag(false),
+    /** Allow webhook deliveries to private, loopback and link-local addresses. */
+    WEBHOOK_ALLOW_PRIVATE_NETWORKS: flag(false),
+    /** Delete audit entries older than this many days (daily). Unset keeps every entry. */
+    AUDIT_LOG_RETENTION_DAYS: optional(z.coerce.number().int().min(1).max(36_500)),
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV === "production" && value.AUTH_SECRET === EXAMPLE_SECRET) {
+      ctx.addIssue({ code: "custom", path: ["AUTH_SECRET"], message: "Replace the example value" });
+    }
+    const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
+    if (key.length !== 32) {
+      ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
+    }
+    const oidc = [value.OIDC_ISSUER, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET];
+    if (oidc.some(Boolean) && !oidc.every(Boolean)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OIDC_ISSUER"],
+        message: "Set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together",
+      });
+    }
+  });
+
+export type Config = z.infer<typeof schema> & {
+  publicUrl: string;
+  oidcEnabled: boolean;
+};
+
+let cached: Config | undefined;
+
+export function config(): Config {
+  if (cached) return cached;
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues
+      .map((issue) => `  ${issue.path.join(".")}: ${issue.message}`)
+      .join("\n");
+    throw new Error(`Invalid configuration:\n${problems}`);
+  }
+  const value = parsed.data;
+  cached = {
+    ...value,
+    APP_URL: value.APP_URL.replace(/\/+$/, ""),
+    publicUrl: (value.PUBLIC_URL ?? value.APP_URL).replace(/\/+$/, ""),
+    oidcEnabled: Boolean(value.OIDC_ISSUER),
+  };
+  return cached;
+}
+
+/** Tests only: forget the cached configuration after changing process.env. */
+export function resetConfigForTests() {
+  cached = undefined;
+}

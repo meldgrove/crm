@@ -1,0 +1,66 @@
+# Documentation
+
+## Using
+
+For staff who work with the CRM every day.
+
+- [User guide](user-guide.md): signing in, navigation, search, lists and
+  saved views, records, the timeline and sharing.
+- [Records](records.md): who sees what, list filters, saved views, custom
+  fields, tags, sharing, search and CSV exports in detail.
+- [Organizations](guide/organizations.md): linked contacts, parent and child
+  organizations, possible duplicates.
+- [Deals and pipelines](guide/deals.md): the board and list, moving deals
+  between stages, stage history.
+- [Meetings](guide/meetings.md): participants, calendar files and email
+  invitations.
+- [Events](guide/events.md): public registration, waitlist, invitations,
+  check-in, scheduled emails and reports.
+- [Forms](guide/forms.md): questions, publishing, embedding on a website and
+  contacts from submissions.
+- [Segments and mailings](guide/segments-and-mailings.md): groups of
+  contacts and email to many recipients, with reports.
+- [Email](email.md): one-to-one email, templates, merge fields, logging mail,
+  unsubscribes and suppression.
+
+## Administering
+
+For administrators of the CRM.
+
+- [Administration guide](admin-guide.md): first-run setup and where each
+  administration task lives.
+- [Users and access](users-and-access.md): roles, teams, invitations, single
+  sign-on, two-factor authentication, passkeys, sessions and the audit log.
+- [Administration](administration.md): organization settings, the status
+  page and audit log retention.
+- [Public pages](public-pages.md): languages, branding, spam protection and
+  privacy of event and form pages.
+- [Import and export](guide/import-export.md): importing CSV files and the
+  full JSON export.
+
+## Integrating
+
+For developers who connect other systems or AI agents.
+
+- [REST API](api.md): API keys, roles and scopes, errors, pagination, safe
+  retries and rate limits.
+- [Webhooks](webhooks.md): topics, payloads, signature verification,
+  retries and network rules.
+- [MCP server](mcp.md): connecting AI agents with an API key, the tools and
+  safety.
+
+## Running
+
+For the people who install, operate and develop the CRM.
+
+- [Deployment](deployment.md): requirements, Docker Compose, reverse proxy
+  and HTTPS, processes and scaling, health checks, single sign-on, backups,
+  upgrades, logs and troubleshooting.
+- [Configuration](configuration.md): every environment variable, generating
+  secrets, and what needs a restart.
+- [Architecture](architecture.md): how the parts fit together, for
+  contributors.
+- [Contributing](../CONTRIBUTING.md): development setup, checks and pull
+  requests.
+- [Security policy](../SECURITY.md): reporting vulnerabilities and
+  hardening an installation.

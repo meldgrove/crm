@@ -1,0 +1,44 @@
+{
+  "name": "meldgrove-crm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.20.0",
+  "engines": {
+    "node": ">=26.0.0 <27"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace @crm/server & npm run dev --workspace @crm/web & wait",
+    "dev:server": "npm run dev --workspace @crm/server",
+    "dev:web": "npm run dev --workspace @crm/web",
+    "build": "npm run build --workspace @crm/web && npm run build --workspace @crm/server",
+    "start": "npm run start --workspace @crm/server",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:integration": "npm run test:integration --workspace @crm/server",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate --workspace @crm/server",
+    "db:migrate": "npm run db:migrate --workspace @crm/server",
+    "worker": "npm run worker --workspace @crm/server"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.0",
+    "@types/node": "26.6.6",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.7",
+    "globals": "17.14.0",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2"
+  }
+}

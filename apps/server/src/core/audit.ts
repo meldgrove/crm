@@ -1,0 +1,62 @@
+import type { DbOrTx } from "../db/client";
+import { auditLog } from "../db/schema";
+import { actorOf } from "../auth/principal";
+import type { ServiceContext } from "./context";
+
+export type AuditEntry = {
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  /** For updates: `{ field: [before, after] }`; for creates/deletes: a snapshot. */
+  changes?: Record<string, unknown>;
+  category?: "record" | "security";
+  subjectUserId?: string | null;
+};
+
+/** Writes one audit entry in the caller's transaction. */
+export async function audit(db: DbOrTx, ctx: ServiceContext, entry: AuditEntry) {
+  const actor = actorOf(ctx.principal);
+  await db.insert(auditLog).values({
+    category: entry.category ?? "record",
+    action: entry.action,
+    entityType: entry.entityType,
+    entityId: entry.entityId ?? null,
+    changes: entry.changes ?? {},
+    actorKind: actor.kind,
+    actorId: actor.id,
+    actorLabel: actor.label,
+    subjectUserId: entry.subjectUserId ?? null,
+    ipAddress: ctx.request?.ip ?? null,
+    userAgent: ctx.request?.userAgent?.slice(0, 500) ?? null,
+  });
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : false;
+  }
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+/**
+ * `{ field: [before, after] }` for every key of `after` whose value changed.
+ * Custom fields are compared per key and reported as `custom.<key>`.
+ */
+export function diff(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, [unknown, unknown]> {
+  const changes: Record<string, [unknown, unknown]> = {};
+  for (const [key, value] of Object.entries(after)) {
+    if (key === "customFields" && value && typeof value === "object") {
+      const previous = (before.customFields ?? {}) as Record<string, unknown>;
+      for (const [field, fieldValue] of Object.entries(value as Record<string, unknown>)) {
+        if (!same(previous[field], fieldValue))
+          changes[`custom.${field}`] = [previous[field] ?? null, fieldValue ?? null];
+      }
+      continue;
+    }
+    if (!same(before[key], value)) changes[key] = [before[key] ?? null, value ?? null];
+  }
+  return changes;
+}

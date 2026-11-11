@@ -1,0 +1,201 @@
+import { eq, sql } from "drizzle-orm";
+import type { Contact, ContactMerge } from "@crm/shared/api/contacts";
+import { contacts } from "../../db/schema";
+import { actorOf, updatedByColumns } from "../../auth/principal";
+import { requireScope, type ServiceContext } from "../../core/context";
+import { audit, diff } from "../../core/audit";
+import { addActivity } from "../../core/activities";
+import { emitEvent } from "../../core/events";
+import { refreshSearchText } from "../../core/search-text";
+import { assertFieldsWritable } from "../../access/fields";
+import { requireAccess } from "../../access/records";
+import { roleAllows } from "../../access/rule";
+import { forbidden, validationError } from "../../http/errors";
+import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
+import { lockDefinitionsShared } from "../../records/locks";
+import { ensureTags } from "../../records/tags";
+import { notifyOwnerChange } from "../notifications/notify";
+import type { DbOrTx } from "../../db/client";
+import {
+  assertEmailsFree,
+  contactName,
+  eventRepresentation,
+  loadContactRow,
+  presentContact,
+  softDelete,
+  type ContactRow,
+} from "./service";
+
+/** Core fields a merge can take from the source contact. */
+export const MERGEABLE_FIELDS = [
+  "firstName",
+  "lastName",
+  "salutation",
+  "email",
+  "phone",
+  "mobile",
+  "jobTitle",
+  "addressStreet",
+  "addressPostalCode",
+  "addressCity",
+  "addressRegion",
+  "addressCountry",
+  "website",
+  "linkedinUrl",
+  "avatarUrl",
+  "birthday",
+  "notes",
+  "source",
+  "ownerId",
+  "teamId",
+] as const;
+type MergeableField = (typeof MERGEABLE_FIELDS)[number];
+
+const isEmpty = (value: unknown) =>
+  value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+
+/**
+ * Moves everything that points at the source contact to the target. Rows
+ * that would duplicate one the target already has (same deal, meeting,
+ * event, segment, email or organization) stay with the deleted source.
+ */
+async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
+  const source = sql`${sourceId}::uuid`;
+  const target = sql`${targetId}::uuid`;
+  await tx.execute(sql`
+    update contact_organizations set contact_id = ${target},
+      is_primary = is_primary and not exists (select 1 from contact_organizations t where t.contact_id = ${target} and t.is_primary)
+    where contact_id = ${source}
+      and organization_id not in (select organization_id from contact_organizations where contact_id = ${target})`);
+  const pairs: [string, string][] = [
+    ["deal_contacts", "deal_id"],
+    ["meeting_participants", "meeting_id"],
+    ["event_registrations", "event_id"],
+    ["segment_members", "segment_id"],
+    ["email_contacts", "email_id"],
+  ];
+  for (const [table, key] of pairs) {
+    await tx.execute(sql`
+      update ${sql.identifier(table)} set contact_id = ${target}
+      where contact_id = ${source}
+        and ${sql.identifier(key)} not in (select ${sql.identifier(key)} from ${sql.identifier(table)} where contact_id = ${target})`);
+  }
+  await tx.execute(
+    sql`update activities set entity_id = ${target} where entity_type = 'contact' and entity_id = ${source}`,
+  );
+  await tx.execute(sql`update form_submissions set contact_id = ${target} where contact_id = ${source}`);
+  await tx.execute(sql`update mailing_recipients set contact_id = ${target} where contact_id = ${source}`);
+}
+
+/**
+ * `POST /contacts/merge`: merges the source contact into the target (manage
+ * access on both). The target keeps its values except the fields listed in
+ * `takeFromSource`; its empty fields are filled from the source. Tags and
+ * email addresses are combined (the source's primary address becomes an
+ * additional one unless taken). Related records move to the target, the
+ * source is deleted, and the target's timeline and history note the merge.
+ */
+export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): Promise<Contact> {
+  requireScope(ctx, "contacts:write");
+  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
+  if (input.sourceId === input.targetId)
+    throw validationError({ sourceId: ["Choose two different contacts"] });
+  const taken = new Set(input.takeFromSource ?? []);
+  const actorNow = actorOf(ctx.principal);
+  const row = await ctx.db.transaction(async (tx) => {
+    await requireAccess(ctx, "contact", input.sourceId, "manage", tx);
+    await requireAccess(ctx, "contact", input.targetId, "manage", tx);
+    await lockDefinitionsShared(tx, "contact");
+    // Lock both rows in a fixed order.
+    const [firstId, secondId] = [input.sourceId, input.targetId].sort();
+    await loadContactRow(tx, firstId!, { forUpdate: true });
+    await loadContactRow(tx, secondId!, { forUpdate: true });
+    const source = await loadContactRow(tx, input.sourceId);
+    const target = await loadContactRow(tx, input.targetId);
+    const definitions = await loadCustomDefinitions(tx, "contact");
+
+    const unknown = [...taken].filter((key) => {
+      const custom = customKeyOf(key);
+      if (custom !== null) return !definitions.some((definition) => definition.key === custom);
+      return !(MERGEABLE_FIELDS as readonly string[]).includes(key);
+    });
+    if (unknown.length > 0)
+      throw validationError({ takeFromSource: [`Can't take these fields: ${unknown.join(", ")}`] });
+
+    const values: Record<string, unknown> = {};
+    for (const key of MERGEABLE_FIELDS) {
+      const fromSource = source[key as MergeableField];
+      if (taken.has(key) || (isEmpty(target[key as MergeableField]) && !isEmpty(fromSource))) {
+        values[key] = fromSource;
+      }
+    }
+    const firstName = "firstName" in values ? values.firstName : target.firstName;
+    const lastName = "lastName" in values ? values.lastName : target.lastName;
+    if (isEmpty(firstName) && isEmpty(lastName)) {
+      throw validationError({ takeFromSource: ["The merged contact needs a first or last name"] });
+    }
+    const primary = ("email" in values ? values.email : target.email) as string | null;
+    const addresses = [
+      ...target.additionalEmails,
+      ...source.additionalEmails,
+      ...[target.email, source.email].filter((email): email is string => !!email),
+    ];
+    values.additionalEmails = [...new Set(addresses)].filter((email) => email !== primary);
+    values.tags = await ensureTags(tx, [...target.tags, ...source.tags]);
+    const customFields = { ...target.customFields };
+    for (const definition of definitions) {
+      const fromSource = source.customFields[definition.key];
+      if (taken.has(`custom.${definition.key}`)) {
+        if (isEmpty(fromSource)) delete customFields[definition.key];
+        else customFields[definition.key] = fromSource;
+      } else if (isEmpty(customFields[definition.key]) && !isEmpty(fromSource)) {
+        customFields[definition.key] = fromSource;
+      }
+    }
+    values.customFields = customFields;
+    const changes = diff(target as unknown as Record<string, unknown>, values);
+    await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
+
+    // Delete the source first: its addresses are free once it is inactive.
+    await softDelete(tx, ctx, source.id, { mergedInto: target.id });
+    await assertEmailsFree(tx, primary, values.additionalEmails as string[], [target.id, source.id]);
+    await moveRelations(tx, source.id, target.id);
+    const [updated] = await tx
+      .update(contacts)
+      .set({
+        ...(values as Partial<ContactRow>),
+        version: target.version + 1,
+        ...updatedByColumns(actorNow),
+      })
+      .where(eq(contacts.id, target.id))
+      .returning();
+    await refreshSearchText(tx, "contact", [target.id]);
+    await notifyOwnerChange(tx, ctx, {
+      entityType: "contact",
+      entityId: target.id,
+      title: contactName(updated!),
+      previousOwnerId: target.ownerId,
+      newOwnerId: updated!.ownerId,
+    });
+    await addActivity(tx, {
+      entityType: "contact",
+      entityId: target.id,
+      type: "system",
+      title: `Merged with ${contactName(source) || "a duplicate"}`,
+      metadata: { mergedContactId: source.id },
+      actor: actorNow,
+    });
+    await audit(tx, ctx, {
+      action: "merge",
+      entityType: "contact",
+      entityId: target.id,
+      changes: { ...changes, mergedFrom: source.id },
+    });
+    await emitEvent(tx, "contact.merged", {
+      ...(await eventRepresentation(tx, updated!)),
+      mergedContactId: source.id,
+    });
+    return updated!;
+  });
+  return presentContact(ctx.db, ctx.principal, row, "manage");
+}

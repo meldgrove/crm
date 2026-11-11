@@ -1,0 +1,67 @@
+import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { AppEnv } from "../http/env";
+import setup from "./setup/routes";
+import me from "./me/routes";
+import users from "./users/routes";
+import teams from "./teams/routes";
+import apiKeys from "./api-keys/routes";
+import settings from "./settings/routes";
+import audit from "./audit/routes";
+import status from "./status/routes";
+import metadata from "./metadata/routes";
+import views from "./views/routes";
+import search from "./search/routes";
+import sharing from "./sharing/routes";
+import contacts from "./contacts/routes";
+import organizations from "./organizations/routes";
+import deals from "./deals/routes";
+import meetings from "./meetings/routes";
+import activities from "./activities/routes";
+import notifications from "./notifications/routes";
+import segments from "./segments/routes";
+import mailings from "./mailings/routes";
+import emailTemplates from "./email-templates/routes";
+import emailAccounts from "./email-accounts/routes";
+import emails from "./emails/routes";
+import events from "./events/routes";
+import forms from "./forms/routes";
+import imports from "./imports/routes";
+import exports from "./exports/routes";
+import webhooks from "./webhooks/routes";
+import dashboard from "./dashboard/routes";
+
+/**
+ * Every REST module. Each module owns `src/modules/<name>/` with `routes.ts`
+ * (OpenAPI routes, thin), `service.ts` (logic) and tests.
+ */
+export const API_MODULES: OpenAPIHono<AppEnv>[] = [
+  setup,
+  me,
+  users,
+  teams,
+  apiKeys,
+  settings,
+  audit,
+  status,
+  metadata,
+  views,
+  search,
+  sharing,
+  contacts,
+  organizations,
+  deals,
+  meetings,
+  activities,
+  notifications,
+  segments,
+  mailings,
+  emailTemplates,
+  emailAccounts,
+  emails,
+  events,
+  forms,
+  imports,
+  exports,
+  webhooks,
+  dashboard,
+];
