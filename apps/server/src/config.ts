@@ -91,6 +91,12 @@ const schema = z
     WEBHOOK_ALLOW_PRIVATE_NETWORKS: flag(false),
     /** Delete audit entries older than this many days (daily). Unset keeps every entry. */
     AUDIT_LOG_RETENTION_DAYS: optional(z.coerce.number().int().min(1).max(36_500)),
+    /** Error reports to Sentry or a compatible service; off when unset. */
+    SENTRY_DSN: optional(z.url()),
+    /** Environment name in error reports. Defaults to NODE_ENV. */
+    SENTRY_ENVIRONMENT: optional(z.string().max(64)),
+    /** Release (version) in error reports, for example the Git commit. */
+    SENTRY_RELEASE: optional(z.string().max(200)),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV === "production" && value.AUTH_SECRET === EXAMPLE_SECRET) {

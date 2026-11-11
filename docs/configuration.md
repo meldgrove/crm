@@ -185,6 +185,36 @@ Event pages, forms and the pages behind links in emails. See
 | ----------- | ------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------- |
 | `LOG_LEVEL` | `info`  | all     | yes             | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Logs are JSON lines on standard output. |
 
+## Error reports
+
+The CRM can send error reports to [Sentry](https://sentry.io) or a compatible
+service. Without `SENTRY_DSN` nothing is sent.
+
+| Variable             | Default    | Read by | In compose.yaml | What it does                                                                                   |
+| -------------------- | ---------- | ------- | --------------- | ---------------------------------------------------------------------------------------------- |
+| `SENTRY_DSN`         | unset      | all     | yes             | The project's DSN, `https://<key>@<host>/<project>`. Turns error reports on.                   |
+| `SENTRY_ENVIRONMENT` | `NODE_ENV` | all     | yes             | Up to 64 characters, for example `production` or `staging`.                                    |
+| `SENTRY_RELEASE`     | unset      | all     | yes             | Up to 200 characters: the version in reports, for example the Git commit of the running image. |
+
+What becomes a report:
+
+- On the server: every error the CRM logs at `error` or `fatal` (unexpected
+  request errors, failed jobs, …) and crashes. A `LOG_LEVEL` above `error`
+  also turns these reports off.
+- In the web app: errors that break a page and other uncaught errors. The
+  server passes the settings to the web app, and the browser sends its
+  reports straight to the DSN's host, which the Content-Security-Policy then
+  allows. Failed API requests are reported by the server, not the browser.
+
+A report keeps the error type, the code locations (file, function, line),
+the route pattern (such as `GET /api/v1/contacts/:id`), the process role and
+the server's log message with its ids and codes. It never contains error
+messages, request data such as addresses, headers, cookies or bodies, people
+or IP addresses, local variables, or breadcrumbs: error messages can quote
+email addresses and other record data. Outgoing requests, webhooks included,
+get no tracing headers. The rules are in
+`packages/shared/src/error-reports.ts`.
+
 ## File locations
 
 You need these only for an unusual layout, for example when you package the
