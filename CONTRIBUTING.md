@@ -248,6 +248,10 @@ it, and Sentry names the release `crm@X.Y.Z` unless `SENTRY_RELEASE` is set.
 - **Protected `main`:** releases push only a tag, so a ruleset that requires
   pull requests on `main` needs no bypass actor. Do not restrict creating
   `v*` tags: the workflow pushes them with its own token.
+- **Code owners:** `.github/CODEOWNERS` assigns `.github/` (workflows and
+  release settings) to the `maintainers` team, so a pull request that
+  changes it asks the team for review. The team needs write access to the
+  repository, or GitHub ignores the line.
 
 ## Data, secrets and privacy
 
