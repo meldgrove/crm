@@ -150,6 +150,13 @@ npm run test:integration                   # needs the PostgreSQL from compose.d
 npm run build
 ```
 
+Maintainers release by hand with `.github/workflows/release.yml` (Actions →
+Release → Run workflow): it raises the version in `package.json`, tags it,
+and publishes the image `ghcr.io/meldgrove/crm` for amd64 and arm64 and a
+GitHub release (`CONTRIBUTING.md`, Releases). Release notes come from pull
+request titles; label a pull request `breaking` when the people who run the
+CRM must act on upgrade.
+
 ## Content
 
 UI text is English (US) with German translations; short and plain. Never

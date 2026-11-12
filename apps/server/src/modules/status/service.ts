@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import type { SystemStatus } from "@crm/shared/api/status";
-import packageJson from "../../../package.json" with { type: "json" };
 import type { Db } from "../../db/client";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { config } from "../../config";
@@ -127,7 +126,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
   const settings = config();
   return {
     checkedAt: new Date().toISOString(),
-    version: packageJson.version,
+    version: settings.APP_VERSION ?? null,
     database: {
       ok: ping.ok,
       latencyMs: ping.value?.ms ?? null,

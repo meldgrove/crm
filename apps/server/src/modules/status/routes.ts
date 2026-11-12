@@ -14,7 +14,7 @@ router.openapi(
     tags: ["Status"],
     summary: "Health of the installation (administrators)",
     description:
-      "Database latency, migrations, background jobs per task, schedules, message queues and configuration presence. Never shows secrets.",
+      "Release version, database latency, migrations, background jobs per task, schedules, message queues and configuration presence. Never shows secrets.",
     security: authenticated,
     responses: { 200: json(statusSchema), ...errors },
   }),

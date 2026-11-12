@@ -6,7 +6,7 @@ import { ErrorState, LoadingState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
@@ -263,6 +263,7 @@ function Configuration({ status }: { status: SystemStatus }) {
   const onOff = (value: boolean) => (value ? t("on") : t("off"));
   const setOrNot = (value: boolean) => (value ? t("set") : t("notSet"));
   const rows: [string, ReactNode][] = [
+    [t("version"), status.version ? <code className="text-xs">{status.version}</code> : t("notSet")],
     [t("appUrl"), <code className="text-xs break-all">{config.appUrl}</code>],
     [t("publicUrl"), <code className="text-xs break-all">{config.publicUrl}</code>],
     [t("appRole"), <code className="text-xs">{config.appRole}</code>],
@@ -282,7 +283,6 @@ function Configuration({ status }: { status: SystemStatus }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("configuration")}</CardTitle>
-        <CardDescription>{t("version", { version: status.version })}</CardDescription>
       </CardHeader>
       <CardContent>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
