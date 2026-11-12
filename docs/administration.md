@@ -59,11 +59,12 @@ old it is.
 - **Messages:** transactional emails waiting or failed (invitations, password
   links, confirmations), incoming emails that failed, and webhook deliveries
   waiting or failed.
-- **Configuration:** the application and public addresses, the process role,
-  whether single sign-on, password sign-in, a fallback mail server and a
-  sender address are set, whether a trusted proxy is configured, the audit
-  log retention and the version. Secrets are never shown, only whether a
-  setting is present.
+- **Configuration:** the version of a release image ("Not set" for an image
+  built from source, see [`APP_VERSION`](configuration.md#error-reports)),
+  the application and public addresses, the process role, whether single
+  sign-on, password sign-in, a fallback mail server and a sender address are
+  set, whether a trusted proxy is configured, and the audit log retention.
+  Secrets are never shown, only whether a setting is present.
 
 The same data is available as `GET /api/v1/status` for monitoring by an
 administrator session. For unattended health checks use `/-/livez` and

@@ -33,6 +33,9 @@ COPY --from=build --chown=node:node /app/apps/server/dist ./apps/server/dist
 COPY --from=build --chown=node:node /app/apps/server/drizzle ./apps/server/drizzle
 COPY --from=build --chown=node:node /app/apps/web/dist ./apps/web/dist
 COPY --chown=node:node docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# The release workflow sets the version; images built from source have none.
+ARG APP_VERSION=""
+ENV APP_VERSION=${APP_VERSION}
 USER node
 EXPOSE 3000
 ENTRYPOINT ["docker-entrypoint.sh"]

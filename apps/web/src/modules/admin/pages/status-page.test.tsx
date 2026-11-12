@@ -12,7 +12,7 @@ afterEach(() => {
 function status(worker: Partial<SystemStatus["worker"]>): SystemStatus {
   return {
     checkedAt: "2026-05-01T10:00:00.000Z",
-    version: "0.1.0",
+    version: null,
     database: { ok: true, latencyMs: 1, migrations: 2 },
     worker: {
       ok: true,
@@ -41,6 +41,18 @@ function status(worker: Partial<SystemStatus["worker"]>): SystemStatus {
 }
 
 describe("StatusPage", () => {
+  it("shows the version of a release image", async () => {
+    stubApi({ "GET /status": () => ({ ...status({}), version: "1.4.0" }) });
+    renderWithApp(<StatusPage />, { role: "admin" });
+    expect((await screen.findByText("Version")).nextElementSibling).toHaveTextContent("1.4.0");
+  });
+
+  it("says when an image built from source has no version", async () => {
+    stubApi({ "GET /status": () => status({}) });
+    renderWithApp(<StatusPage />, { role: "admin" });
+    expect((await screen.findByText("Version")).nextElementSibling).toHaveTextContent("Not set");
+  });
+
   it("says nothing is waiting when the queue is empty", async () => {
     stubApi({ "GET /status": () => status({}) });
     renderWithApp(<StatusPage />, { role: "admin" });

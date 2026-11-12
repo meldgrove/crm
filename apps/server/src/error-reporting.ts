@@ -1,6 +1,11 @@
 import * as Sentry from "@sentry/node";
 import { NO_DATA_COLLECTION, redactErrorReport } from "@crm/shared/error-reports";
-import { config } from "./config";
+import { config, type Config } from "./config";
+
+/** The release in reports: SENTRY_RELEASE, else `crm@<APP_VERSION>` for release images. */
+export function errorReportRelease(settings: Pick<Config, "SENTRY_RELEASE" | "APP_VERSION">) {
+  return settings.SENTRY_RELEASE ?? (settings.APP_VERSION ? `crm@${settings.APP_VERSION}` : undefined);
+}
 
 /**
  * Error reports to Sentry or a compatible service, off unless SENTRY_DSN is
@@ -13,7 +18,7 @@ export function startErrorReporting() {
   Sentry.init({
     dsn: settings.SENTRY_DSN,
     environment: settings.SENTRY_ENVIRONMENT ?? settings.NODE_ENV,
-    release: settings.SENTRY_RELEASE,
+    release: errorReportRelease(settings),
     // Only these integrations: no request data, breadcrumbs, module hooks or
     // trace headers on outgoing requests (webhooks go to other organizations).
     defaultIntegrations: false,
@@ -58,7 +63,7 @@ export function withErrorReportingSettings(indexHtml: string): string {
   const content = JSON.stringify({
     dsn: settings.SENTRY_DSN,
     environment: settings.SENTRY_ENVIRONMENT ?? settings.NODE_ENV,
-    release: settings.SENTRY_RELEASE,
+    release: errorReportRelease(settings),
   }).replace(/[&"<>]/g, (character) => ATTRIBUTE_ESCAPES[character]!);
   return indexHtml.replace("</head>", `<meta name="crm-error-reporting" content="${content}" />\n</head>`);
 }

@@ -190,11 +190,12 @@ Event pages, forms and the pages behind links in emails. See
 The CRM can send error reports to [Sentry](https://sentry.io) or a compatible
 service. Without `SENTRY_DSN` nothing is sent.
 
-| Variable             | Default    | Read by | In compose.yaml | What it does                                                                                   |
-| -------------------- | ---------- | ------- | --------------- | ---------------------------------------------------------------------------------------------- |
-| `SENTRY_DSN`         | unset      | all     | yes             | The project's DSN, `https://<key>@<host>/<project>`. Turns error reports on.                   |
-| `SENTRY_ENVIRONMENT` | `NODE_ENV` | all     | yes             | Up to 64 characters, for example `production` or `staging`.                                    |
-| `SENTRY_RELEASE`     | unset      | all     | yes             | Up to 200 characters: the version in reports, for example the Git commit of the running image. |
+| Variable             | Default             | Read by | In compose.yaml  | What it does                                                                                                                                                                                                                                       |
+| -------------------- | ------------------- | ------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SENTRY_DSN`         | unset               | all     | yes              | The project's DSN, `https://<key>@<host>/<project>`. Turns error reports on.                                                                                                                                                                       |
+| `SENTRY_ENVIRONMENT` | `NODE_ENV`          | all     | yes              | Up to 64 characters, for example `production` or `staging`.                                                                                                                                                                                        |
+| `SENTRY_RELEASE`     | `crm@<APP_VERSION>` | all     | yes              | Up to 200 characters: the version in reports, for example the Git commit of the running image.                                                                                                                                                     |
+| `APP_VERSION`        | unset               | all     | set by the image | The version of a release image, for example `1.4.0`. Release images set it; don't set it yourself. It names the release in reports (`crm@1.4.0`) unless `SENTRY_RELEASE` is set, and the status page shows it. Images built from source have none. |
 
 What becomes a report:
 

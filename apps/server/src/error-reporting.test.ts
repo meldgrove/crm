@@ -9,7 +9,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "./config";
 import { logger } from "./logger";
 import { createApp } from "./http/app";
-import { errorReportingSources, startErrorReporting, withErrorReportingSettings } from "./error-reporting";
+import {
+  errorReportRelease,
+  errorReportingSources,
+  startErrorReporting,
+  withErrorReportingSettings,
+} from "./error-reporting";
 
 // Built at runtime, so source lines quoted in a report never contain it.
 const { PRIVATE } = vi.hoisted(() => ({ PRIVATE: ["ada.moreno", "example.org"].join("@") }));
@@ -62,7 +67,12 @@ beforeAll(async () => {
   dsn = `http://public@127.0.0.1:${(ingest.address() as AddressInfo).port}/1`;
   const web = await mkdtemp(path.join(tmpdir(), "crm-web-"));
   await writeFile(path.join(web, "index.html"), "<html><head><title>CRM</title></head><body></body></html>");
-  Object.assign(process.env, { SENTRY_DSN: dsn, SENTRY_ENVIRONMENT: "test-reports", WEB_DIST_DIR: web });
+  Object.assign(process.env, {
+    SENTRY_DSN: dsn,
+    SENTRY_ENVIRONMENT: "test-reports",
+    APP_VERSION: "1.2.3",
+    WEB_DIST_DIR: web,
+  });
   resetConfigForTests();
   startErrorReporting();
   logger.level = "error";
@@ -74,6 +84,7 @@ afterAll(async () => {
   ingest.close();
   delete process.env.SENTRY_DSN;
   delete process.env.SENTRY_ENVIRONMENT;
+  delete process.env.APP_VERSION;
   delete process.env.WEB_DIST_DIR;
   resetConfigForTests();
 });
@@ -93,6 +104,7 @@ describe("error reports", () => {
       transaction: "GET /-/fail/:reference",
       message: "unhandled error",
       environment: "test-reports",
+      release: "crm@1.2.3",
       tags: { role: "all" },
     });
     expect(report!.contexts!.pino).toEqual({
@@ -153,7 +165,17 @@ describe("error reports", () => {
       `connect-src 'self' ${new URL(dsn).origin};`,
     );
     const content = (await response.text()).match(/<meta name="crm-error-reporting" content="([^"]+)"/)?.[1];
-    expect(JSON.parse(content!.replaceAll("&quot;", '"'))).toEqual({ dsn, environment: "test-reports" });
+    expect(JSON.parse(content!.replaceAll("&quot;", '"'))).toEqual({
+      dsn,
+      environment: "test-reports",
+      release: "crm@1.2.3",
+    });
+  });
+
+  it("name the release after SENTRY_RELEASE, else the version of a release image", () => {
+    expect(errorReportRelease({ SENTRY_RELEASE: "abc123", APP_VERSION: "1.2.3" })).toBe("abc123");
+    expect(errorReportRelease({ SENTRY_RELEASE: undefined, APP_VERSION: "1.2.3" })).toBe("crm@1.2.3");
+    expect(errorReportRelease({ SENTRY_RELEASE: undefined, APP_VERSION: undefined })).toBeUndefined();
   });
 
   it("stay off without SENTRY_DSN", () => {

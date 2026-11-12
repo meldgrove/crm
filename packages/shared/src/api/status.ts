@@ -31,7 +31,8 @@ export const scheduleSchema = z.object({
 export const statusSchema = z
   .object({
     checkedAt: z.string(),
-    version: z.string(),
+    /** Version of a release image (APP_VERSION); null for images built from source. */
+    version: z.string().nullable(),
     database: z.object({
       ok: z.boolean(),
       latencyMs: z.number().nullable(),

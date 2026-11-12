@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { statusSchema } from "@crm/shared/api/status";
+import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
 import { outboundMessages } from "../../db/schema";
 import { enqueue } from "../../jobs/queue";
@@ -10,6 +11,10 @@ const PASSWORD = "correct-horse-battery";
 
 describe("status", () => {
   beforeEach(resetDatabase);
+  afterEach(() => {
+    delete process.env.APP_VERSION;
+    resetConfigForTests();
+  });
 
   it("reports database, jobs, schedules, queues and configuration without secrets", async () => {
     const admin = await createUser({ role: "admin", password: PASSWORD });
@@ -60,7 +65,8 @@ describe("status", () => {
       auditRetentionDays: null,
     });
     expect(JSON.stringify(response.body)).not.toMatch(/test-secret|smtp:\/\//);
-    expect(status.version).toMatch(/^\d+\.\d+\.\d+/);
+    // Built from source: no release version.
+    expect(status.version).toBeNull();
 
     const member = await createUser({ role: "manager", password: PASSWORD });
     expect(
@@ -68,5 +74,14 @@ describe("status", () => {
     ).toBe(403);
     const { token } = await createApiKey({ role: "admin" });
     expect((await request("GET", "/api/v1/status", { token })).status).toBe(403);
+  });
+
+  it("reports the version of a release image", async () => {
+    process.env.APP_VERSION = "1.4.0";
+    resetConfigForTests();
+    const admin = await createUser({ role: "admin", password: PASSWORD });
+    const cookie = await signIn(admin.email, PASSWORD);
+    const response = await request("GET", "/api/v1/status", { cookie });
+    expect(statusSchema.parse(response.body).version).toBe("1.4.0");
   });
 });
