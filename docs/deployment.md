@@ -362,9 +362,12 @@ backup and the restore can be sent a second time.
 
 ## Upgrades
 
-1. Read the release notes for steps that need your attention.
+1. Read the release notes of every
+   [release](https://github.com/meldgrove/crm/releases) since yours for steps
+   that need your attention.
 2. Make a backup (see above).
-3. Update the code to the new release.
+3. Update the code to the new release, for example
+   `git fetch --tags && git checkout v1.2.0`.
 4. Rebuild and restart:
 
    ```sh
