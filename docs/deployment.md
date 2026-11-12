@@ -22,19 +22,27 @@ Every environment variable is described in [Configuration](configuration.md).
 
 ## Setup with Docker Compose
 
-The repository contains everything to build and run the CRM:
+Each [release](https://github.com/meldgrove/crm/releases) publishes one
+Docker image, `ghcr.io/meldgrove/crm`, for linux/amd64 and linux/arm64. It is
+tagged with its version (`0.1.0`) and its minor version (`0.1`, which moves to
+the newest patch release), from 1.0.0 also its major version (`1`); `latest`
+is the newest release. While the repository is private, so is the image: run
+`docker login ghcr.io` with a GitHub token that has `read:packages` first.
 
-| File                    | Contains                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| `Dockerfile`            | One image for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role. |
-| `compose.yaml`          | A one-off `migrate` service and the `app` service (web server and worker in one process).    |
-| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                 |
+The repository contains the files to run it:
+
+| File                    | Contains                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role.                  |
+| `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`. |
+| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                       |
 
 The image runs as an unprivileged user (uid 1000) and listens on port 3000.
 `compose.yaml` publishes that port on `127.0.0.1` only, for a reverse proxy
 on the same machine.
 
-1. **Get the code.** Clone the repository onto the server and change into it.
+1. **Get the files.** Clone the repository onto the server, change into it,
+   and check out the release you deploy, for example `git checkout v0.1.0`.
 
 2. **Create `.env`** next to `compose.yaml`:
 
@@ -45,6 +53,7 @@ on the same machine.
    Edit it. `.env.example` holds development values; replace them:
 
    ```sh
+   CRM_VERSION=0.1.0
    APP_URL=https://crm.example.org
    AUTH_SECRET=<generated>
    ENCRYPTION_KEY=<generated>
@@ -70,19 +79,19 @@ on the same machine.
      DATABASE_URL=postgres://crm:<the same password>@postgres:5432/crm
      ```
 
-4. **Build and start.** With your own PostgreSQL:
+4. **Start.** With your own PostgreSQL:
 
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    ```
 
    With the PostgreSQL container:
 
    ```sh
-   docker compose -f compose.yaml -f compose.postgres.yaml up -d --build
+   docker compose -f compose.yaml -f compose.postgres.yaml up -d
    ```
 
-   Compose builds the image, runs `migrate` once, and starts `app` when the
+   Compose pulls the image, runs `migrate` once, and starts `app` when the
    migration succeeded. `docker compose ps` shows `app` as healthy once it
    answers `/-/readyz`.
 
@@ -100,6 +109,19 @@ on the same machine.
 
 When you use the PostgreSQL container, repeat `-f compose.yaml -f
 compose.postgres.yaml` in every `docker compose` command below.
+
+### Building the image yourself
+
+To run a change that is not released yet, build the image from the
+repository and give it a version of its own:
+
+```sh
+docker build --tag ghcr.io/meldgrove/crm:local .
+# In .env: CRM_VERSION=local
+docker compose up -d
+```
+
+Such an image reports no version; the status page shows none.
 
 ## Reverse proxy and HTTPS
 
@@ -164,7 +186,7 @@ simplest setup and suits most small organizations.
 (a large mailing, many webhook deliveries) from slowing down the app, and let
 you restart one without the other. In `compose.yaml`, change the command of
 `app` to `["web"]` and add a worker service in the same file (it reuses the
-`x-app-environment` block):
+`x-app` and `x-app-environment` blocks):
 
 ```yaml
 services:
@@ -173,7 +195,7 @@ services:
     command: ["web"]
     # everything else unchanged
   worker:
-    build: .
+    <<: *app
     command: ["worker"]
     restart: unless-stopped
     depends_on:
@@ -366,15 +388,16 @@ backup and the restore can be sent a second time.
    [release](https://github.com/meldgrove/crm/releases) since yours for steps
    that need your attention.
 2. Make a backup (see above).
-3. Update the code to the new release, for example
-   `git fetch --tags && git checkout v1.2.0`.
-4. Rebuild and restart:
+3. Check out the new release's files, for example
+   `git fetch --tags && git checkout v1.2.0`, and set `CRM_VERSION=1.2.0` in
+   `.env`.
+4. Restart:
 
    ```sh
-   docker compose up -d --build
+   docker compose up -d
    ```
 
-   Compose builds the new image, runs `migrate`, and replaces `app` when the
+   Compose pulls the new image, runs `migrate`, and replaces `app` when the
    migration succeeded. If the migration fails, Compose does not start the
    new version; see `docker compose logs migrate`.
 
@@ -382,8 +405,34 @@ Expect a short interruption while the container is replaced. With separate
 web and worker services, all of them are replaced in the same step; don't
 run old and new versions side by side for long.
 
-Rebuild regularly even without a new release, so the image picks up the
-security fixes of its Node.js base image (`docker compose build --pull`).
+Patch releases bring the security fixes of the Node.js base image. Images you
+build yourself need `docker build --pull` regularly instead.
+
+## Automatic updates
+
+`compose.yaml` includes the `updater` service of
+[Meldgrove Updater](https://github.com/meldgrove/updater). Once an hour it
+checks whether the tag in `CRM_VERSION` points to a new image. If so, it calls
+the deploy link of your platform, which pulls the image and restarts the CRM,
+`migrate` first. Until `UPDATE_DEPLOY_HOOK_URL` is set, it does nothing.
+
+1. Set `CRM_VERSION` to a tag that moves:
+   - a minor version such as `0.2`: its patch releases, which never need
+     manual steps;
+   - `latest`: every release. A release with upgrade steps then installs
+     before anyone has taken them; watch the releases on GitHub (Watch →
+     Custom → Releases) and take the steps right away.
+2. Schedule backups (see above): migrations run without anyone watching.
+3. Set `UPDATE_DEPLOY_HOOK_URL` to your platform's deploy link, which must
+   redeploy on `POST`, and `UPDATE_DEPLOY_HOOK_TOKEN` to its bearer token if
+   it needs one. For Coolify, the updater's
+   [README](https://github.com/meldgrove/updater#coolify) shows where to find
+   both. While the image is private, also set `UPDATE_REGISTRY_USERNAME` and
+   `UPDATE_REGISTRY_PASSWORD` (a GitHub token with `read:packages`).
+4. Deploy once. The `updater` log then says which tag it watches.
+
+Without a platform, leave the deploy link empty and let cron run
+`docker compose up --detach --pull always --quiet-pull` every hour instead.
 
 ## Logs
 

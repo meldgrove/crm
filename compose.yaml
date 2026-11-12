@@ -1,31 +1,41 @@
-# Production setup: one image, a one-off migration and the application
+# Production setup: the release image, a one-off migration and the application
 # (web server and background worker in one process).
 #
 #   cp .env.example .env    # then set the production values (docs/configuration.md)
-#   docker compose up -d --build
+#   docker compose up -d
+#
+# CRM_VERSION in .env selects the release of ghcr.io/meldgrove/crm, e.g.
+# 0.1.0. To upgrade, read the release notes, change it, and run
+# `docker compose up -d` again. A tag that moves (0.1, latest) lets `updater`
+# install new releases (docs/deployment.md, Automatic updates).
 #
 # Without a PostgreSQL of your own, add compose.postgres.yaml, which runs one
 # next to the application:
-#   docker compose -f compose.yaml -f compose.postgres.yaml up -d --build
+#   docker compose -f compose.yaml -f compose.postgres.yaml up -d
 #
 # Put a TLS-terminating reverse proxy in front of port 3000 and set APP_URL to
 # its public https URL. See docs/deployment.md for separate web and worker
-# processes, backups and upgrades. Local development uses compose.dev.yaml.
+# processes, building the image yourself, backups and upgrades. Local
+# development uses compose.dev.yaml.
+
+x-image: &image ghcr.io/meldgrove/crm:${CRM_VERSION:?Set CRM_VERSION to a release, e.g. 0.1.0}
 
 # Every variable in .env reaches the containers (docs/configuration.md); the
 # required ones are checked here so a missing value stops the start.
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+  APP_URL: ${APP_URL:?Set APP_URL}
+  AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+  # The reverse proxy in front of the app sets X-Forwarded-For.
+  TRUST_PROXY: ${TRUST_PROXY:-true}
+
 x-app: &app
-  build: .
+  image: *image
   env_file:
     - path: .env
       required: false
-  environment:
-    DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
-    APP_URL: ${APP_URL:?Set APP_URL}
-    AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
-    ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
-    # The reverse proxy in front of the app sets X-Forwarded-For.
-    TRUST_PROXY: ${TRUST_PROXY:-true}
+  environment: *app-environment
 
 services:
   migrate:
@@ -52,3 +62,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+  # Automatic updates (docs/deployment.md): off until UPDATE_DEPLOY_HOOK_URL
+  # is set. When the tag in CRM_VERSION points to a new image, it calls that
+  # deploy link, and the platform deploys the new release.
+  updater:
+    image: ghcr.io/meldgrove/updater:0.1
+    restart: unless-stopped
+    environment:
+      IMAGE: *image
+      DEPLOY_HOOK_URL: ${UPDATE_DEPLOY_HOOK_URL:-}
+      DEPLOY_HOOK_TOKEN: ${UPDATE_DEPLOY_HOOK_TOKEN:-}
+      # Only while the image is private: a GitHub user and a token with
+      # read:packages.
+      REGISTRY_USERNAME: ${UPDATE_REGISTRY_USERNAME:-}
+      REGISTRY_PASSWORD: ${UPDATE_REGISTRY_PASSWORD:-}

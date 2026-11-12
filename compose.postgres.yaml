@@ -1,5 +1,5 @@
 # Adds a PostgreSQL 18 next to the application:
-#   docker compose -f compose.yaml -f compose.postgres.yaml up -d --build
+#   docker compose -f compose.yaml -f compose.postgres.yaml up -d
 # Set DATABASE_URL=postgres://crm:<POSTGRES_PASSWORD>@postgres:5432/crm in .env.
 # Back up the `postgres` volume (docs/deployment.md).
 
