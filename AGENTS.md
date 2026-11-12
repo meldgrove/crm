@@ -151,9 +151,10 @@ npm run build
 ```
 
 Maintainers release by hand with `.github/workflows/release.yml` (Actions →
-Release → Run workflow): it raises the version in `package.json`, tags it,
-and publishes the image `ghcr.io/meldgrove/crm` for amd64 and arm64 and a
-GitHub release (`CONTRIBUTING.md`, Releases). Release notes come from pull
+Release → Run workflow): it tags the next version, taken from the latest
+`vX.Y.Z` tag, and publishes the image `ghcr.io/meldgrove/crm` for amd64 and
+arm64 and a GitHub release (`CONTRIBUTING.md`, Releases). No file holds the
+version: the root `package.json` stays at `0.0.0`. Release notes come from pull
 request titles; label a pull request `breaking` when the people who run the
 CRM must act on upgrade.
 

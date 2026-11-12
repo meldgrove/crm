@@ -167,18 +167,27 @@ request; a reviewer will check it.
 ## Releases
 
 A release bundles everything merged to `main` since the previous one.
-Maintainers start it by hand; nothing is released on merge.
+Maintainers start it by hand; nothing is released on merge. A release is a
+`vX.Y.Z` tag on a `main` commit that passed CI. No file holds the version
+(the root `package.json` stays at `0.0.0`), and releasing pushes nothing to
+`main`.
 
-**Version numbers** follow Semantic Versioning, judged by what the people
-who run the CRM must do to upgrade:
+**Version numbers** follow Semantic Versioning. Choose the smallest part that
+fits the largest change:
 
-- **Major:** the upgrade needs action, for example a new required setting, a
-  changed requirement (PostgreSQL, Node.js for setups without Docker), or a
-  migration with manual steps.
-- **Minor:** new features, and migrations that need no action.
-- **Patch:** fixes and dependency updates.
+- **Patch** (the default): fixes, dependency and base image updates, security
+  fixes, and small changes to the interface or texts.
+- **Minor:** anything new for users or for the people who run the CRM
+  (features, settings, endpoints, integrations), database migrations, and
+  changes they must act on, for example a new required setting or a changed
+  requirement (PostgreSQL, Node.js for setups without Docker). The release
+  notes say what to do.
+- **Major:** rare, only for a really big update: a rewrite, a new architecture
+  or deployment model, or the removal of a major feature. 1.0.0 is the
+  maintainers' deliberate decision.
 
-Before 1.0.0, a minor release may also need action.
+A minor version tag such as `0.1` therefore only receives patch releases,
+which never need action.
 
 **Release notes** come from the titles of the merged pull requests, so write
 titles as release-note lines. Label a pull request `breaking` when the
@@ -192,37 +201,54 @@ the notes list it first, under "Upgrade steps needed". Dependency updates
 2. Open **Actions → Release → Run workflow**, choose patch, minor or major,
    and tick **Dry run**. It builds and starts the image on amd64 and arm64
    and shows the version, image tags, and notes, without publishing.
-3. Run it again without **Dry run**.
+3. Run it again without **Dry run**. When the release needs action, untick
+   **Deploy** and deploy by hand after taking the steps.
 4. When the release needs action, edit its notes on GitHub and put the
    steps at the top.
 
 The `Release` workflow (`.github/workflows/release.yml`) stops without
 changes when it was not started from `main`, when CI has not passed for that
-commit, when nothing changed since the last release, or when `package.json`
-does not hold the version of the latest release. Otherwise it:
+commit, or when nothing changed since the last release. Otherwise it:
 
-- raises the version in `package.json` and `package-lock.json`, commits
-  `chore(release): vX.Y.Z`, tags it, and pushes both together. If `main`
-  moved during the run, neither lands; start it again. The first release
-  keeps the version already in `package.json`.
+- raises the latest `vX.Y.Z` tag by the chosen part, tags the commit, and
+  pushes only the tag. The first release starts from 0.0.0, so minor makes it
+  0.1.0;
 - publishes the image `ghcr.io/meldgrove/crm` for amd64 and arm64 as
   `X.Y.Z`, `X.Y`, from 1.0.0 also `X`, and `latest`;
-- attests where the image was built and creates the GitHub Release.
+- attests where the image was built and creates the GitHub Release;
+- deploys the release to the maintainers' server, if the repository has a
+  deploy link (below).
 
 If a job fails after the tag was pushed, fix the cause and use **Re-run
 failed jobs**: it publishes from the tag. Do not start a new release for the
 same changes.
 
 **Release candidates:** tick **Release candidate** to publish
-`X.Y.Z-rc.N` for testing on a staging server. It tags the current commit
-without changing `package.json`, publishes only that image tag (never
-`latest`), and marks the GitHub Release as a prerelease. Release with the same
-choice of patch, minor or major afterwards.
+`X.Y.Z-rc.N` for testing on a staging server. It publishes only that image
+tag (never `latest`), marks the GitHub Release as a prerelease, and deploys
+nothing. Release with the same choice of patch, minor or major afterwards.
 
 Pull requests that change the `Dockerfile`, `.dockerignore`,
 `docker-entrypoint.sh`, or the workflow build and start both images without
 publishing. Release images set `APP_VERSION`: Administration → Status shows
 it, and Sentry names the release `crm@X.Y.Z` unless `SENTRY_RELEASE` is set.
+
+### Deploy after a release
+
+The maintainers' server can install every release as soon as it is out. It
+must run the release image `ghcr.io/meldgrove/crm:latest`; `compose.yaml`
+still builds from source, which a redeploy would rebuild from the branch
+instead. The repository then has two Actions secrets:
+
+- `DEPLOY_HOOK_URL`: a link that redeploys the app on `POST`. In Coolify,
+  the resource's **Webhooks** → **Deploy Webhook**.
+- `DEPLOY_HOOK_TOKEN`: its bearer token. In Coolify, an API token with only
+  the `deploy` permission.
+
+The **Deploy** job calls the link once the release is published; without
+`DEPLOY_HOOK_URL` it does nothing. GitHub's runners must reach the link over
+the internet. If the call fails, the release is still out: fix the cause and
+use **Re-run failed jobs**, or deploy by hand.
 
 ### Repository settings
 
@@ -235,14 +261,9 @@ it, and Sentry names the release `crm@X.Y.Z` unless `SENTRY_RELEASE` is set.
 - **Immutable releases** are on: a published release's tag can never move or
   be deleted, while its notes stay editable. Fix a bad release with a new
   patch release.
-- **Protected `main`:** the workflow pushes the version commit straight to
-  `main` with its own token. Once a ruleset requires pull requests on `main`,
-  give that push to a GitHub App that may bypass the ruleset: create an app
-  owned by the organization, without a webhook, with the repository
-  permission Contents: Read and write, and install it on this repository
-  only. Add it as a bypass actor to the rulesets for `main` and `v*` tags.
-  Set the repository variable `RELEASE_APP_CLIENT_ID` to its client ID and
-  the secret `RELEASE_APP_PRIVATE_KEY` to a private key of the app.
+- **Protected `main`:** releases push only a tag, so a ruleset that requires
+  pull requests on `main` needs no bypass actor. Do not restrict creating
+  `v*` tags: the workflow pushes them with its own token.
 
 ## Data, secrets and privacy
 
