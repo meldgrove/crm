@@ -234,6 +234,17 @@ with a message when `DATABASE_URL`, `APP_URL`, `AUTH_SECRET` or
 `ENCRYPTION_KEY` is missing. It sets `TRUST_PROXY=true` unless `.env` says
 otherwise.
 
+These variables are for `compose.yaml` itself, not for the CRM:
+
+| Variable                                               | What it does                                                                                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRM_VERSION`                                          | Required. The tag of `ghcr.io/meldgrove/crm` to run: a release such as `0.1.0`, a tag that moves such as `0.1` or `latest`, or `local` for an image you built. |
+| `UPDATE_DEPLOY_HOOK_URL`                               | The deploy link that the `updater` service calls when the tag in `CRM_VERSION` points to a new image. Empty: no automatic updates.                             |
+| `UPDATE_DEPLOY_HOOK_TOKEN`                             | Bearer token for the deploy link, if it needs one.                                                                                                             |
+| `UPDATE_REGISTRY_USERNAME`, `UPDATE_REGISTRY_PASSWORD` | Only while the image is private: a GitHub user and a token with `read:packages`, for the updater to read the tag.                                              |
+
+See [Automatic updates](deployment.md#automatic-updates).
+
 ## Development and tests only
 
 These variables are read by development tools and tests, never by the
