@@ -24,9 +24,11 @@ Every environment variable is described in [Configuration](configuration.md).
 
 Each [release](https://github.com/meldgrove/crm/releases) publishes one
 Docker image, `ghcr.io/meldgrove/crm`, for linux/amd64 and linux/arm64. It is
-tagged with its version (`0.1.0`) and its minor version (`0.1`, which moves to
-the newest patch release), from 1.0.0 also its major version (`1`); `latest`
-is the newest release. While the repository is private, so is the image: run
+tagged with its version (`0.1.0`) and its series (`0.1`, which moves to every
+later release of the series; from 1.0.0 the series is the major version,
+`1`); `latest` is the newest release. A release that needs manual steps
+starts a new series, so the releases within a series install without anyone
+acting. While the repository is private, so is the image: run
 `docker login ghcr.io` with a GitHub token that has `read:packages` first.
 
 The repository contains the files to run it:
@@ -43,6 +45,9 @@ on the same machine.
 
 1. **Get the files.** Clone the repository onto the server, change into it,
    and check out the release you deploy, for example `git checkout v0.1.0`.
+   A platform that reads `compose.yaml` from the repository follows the
+   branch `stable`, which is at the newest release; `main` has changes that
+   are not released yet.
 
 2. **Create `.env`** next to `compose.yaml`:
 
@@ -118,10 +123,12 @@ repository and give it a version of its own:
 ```sh
 docker build --tag ghcr.io/meldgrove/crm:local .
 # In .env: CRM_VERSION=local
-docker compose up -d
+docker compose up -d --pull never
 ```
 
-Such an image reports no version; the status page shows none.
+`compose.yaml` pulls its images on every start; `--pull never` keeps the
+image built here. Such an image reports no version; the status page shows
+none.
 
 ## Reverse proxy and HTTPS
 
@@ -417,8 +424,11 @@ the deploy link of your platform, which pulls the image and restarts the CRM,
 `migrate` first. Until `UPDATE_DEPLOY_HOOK_URL` is set, it does nothing.
 
 1. Set `CRM_VERSION` to a tag that moves:
-   - a minor version such as `0.2`: its patch releases, which never need
-     manual steps;
+   - a series such as `0.2` (from 1.0.0 the major version, such as `1`):
+     every release of that series, with its features and fixes. None of them
+     needs manual steps. A release that does starts the next series: the
+     `updater` log then names it, and moving to it is an
+     [upgrade](#upgrades) by hand;
    - `latest`: every release. A release with upgrade steps then installs
      before anyone has taken them; watch the releases on GitHub (Watch →
      Custom → Releases) and take the steps right away.
@@ -430,6 +440,13 @@ the deploy link of your platform, which pulls the image and restarts the CRM,
    both. While the image is private, also set `UPDATE_REGISTRY_USERNAME` and
    `UPDATE_REGISTRY_PASSWORD` (a GitHub token with `read:packages`).
 4. Deploy once. The `updater` log then says which tag it watches.
+
+A release installs three days after it came out, so that a faulty one can be
+replaced before it reaches your server. `UPDATE_COOLDOWN` changes the time:
+`0` installs within the hour, `7d` waits a week. Security fixes wait as well;
+deploy by hand to install a release at once. Most platforms stop the CRM for
+a moment while they deploy: `UPDATE_WINDOW`, such as `02:00-05:00` in the
+time zone `TZ`, keeps that out of working hours.
 
 Without a platform, leave the deploy link empty and let cron run
 `docker compose up --detach --pull always --quiet-pull` every hour instead.
