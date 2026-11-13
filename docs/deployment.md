@@ -123,12 +123,10 @@ repository and give it a version of its own:
 ```sh
 docker build --tag ghcr.io/meldgrove/crm:local .
 # In .env: CRM_VERSION=local
-docker compose up -d --pull never
+docker compose up -d
 ```
 
-`compose.yaml` pulls its images on every start; `--pull never` keeps the
-image built here. Such an image reports no version; the status page shows
-none.
+Such an image reports no version; the status page shows none.
 
 ## Reverse proxy and HTTPS
 
@@ -440,6 +438,13 @@ the deploy link of your platform, which pulls the image and restarts the CRM,
    both. While the image is private, also set `UPDATE_REGISTRY_USERNAME` and
    `UPDATE_REGISTRY_PASSWORD` (a GitHub token with `read:packages`).
 4. Deploy once. The `updater` log then says which tag it watches.
+
+A deployment must pull the image again, or it starts the old one. Coolify
+pulls by itself. If your platform only starts the Compose file, set
+`PULL_POLICY=always`: Docker Compose then pulls the images on every start, so
+every `docker compose up` or `run` also brings the newest release of the tag.
+After the first automatic update, check that it arrived: Administration →
+Status shows the version.
 
 A release installs three days after it came out, so that a faulty one can be
 replaced before it reaches your server. `UPDATE_COOLDOWN` changes the time:
