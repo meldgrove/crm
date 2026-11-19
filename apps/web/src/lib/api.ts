@@ -1,12 +1,13 @@
 import type { ApiError as ApiErrorBody } from "@crm/shared/api/common";
 
-/** An error response of the API, with its status, code and field messages. */
+/** An error response of the API, with its status, code, field messages and the parsed body. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
     readonly fields?: Record<string, string[]>,
+    readonly body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -64,6 +65,7 @@ async function request<T>(
       body?.error?.code ?? "internal_error",
       body?.error?.message ?? `Request failed (${response.status})`,
       body?.error?.fields,
+      data,
     );
   }
   return data as T;

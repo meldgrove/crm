@@ -25,6 +25,7 @@ import { useOrganizationSettings, useSaveSettings } from "../api";
 import { settingsMessages } from "../messages";
 import { TimeZoneSelect } from "../components/time-zone-select";
 import { HtmlPreview } from "../components/html-preview";
+import { UpdatesSection } from "@/modules/updates/updates-section";
 
 type FormValues = {
   organizationName: string;
@@ -314,6 +315,7 @@ export function SettingsPage() {
           initial={valuesOf(settings.data.values)}
         />
       )}
+      <UpdatesSection />
     </Page>
   );
 }

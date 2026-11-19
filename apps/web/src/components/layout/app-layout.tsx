@@ -37,6 +37,7 @@ import { LocaleContext, defineMessages, useT } from "@/i18n";
 import { NAVIGATION, navMessages } from "@/app/navigation";
 import { CommandMenu } from "@/modules/search/command-menu";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
+import { UpdateButton } from "@/modules/updates/update-button";
 import { TwoFactorRequirement } from "@/modules/account/two-factor-requirement";
 
 const messages = defineMessages({
@@ -179,6 +180,7 @@ export function AppLayout() {
               <div className="flex flex-1 justify-center">
                 <CommandMenu />
               </div>
+              <UpdateButton />
               <NotificationBell />
             </header>
             <main id="main" className="flex-1">

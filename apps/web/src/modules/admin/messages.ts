@@ -543,6 +543,8 @@ export const actionMessages = defineMessages({
     "team.member_removed": "Removed from team",
     "team.member_role_changed": "Team role changed",
     "settings.updated": "Settings changed",
+    "update.install_requested": "Update requested",
+    "update.channel_changed": "Update channel changed",
   },
   de: {
     create: "Angelegt",
@@ -611,6 +613,8 @@ export const actionMessages = defineMessages({
     "team.member_removed": "Aus dem Team entfernt",
     "team.member_role_changed": "Rolle im Team geändert",
     "settings.updated": "Einstellungen geändert",
+    "update.install_requested": "Update angefordert",
+    "update.channel_changed": "Update-Kanal geändert",
   },
 });
 
