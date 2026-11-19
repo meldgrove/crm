@@ -106,9 +106,10 @@ and create the first administrator right away. Leave out
 `compose.postgres.yaml` when you use a PostgreSQL server of your own.
 
 Read [Deployment](docs/deployment.md) before you go live: it covers the
-requirements, the setup on Coolify or a Debian server, HTTPS, separate web
-and worker processes, health checks, backups, upgrades and automatic
+requirements, the setup on a Linux server (Debian, Ubuntu), HTTPS, separate
+web and worker processes, health checks, backups, upgrades and automatic
 updates. Every setting is listed in [Configuration](docs/configuration.md).
+To run it on Coolify instead, see [Coolify](docs/coolify.md).
 
 ## Documentation
 

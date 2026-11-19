@@ -53,10 +53,11 @@ For developers who connect other systems or AI agents.
 
 For the people who install, operate and develop the CRM.
 
-- [Deployment](deployment.md): requirements, the setup on Coolify or a
-  Debian server, reverse proxy and HTTPS, processes and scaling, health
+- [Deployment](deployment.md): requirements, the setup on a Linux server
+  (Debian, Ubuntu), reverse proxy and HTTPS, processes and scaling, health
   checks, single sign-on, backups, upgrades, automatic updates, logs and
   troubleshooting.
+- [Coolify](coolify.md): running the CRM on Coolify instead.
 - [Configuration](configuration.md): every environment variable, generating
   secrets, and what needs a restart.
 - [Architecture](architecture.md): how the parts fit together, for
