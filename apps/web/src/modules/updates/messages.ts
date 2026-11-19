@@ -47,7 +47,8 @@ export const messages = defineMessages({
     stable: "Stable",
     preview: "Preview",
     off: "Automatic updates are off on this server",
-    offText: "Automatic updates are off on this server. Install this version on the server.",
+    offText: "Automatic updates are off on this server, so it cannot install from here. See the {guide}.",
+    deploymentGuide: "deployment guide",
     unreachable: "No update service. See the deployment guide.",
     development: "development",
     // Settings section
@@ -128,7 +129,9 @@ export const messages = defineMessages({
     stable: "Stabil",
     preview: "Vorschau",
     off: "Automatische Updates sind auf diesem Server aus",
-    offText: "Automatische Updates sind auf diesem Server aus. Installiere diese Version auf dem Server.",
+    offText:
+      "Automatische Updates sind auf diesem Server aus, daher kann es hier nicht installiert werden. Siehe {guide}.",
+    deploymentGuide: "Anleitung zum Deployment",
     unreachable: "Kein Update-Dienst. Siehe Anleitung zum Deployment.",
     development: "Entwicklung",
     sectionText: "Neue Versionen von {app} und wie sie installiert werden.",

@@ -100,6 +100,28 @@ function ReleaseNotesLink({ url }: { url: string | null }) {
   );
 }
 
+const DEPLOYMENT_GUIDE = "https://github.com/meldgrove/crm/blob/main/docs/deployment.md#automatic-updates";
+
+/** In mode off, in place of the install buttons: nothing can install from here. */
+function OffNote() {
+  const t = useT(messages);
+  const [before, after] = t("offText").split("{guide}");
+  return (
+    <p className="text-muted-foreground text-sm">
+      {before}
+      <a
+        href={DEPLOYMENT_GUIDE}
+        target="_blank"
+        rel="noreferrer"
+        className="text-primary font-medium underline-offset-4 hover:underline"
+      >
+        {t("deploymentGuide")}
+      </a>
+      {after}
+    </p>
+  );
+}
+
 /** Version, age, preview badge and the change titles of an update. */
 function UpdateSummary({ update }: { update: Update }) {
   const t = useT(messages);
@@ -157,6 +179,8 @@ function UpdatePanel(props: PanelProps) {
   const running = runningVersion(props.response);
   const failed = failedUpdate(props.response);
   const update = status.available ?? status.attention;
+  // Mode off: the popover shows the update, but nothing can install from here.
+  const installable = status.mode !== "off";
   let body: ReactNode = null;
 
   if (state === "installing") {
@@ -188,25 +212,29 @@ function UpdatePanel(props: PanelProps) {
         {running ? (
           <p className="text-muted-foreground text-sm">{t("stillRunning", { version: running })}</p>
         ) : null}
-        <Button
-          size="sm"
-          className="w-full"
-          onClick={() => props.onInstall(failed, failed !== status.available)}
-        >
-          {t("tryAgain")}
-        </Button>
+        {installable ? (
+          <Button
+            size="sm"
+            className="w-full"
+            onClick={() => props.onInstall(failed, failed !== status.available)}
+          >
+            {t("tryAgain")}
+          </Button>
+        ) : (
+          <OffNote />
+        )}
       </>
     );
-  } else if (state === "available" || (state === "off" && status.available)) {
-    const available = status.available!;
+  } else if (state === "available" && status.available) {
+    const available = status.available;
     const installsAt = available.installsAt;
     body = (
       <>
         <Title>{t("available")}</Title>
         <UpdateSummary update={available} />
         <ReleaseNotesLink url={available.url} />
-        {state === "off" ? (
-          <p className="text-muted-foreground text-sm">{t("offText")}</p>
+        {!installable ? (
+          <OffNote />
         ) : (
           <>
             {installsAt ? (
@@ -223,15 +251,15 @@ function UpdatePanel(props: PanelProps) {
         )}
       </>
     );
-  } else if ((state === "attention" || state === "off") && status.attention) {
+  } else if (state === "attention" && status.attention) {
     const attention = status.attention;
     body = (
       <>
         <Title>{t("attention", { version: attention.version })}</Title>
         <p className="text-sm">{t("attentionText")}</p>
         <ReleaseNotesLink url={attention.url} />
-        {state === "off" ? (
-          <p className="text-muted-foreground text-sm">{t("offText")}</p>
+        {!installable ? (
+          <OffNote />
         ) : (
           <Button
             size="sm"

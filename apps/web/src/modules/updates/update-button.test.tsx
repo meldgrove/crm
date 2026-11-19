@@ -215,6 +215,27 @@ describe("UpdateButton", () => {
       await screen.findByRole("button", { name: "Automatic updates are off on this server" }),
     ).toBeInTheDocument();
   });
+
+  it("shows an update while updates are off, without installing it", async () => {
+    mockApi({
+      "GET /updates": () =>
+        reply({ ...STATUS, mode: "off", automatic: false, available: { ...AVAILABLE, installsAt: null } }),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Update available · 0.2.1" }));
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByText("Change 1")).toBeInTheDocument();
+    expect(within(popover).getByRole("link", { name: /Release notes/ })).toBeInTheDocument();
+    expect(within(popover).queryByRole("button", { name: "Install now" })).not.toBeInTheDocument();
+    expect(popover).toHaveTextContent(
+      "Automatic updates are off on this server, so it cannot install from here. See the deployment guide.",
+    );
+    expect(within(popover).getByRole("link", { name: "deployment guide" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("docs/deployment.md"),
+    );
+  });
 });
 
 describe("UpdatesSection", () => {

@@ -23,10 +23,10 @@ describe("the button with the real answers of Updater 0.2", () => {
     for (const raw of Object.values(samples)) expect(updaterStatusSchema.safeParse(raw).success).toBe(true);
   });
 
-  it("shows off for mode off, where nothing can install, and still opens the release", () => {
+  it("shows the update in mode off too (the popover installs nothing there)", () => {
     const response = sample("status-off-available-attention");
-    expect(buttonState(response, { checking: false, pending: null })).toBe("off");
-    expect(hasPanel("off", response)).toBe(true);
+    expect(buttonState(response, { checking: false, pending: null })).toBe("available");
+    expect(hasPanel("available", response)).toBe(true);
   });
 
   it("offers the update a server installs", () => {

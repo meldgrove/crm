@@ -507,7 +507,9 @@ to the notifications. It shows when an update is available, with its changes
 and release notes; a click on it checks right away. **Install now** installs
 an update at once, without waiting for the three days: the CRM restarts, and
 the page reloads when it is back. If an installation fails, the button says
-why, and the version before keeps running. **Administration → Settings →
+why, and the version before keeps running. With automatic updates off on
+the server, it still shows new releases, but nothing installs from the CRM.
+**Administration → Settings →
 Updates** shows the installed version and when updates install, and
 switches the channel (on Debian; on Coolify the image tag decides). The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in

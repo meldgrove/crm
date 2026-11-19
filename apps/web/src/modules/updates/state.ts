@@ -51,11 +51,11 @@ export function panelState(
   const status = response.updater;
   if (!response.reachable || !status) return "unreachable";
   if (status.installing) return "installing";
-  if (status.mode === "off") return "off";
   if (failedUpdate(response)) return "failed";
   if (status.available) return "available";
   if (status.attention) return "attention";
-  return "current";
+  // Mode off still shows what is new (without installing); "off" only when nothing is.
+  return status.mode === "off" ? "off" : "current";
 }
 
 /** The state of the button: the first that applies. */
@@ -72,7 +72,6 @@ export function buttonState(
 export function hasPanel(state: ButtonState, response: UpdatesResponse | undefined): boolean {
   const status = response?.updater;
   if (!status) return false;
-  if (state === "off") return Boolean(status.available ?? status.attention);
   return state === "available" || state === "attention" || state === "failed" || state === "installing";
 }
 

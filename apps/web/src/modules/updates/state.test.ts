@@ -80,7 +80,14 @@ describe("buttonState", () => {
         idle,
       ),
     ).toBe("installing");
-    expect(buttonState(response(status({ mode: "off", available: release("0.2.1") })), idle)).toBe("off");
+    // Mode off still shows what is new; "off" only when nothing is.
+    expect(buttonState(response(status({ mode: "off", available: release("0.2.1") })), idle)).toBe(
+      "available",
+    );
+    expect(buttonState(response(status({ mode: "off", attention: release("0.3.0") })), idle)).toBe(
+      "attention",
+    );
+    expect(buttonState(response(status({ mode: "off" })), idle)).toBe("off");
   });
 
   it("shows a failure only while the latest result failed and the update is marked", () => {
@@ -111,7 +118,6 @@ describe("buttonState", () => {
     expect(hasPanel("available", available)).toBe(true);
     expect(hasPanel("current", response(status()))).toBe(false);
     expect(hasPanel("off", response(status({ mode: "off" })))).toBe(false);
-    expect(hasPanel("off", response(status({ mode: "off", attention: release("0.3.0") })))).toBe(true);
     expect(hasPanel("installing", undefined)).toBe(false);
   });
 
