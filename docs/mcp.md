@@ -12,6 +12,8 @@ API key you give it.
 - **Authentication:** an [API key](api.md#authentication) as a bearer token,
   and nothing else. A missing, unknown, expired or revoked key, or a browser
   session, answers `401` with a JSON-RPC error.
+- **Request size:** authenticated requests above 4 MiB receive `413` with
+  a JSON-RPC error.
 
 Every tool calls the [REST API](api.md) of the CRM internally, as the key.
 Everything that applies to the API applies to the tools: scopes, roles,
