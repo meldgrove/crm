@@ -1,8 +1,8 @@
 # Administration
 
 This guide is for administrators: the organization's settings, the status
-page and how long the audit log keeps entries. For people, teams, sign-in
-and the audit log itself, see [Users and access](users-and-access.md).
+page, updates and how long the audit log keeps entries. For people, teams,
+sign-in and the audit log itself, see [Users and access](users-and-access.md).
 
 ## Organization settings
 
@@ -70,6 +70,37 @@ The same data is available as `GET /api/v1/status` for monitoring by an
 administrator session. For unattended health checks use `/-/livez` and
 `/-/readyz`, which need no sign-in (see
 [Deployment](deployment.md#health-checks)).
+
+## Updates
+
+Administrators see an update button in the header, next to the
+notifications. It shows the state of updates:
+
+| Button                    | Means                                                                                                                                                                                                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Circular arrows (grey)    | The tooltip says which: up to date (with the version; a click checks for updates now), automatic updates are off on this server, or no update service (see [Deployment](deployment.md#automatic-updates)).                                                             |
+| Download arrow with a dot | An update is available. A click shows its changes, the release notes, when it installs by itself, and **Install now** (not while automatic updates are off on this server).                                                                                            |
+| Dot in amber              | A release that needs upgrade steps on the server, which never installs by itself. Take the steps from its release notes first; **Install anyway…** then installs it. Where the image tag set on the platform decides, take the steps and change the tag there instead. |
+| Spinning circle           | An update installs. The CRM restarts, and the page reloads when it is back. After 15 minutes the popup says to check the server; **Stop waiting** stops following it.                                                                                                  |
+| Red warning               | An installation failed: the popup says why, and the version before keeps running. **Try again** installs it again. Once a newer version is offered, the button shows that one, with the failure as a line.                                                             |
+
+**Install now** asks first: the CRM is unavailable for a moment while it
+restarts, and database changes run automatically.
+
+**Administration → Settings → Updates** shows the installed version and
+when updates install by themselves, and chooses the channel:
+
+- **Stable** (recommended): releases. Updates that need no action install
+  automatically after a few days (three by default).
+- **Preview**: every change on `main` as soon as its checks pass, before it
+  is released. New features first, and now and then a new bug. Previews
+  have no release notes.
+
+Choose one and **Save channel**; a newer preview then shows up in the
+update button at once. Switching back to Stable keeps the version that runs
+until a release is newer. Where the server's platform decides the channel,
+the setting is locked and says why. Installations and channel changes
+appear in the audit log (**Update requested**, **Update channel changed**).
 
 ## Audit log retention
 

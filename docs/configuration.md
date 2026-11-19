@@ -23,7 +23,10 @@ them in the app under **Administration → Settings**, and they apply at once
   ```
 
 - An empty value counts as unset, so `OIDC_ISSUER=` is the same as leaving
-  the variable out.
+  the variable out. The one exception is `UPDATER_URL` where the CRM reads
+  its environment directly (without Docker, or in development): there empty
+  switches the update button off. Under Docker Compose, `compose.yaml` passes
+  the default for an empty `UPDATER_URL`.
 - Yes/no variables (`TRUST_PROXY`, `RUN_MIGRATIONS`, …) accept `true`, `1`,
   `yes` or `on` for yes; anything else means no.
 - Values are read once. **Every change needs a restart** of the processes
@@ -216,6 +219,14 @@ email addresses and other record data. Outgoing requests, webhooks included,
 get no tracing headers. The rules are in
 `packages/shared/src/error-reports.ts`.
 
+## Updates
+
+| Variable      | Default               | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                         |
+| ------------- | --------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UPDATER_URL` | `http://updater:8080` | web     | yes             | The API of the update service, the `updater` of `compose.yaml`, for administrators' update button and the **Updates** settings. Under Docker Compose, empty or unset gives the default; where the CRM reads its environment directly, empty switches them off. Never make that API public: it has no authentication. |
+
+See [Automatic updates](deployment.md#automatic-updates).
+
 ## File locations
 
 You need these only for an unusual layout, for example when you package the
@@ -236,15 +247,15 @@ otherwise.
 
 These variables are for `compose.yaml` itself, not for the CRM:
 
-| Variable                                               | What it does                                                                                                                                                                             |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CRM_VERSION`                                          | Required. The tag of `ghcr.io/meldgrove/crm` to run: a release such as `0.1.0`, a tag that moves such as `0.1` or `latest`, or `local` for an image you built.                           |
-| `UPDATE_DEPLOY_HOOK_URL`                               | The deploy link (Coolify) the `updater` service calls when the tag in `CRM_VERSION` points to a new image. Empty: only a server set up with `updater host-setup` (Debian) installs it.   |
-| `UPDATE_DEPLOY_HOOK_TOKEN`                             | Bearer token for the deploy link, if it needs one.                                                                                                                                       |
-| `UPDATE_COOLDOWN`                                      | How long a release must be out before the updater installs it: `3d`, `12h`, `30m`, or a number of seconds. Default `3d`; `0` installs within the hour.                                   |
-| `UPDATE_WINDOW`                                        | Install only between two times of day, such as `02:00-05:00`, in the time zone `TZ` (default UTC). Empty: at any time.                                                                   |
-| `PULL_POLICY`                                          | `always` makes Docker Compose pull the images on every start, for automatic updates on a platform that does not pull by itself. Default `missing`: pull only an image that is not there. |
-| `UPDATE_REGISTRY_USERNAME`, `UPDATE_REGISTRY_PASSWORD` | Only while the image is private: a GitHub user and a token with `read:packages`, for the updater to read the tag.                                                                        |
+| Variable                                               | What it does                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CRM_VERSION`                                          | Required. The tag of `ghcr.io/meldgrove/crm` to run: a release such as `0.1.0`, a tag that moves such as `0.1`, `latest` or `preview`, or `local` for an image you built. On a Debian server set up for automatic updates, the server writes the installed version here. |
+| `UPDATE_DEPLOY_HOOK_URL`                               | The deploy link (Coolify) the `updater` service calls when the tag in `CRM_VERSION` points to a new image. Empty: only a server set up with `updater host-setup` (Debian) installs updates.                                                                              |
+| `UPDATE_DEPLOY_HOOK_TOKEN`                             | Bearer token for the deploy link, if it needs one.                                                                                                                                                                                                                       |
+| `UPDATE_COOLDOWN`                                      | How long a release must be out before the updater installs it: `3d`, `12h`, `30m`, or a number of seconds. Default `3d`; `0` installs within the hour.                                                                                                                   |
+| `UPDATE_WINDOW`                                        | Install only between two times of day, such as `02:00-05:00`, in the time zone `TZ` (default UTC). Empty: at any time.                                                                                                                                                   |
+| `PULL_POLICY`                                          | `always` makes Docker Compose pull the images on every start, for automatic updates on a platform that does not pull by itself. Default `missing`: pull only an image that is not there.                                                                                 |
+| `UPDATE_REGISTRY_USERNAME`, `UPDATE_REGISTRY_PASSWORD` | Only while the image is private: a GitHub user and a token with `read:packages`, for the updater to read the tag.                                                                                                                                                        |
 
 See [Automatic updates](deployment.md#automatic-updates).
 

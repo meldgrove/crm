@@ -32,7 +32,7 @@ For administrators of the CRM.
 - [Users and access](users-and-access.md): roles, teams, invitations, single
   sign-on, two-factor authentication, passkeys, sessions and the audit log.
 - [Administration](administration.md): organization settings, the status
-  page and audit log retention.
+  page, updates and audit log retention.
 - [Public pages](public-pages.md): languages, branding, spam protection and
   privacy of event and form pages.
 - [Import and export](guide/import-export.md): importing CSV files and the
