@@ -7,6 +7,16 @@ import { createUser, request, resetDatabase } from "../../test/helpers";
 describe("first-run setup", () => {
   beforeEach(resetDatabase);
 
+  it("rejects authentication bodies above 1 MiB", async () => {
+    const response = await request("POST", "/api/auth/sign-in/email", {
+      body: { email: "diagnostics@example.org", password: "x".repeat(1024 * 1024) },
+      headers: { origin: "http://localhost:3000" },
+    });
+    expect(response.status).toBe(413);
+    expect(response.body.error.code).toBe("payload_too_large");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("creates the first administrator once and signs them in", async () => {
     const before = await request("GET", "/api/v1/auth-config");
     expect(before.body.needsSetup).toBe(true);

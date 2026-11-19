@@ -58,6 +58,13 @@ these points before you go live and after every change to your setup.
   `https://`.
 - Don't expose port 3000 directly. `compose.yaml` publishes it on
   `127.0.0.1` only.
+- If your proxy or CDN caches responses, honor the application's
+  `Cache-Control` headers and configure it to bypass caching for `/api/*`,
+  `/mcp`, and token-bearing links. Keep full URLs out of proxy access logs
+  because paths and query strings can contain invitation or reset tokens.
+- Authentication POST requests have a 1 MiB body limit. If your proxy also
+  limits request sizes, account for the 12 MiB REST limit and the 4 MiB MCP
+  limit when configuring uploads and integrations.
 - Set `SETUP_TOKEN`, or create the first administrator right after the
   first start: until an account exists, anyone who reaches the address can
   create it.

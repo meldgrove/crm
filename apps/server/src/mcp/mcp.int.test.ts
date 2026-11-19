@@ -61,6 +61,15 @@ async function key(role: Role, scopes?: ApiScope[]) {
 describe("MCP endpoint", () => {
   beforeEach(resetDatabase);
 
+  it("rejects authenticated MCP bodies above 4 MiB with a JSON-RPC error", async () => {
+    const response = await rpc(await key("member"), "initialize", {
+      padding: "x".repeat(4 * 1024 * 1024),
+    });
+    expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32000 } });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("accepts API keys only and answers JSON-RPC errors", async () => {
     const missing = await rpc(undefined, "initialize");
     expect(missing.status).toBe(401);

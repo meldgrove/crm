@@ -97,6 +97,7 @@ export function createApp() {
 
   app.route("/", health);
 
+  app.post("/api/auth/*", bodyLimit({ maxSize: 1024 * 1024 }));
   app.on(["GET", "POST"], "/api/auth/*", (c) => {
     // Replace any client-supplied value with the address the app trusts.
     const headers = new Headers(c.req.raw.headers);
