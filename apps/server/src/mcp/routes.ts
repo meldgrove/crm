@@ -27,12 +27,13 @@ export type AppFetch = (request: Request, env: object | undefined) => Response |
 
 /** JSON-RPC error codes from the implementation-defined server range. */
 const UNAUTHORIZED = -32001;
+const FORBIDDEN = -32003;
 const RATE_LIMITED = -32029;
 const METHOD_NOT_ALLOWED = -32000;
 
 function rpcError(
   c: Context<AppEnv>,
-  status: 401 | 405 | 429,
+  status: 401 | 403 | 405 | 429,
   code: number,
   message: string,
   headers: Record<string, string> = {},
@@ -93,7 +94,19 @@ export function mcpRoutes(fetch: AppFetch) {
 
 /** Mounts /mcp on the app; tools call the app's own /api/v1 through `app.fetch`. */
 export function mountMcp(app: Hono<AppEnv>) {
-  app.use("/mcp", authenticate);
+  const allowedOrigin = new URL(config().APP_URL).origin;
+  app.use(
+    "/mcp",
+    async (c, next) => {
+      // Validate browser origins against the configured URL to guard against DNS rebinding.
+      const origin = c.req.header("origin");
+      if (origin !== undefined && origin !== allowedOrigin) {
+        return rpcError(c, 403, FORBIDDEN, "Origin is not allowed");
+      }
+      await next();
+    },
+    authenticate,
+  );
   app.route(
     "/mcp",
     mcpRoutes((request, env) => app.fetch(request, env)),

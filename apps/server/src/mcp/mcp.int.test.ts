@@ -70,6 +70,21 @@ describe("MCP endpoint", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("checks browser origins against the app URL and accepts clients without Origin", async () => {
+    const token = await key("member");
+    const list = (origin: string) =>
+      request("POST", "/mcp", {
+        token,
+        body: { jsonrpc: "2.0", id: ++sequence, method: "tools/list" },
+        headers: { ...MCP_HEADERS, origin },
+      });
+    const denied = await list("https://elsewhere.example.org");
+    expect(denied.status).toBe(403);
+    expect(denied.body).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32003 } });
+    expect((await list("http://localhost:3000")).status).toBe(200);
+    expect((await rpc(token, "tools/list")).status).toBe(200);
+  });
+
   it("accepts API keys only and answers JSON-RPC errors", async () => {
     const missing = await rpc(undefined, "initialize");
     expect(missing.status).toBe(401);

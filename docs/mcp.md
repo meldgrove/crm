@@ -12,6 +12,8 @@ API key you give it.
 - **Authentication:** an [API key](api.md#authentication) as a bearer token,
   and nothing else. A missing, unknown, expired or revoked key, or a browser
   session, answers `401` with a JSON-RPC error.
+- **Browser origin:** a request with an `Origin` header must match `APP_URL`'s
+  origin. Other origins receive `403`. Clients can omit the header.
 - **Request size:** authenticated requests above 4 MiB receive `413` with
   a JSON-RPC error.
 
