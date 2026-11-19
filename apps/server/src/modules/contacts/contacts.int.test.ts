@@ -418,14 +418,14 @@ describe("contacts API", () => {
     expect(links).toHaveLength(1);
   });
 
-  it("exports the list as CSV with labels, ISO dates and columns in order", async () => {
+  it("exports the list as CSV with guarded headers and values, ISO dates and columns in order", async () => {
     const { cookie } = await session({ role: "admin", name: "Erin Admin" });
     await getDb()
       .insert(customFieldDefinitions)
       .values({
         entityType: "contact",
         key: "region",
-        label: "Region",
+        label: "＝Region",
         type: "select",
         options: [
           { value: "north", label: "North", color: "gray", archived: false },
@@ -457,7 +457,7 @@ describe("contacts API", () => {
       /attachment; filename="contacts-\d{4}-\d{2}-\d{2}\.csv"/,
     );
     const lines = (response.body as string).split("\r\n");
-    expect(lines[0]).toBe("Name,Region,Email,Birthday,Tags,Owner");
+    expect(lines[0]).toBe("Name,'＝Region,Email,Birthday,Tags,Owner");
     expect(lines[1]).toBe("Ann,North,ann@example.org,1990-04-02,A; B,Erin Admin");
     expect(lines[2]).toBe("'=Bob,South (Archived),,,,Erin Admin");
     const [entry] = await getDb()

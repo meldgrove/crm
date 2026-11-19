@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
-import type { ImportRowResult } from "@crm/shared/api/imports";
+import { unguardFormula, type ImportRowResult } from "@crm/shared/api/imports";
 import { errorCsv } from "./error-csv";
 
 const headers = ["Name", "=Email", "Amount"];
@@ -57,6 +57,24 @@ describe("errorCsv", () => {
     expect(header![4]).toBe("'-Errors");
     expect(first).toEqual(["2", '\'=HYPERLINK("https://example.org")', "bad", "'-5", "'=cmd|' /C calc'!A0"]);
     for (const cell of parse(csv).flat()) expect(cell).not.toMatch(/^[=+\-@\t\r]/);
+  });
+
+  it("keeps failed-row values importable through repeated downloads", () => {
+    const download = (cells: string[]) => {
+      const csv = errorCsv({
+        headers: ["Amount", "Note"],
+        rows: [cells],
+        results: [{ row: 1, status: "error", message: "Fix another field", fields: {} }],
+        messagesOf: () => [],
+        labels: { row: "Row", errors: "Errors" },
+      });
+      return parse(csv)[1]!.slice(1, 3);
+    };
+    const first = download(["-5", "''=Note"]);
+    const second = download(first);
+    expect(first).toEqual(["'-5", "''=Note"]);
+    expect(second).toEqual(first);
+    expect(second.map(unguardFormula)).toEqual(["-5", "'=Note"]);
   });
 
   it("has only a header when no row failed", () => {

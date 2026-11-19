@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { guardFormula } from "@crm/shared/api/imports";
 import { and, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type {
   ContactOutcome,
@@ -195,11 +196,6 @@ export async function contactSubmissions(
 
 // ── Export ───────────────────────────────────────────────────────────────
 
-/** Cells starting like a formula are prefixed so spreadsheets show them as text. */
-export function csvText(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
-
 const OUTCOME_LABELS: Record<ContactOutcome, string> = {
   created: "New contact",
   matched: "Unverified match",
@@ -255,14 +251,14 @@ export async function exportSubmissions(
       row.locale,
       ...columns.map((field) => {
         const value = answers[field.id];
-        return typeof value === "number" ? String(value) : csvText(answerText(field, value));
+        return typeof value === "number" ? String(value) : guardFormula(answerText(field, value));
       }),
-      name !== undefined ? csvText(name) : "",
+      name !== undefined ? guardFormula(name) : "",
       name !== undefined && row.contactId ? `${config().APP_URL}/contacts/${row.contactId}` : "",
       row.contactOutcome ? OUTCOME_LABELS[row.contactOutcome] : "",
     ];
   });
-  const csv = Papa.unparse({ fields: header.map(csvText), data }, { newline: "\r\n" });
+  const csv = Papa.unparse({ fields: header.map(guardFormula), data }, { newline: "\r\n" });
   await audit(ctx.db, ctx, {
     action: "export",
     entityType: "form",

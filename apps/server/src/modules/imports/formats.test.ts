@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ImportField } from "@crm/shared/api/imports";
+import { guardFormula, type ImportField } from "@crm/shared/api/imports";
 import { cleanCell, findOption, nameKey, parseCell } from "./formats";
 
 const options: NonNullable<ImportField["options"]> = [
@@ -20,6 +20,9 @@ describe("cleanCell", () => {
     expect(cleanCell("'=SUM(A1)")).toBe("=SUM(A1)");
     expect(cleanCell("'+49 30 123")).toBe("+49 30 123");
     expect(cleanCell("'quoted'")).toBe("'quoted'");
+    expect(guardFormula("=Note")).toBe("'=Note");
+    expect(guardFormula("'=Note")).toBe("''=Note");
+    expect(cleanCell(guardFormula("'=Note"))).toBe("'=Note");
   });
 });
 

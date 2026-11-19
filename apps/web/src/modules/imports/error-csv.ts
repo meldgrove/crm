@@ -1,12 +1,11 @@
 import Papa from "papaparse";
-import { guardFormula, type ImportRowResult } from "@crm/shared/api/imports";
+import { guardFormula, unguardFormula, type ImportRowResult } from "@crm/shared/api/imports";
 
 /**
  * The rows that could not be imported, as CSV to correct and import again:
  * the row number, the original cells and the messages. Every cell, header
  * and message that a spreadsheet would run as a formula gets a leading
- * apostrophe (`=`, `+`, `-`, `@`, tab, carriage return); an import removes
- * it again.
+ * apostrophe. An import removes the formula guard again.
  */
 export function errorCsv(options: {
   headers: readonly string[];
@@ -21,7 +20,10 @@ export function errorCsv(options: {
   const header = [options.labels.row, ...options.headers, options.labels.errors].map(guardFormula);
   const data = failed.map((result) => [
     String(result.row),
-    ...options.headers.map((_, index) => guardFormula(options.rows[result.row - 1]?.[index] ?? "")),
+    // Use the same guard as the importer when a row comes from an earlier download.
+    ...options.headers.map((_, index) =>
+      guardFormula(unguardFormula(options.rows[result.row - 1]?.[index] ?? "")),
+    ),
     guardFormula(options.messagesOf(result).join("; ")),
   ]);
   // The byte order mark lets spreadsheet programs open the file as UTF-8.
