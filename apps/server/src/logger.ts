@@ -1,8 +1,12 @@
 import { pino } from "pino";
 
 /** Keep the error type and code locations without logging query values or causes. */
-export function errorForLog(error: Error): Error {
+export function errorForLog(error: unknown): Error {
   const safe = new Error("Error details omitted");
+  if (!(error instanceof Error)) {
+    safe.stack = safe.toString();
+    return safe;
+  }
   safe.name = error.constructor.name;
   const stack = error.stack;
   // V8 can format the stack before a subclass sets its name. Match the full message either way.

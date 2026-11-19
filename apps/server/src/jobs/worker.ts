@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { parseCronItems, run, type Runner, type TaskList } from "graphile-worker";
 import { config } from "../config";
 import { getPool } from "../db/client";
-import { logger } from "../logger";
+import { errorForLog, logger } from "../logger";
 import { workerLogger } from "./logger";
 import { CRON, TASKS } from "./tasks";
 
@@ -20,7 +20,12 @@ export async function startWorker(): Promise<Runner> {
         );
         return;
       }
-      await (task.handler as (payload: unknown, h: typeof helpers) => Promise<void>)(parsed.data, helpers);
+      try {
+        await (task.handler as (payload: unknown, h: typeof helpers) => Promise<void>)(parsed.data, helpers);
+      } catch (error) {
+        // The job queue persists the exception message on each failed attempt.
+        throw errorForLog(error);
+      }
     };
   }
   const runner = await run({

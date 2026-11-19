@@ -7,8 +7,6 @@ import { CRON } from "../../jobs/tasks";
 import { iso } from "../users/service";
 import { logger } from "../../logger";
 
-const MAX_ERROR = 500;
-
 async function timed<T>(work: () => Promise<T>): Promise<{ value: T; ms: number }> {
   const started = performance.now();
   const value = await work();
@@ -55,12 +53,11 @@ async function workerQueues(db: Db) {
   const failures = await db.execute<{
     id: string;
     task: string;
-    last_error: string | null;
     attempts: number;
     max_attempts: number;
     updated_at: unknown;
   }>(sql`
-    select j.id::text as id, t.identifier as task, j.last_error, j.attempts, j.max_attempts, j.updated_at
+    select j.id::text as id, t.identifier as task, j.attempts, j.max_attempts, j.updated_at
     from graphile_worker._private_jobs j
     join graphile_worker._private_tasks t on t.id = j.task_id
     where j.last_error is not null
@@ -141,11 +138,8 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
       recentFailures: (worker.value?.failures ?? []).map((row) => ({
         id: row.id,
         task: row.task,
-        lastError: row.last_error
-          ? row.last_error.length > MAX_ERROR
-            ? `${row.last_error.slice(0, MAX_ERROR)}…`
-            : row.last_error
-          : null,
+        // Older jobs may still have sensitive database or mail errors stored.
+        lastError: null,
         attempts: Number(row.attempts),
         maxAttempts: Number(row.max_attempts),
         permanent: Number(row.attempts) >= Number(row.max_attempts),

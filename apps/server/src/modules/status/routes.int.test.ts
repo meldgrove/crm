@@ -54,7 +54,7 @@ describe("status", () => {
     expect(status.worker.oldestPendingSeconds).toBeGreaterThanOrEqual(299);
     expect(status.worker.recentFailures).toHaveLength(1);
     expect(status.worker.recentFailures[0]).toMatchObject({ task: "maintenance.cleanup", permanent: true });
-    expect(status.worker.recentFailures[0]!.lastError!.length).toBeLessThanOrEqual(501);
+    expect(status.worker.recentFailures[0]!.lastError).toBeNull();
     expect(status.worker.schedules.map((schedule) => schedule.identifier)).toContain("audit.retention");
     expect(status.email).toMatchObject({ failedTransactional: 1 });
     // The invitation of the admin's sign-in is not queued; the setup enqueued nothing else.
