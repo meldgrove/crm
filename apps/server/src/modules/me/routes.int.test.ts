@@ -1,10 +1,10 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { accounts, auditLog, sessions, settings, users } from "../../db/schema";
 import { auth } from "../../auth/auth";
-import { contextFor, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { contextFor, createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
 import { getMe } from "./service";
 
 const PASSWORD = "correct-horse-battery";
@@ -150,8 +150,45 @@ describe("account security", () => {
     await getDb().insert(settings).values({ key: "requireTwoFactor", value: true });
     const required = await request("GET", "/api/v1/me", { cookie });
     expect(required.body.security).toEqual({ hasPassword: true, hasSso: false, twoFactorRequired: true });
-    // API calls keep working so the person can set it up.
-    expect((await request("GET", "/api/v1/me/sessions", { cookie })).status).toBe(200);
+    expect((await request("GET", "/api/v1/contacts", { cookie })).status).toBe(403);
+    expect((await request("GET", "/api/v1/me/sessions", { cookie })).status).toBe(403);
+    const { token } = await createApiKey();
+    expect((await request("GET", "/api/v1/contacts", { token })).status).toBe(200);
+
+    const enrollment = await request("POST", "/api/auth/two-factor/enable", {
+      cookie,
+      body: { password: PASSWORD },
+    });
+    expect(enrollment.status).toBe(200);
+    const confirmation = await request("POST", "/api/auth/two-factor/verify-totp", {
+      cookie,
+      body: { code: totp(enrollment.body.totpURI) },
+    });
+    expect(confirmation.status).toBe(200);
+    const enrolledCookie = cookiesOf(confirmation.headers);
+    expect((await request("GET", "/api/v1/contacts", { cookie: enrolledCookie })).status).toBe(200);
+    expect(
+      (await request("GET", "/api/v1/me", { cookie: enrolledCookie })).body.security.twoFactorRequired,
+    ).toBe(false);
+
+    const pending = await createUser({ password: PASSWORD });
+    const pendingCookie = await signIn(pending.email, PASSWORD);
+    const otherDeviceCookie = await signIn(pending.email, PASSWORD);
+    const otherDeviceSession = await request("GET", "/api/v1/me", { cookie: otherDeviceCookie });
+    expect(otherDeviceSession.status).toBe(200);
+    const [otherDevice] = await getDb()
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(eq(sessions.userId, pending.id))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    expect(
+      (await request("DELETE", `/api/v1/me/sessions/${otherDevice!.id}`, { cookie: pendingCookie })).status,
+    ).toBe(200);
+    expect((await request("GET", "/api/v1/me", { cookie: otherDeviceCookie })).status).toBe(401);
+    expect((await request("POST", "/api/v1/me/sign-out-everywhere", { cookie: pendingCookie })).status).toBe(
+      200,
+    );
 
     // Single sign-on only: the identity provider handles the second factor.
     const ssoOnly = await createUser();

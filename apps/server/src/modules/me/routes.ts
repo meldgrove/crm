@@ -18,7 +18,7 @@ router.openapi(
     security: authenticated,
     responses: { 200: json(meSchema), ...errors },
   }),
-  async (c) => c.json(await getMe(ctx(c)), 200),
+  async (c) => c.json(await getMe(ctx(c, { allowPendingEnrollment: true })), 200),
 );
 
 router.openapi(
@@ -57,7 +57,7 @@ router.openapi(
     responses: { 200: json(okSchema), ...errors },
   }),
   async (c) => {
-    await revokeMySession(ctx(c), c.req.valid("param").id);
+    await revokeMySession(ctx(c, { allowPendingEnrollment: true }), c.req.valid("param").id);
     return c.json({ ok: true as const }, 200);
   },
 );
@@ -72,7 +72,7 @@ router.openapi(
     responses: { 200: json(revokeSessionsResultSchema), ...errors },
   }),
   async (c) => {
-    const result = await signOutEverywhere(ctx(c));
+    const result = await signOutEverywhere(ctx(c, { allowPendingEnrollment: true }));
     // Clear this browser's session cookies too.
     const cookies = (await auth().$context).authCookies;
     for (const cookie of [cookies.sessionToken, cookies.sessionData, cookies.dontRememberToken]) {

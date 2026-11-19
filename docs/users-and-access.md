@@ -103,8 +103,8 @@ from an authenticator app.
 
 To require it for everyone, turn on **Require two-factor authentication** in
 **Administration → Settings**. From then on, people who sign in with a password and
-have not set it up see a prompt that they can't dismiss until they do (they
-can also sign out). People who only use single sign-on are not asked: their
+have not set it up can enroll or sign out. They see a prompt in the web app,
+and the REST API blocks access to CRM records and settings until they enroll. People who only use single sign-on are not asked: their
 identity provider is responsible for the second factor.
 
 If someone loses their phone and their backup codes, open them in **Administration →

@@ -2,6 +2,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { resolvePreferences } from "@crm/shared/preferences";
 import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
 import { sessions, teamMembers, teams, users } from "../../db/schema";
+import { hasPasswordAccount } from "../../auth/resolve";
 import { getSettings } from "../../core/settings";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
@@ -13,7 +14,7 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
   const [user] = await ctx.db
     .select({
       user: users,
-      hasPassword: sql<boolean>`exists(select 1 from accounts a where a.user_id = ${USER_ID} and a.provider_id = 'credential' and a.password is not null)`,
+      hasPassword: hasPasswordAccount,
       hasSso: sql<boolean>`exists(select 1 from accounts a where a.user_id = ${USER_ID} and a.provider_id <> 'credential')`,
     })
     .from(users)

@@ -7,5 +7,6 @@ export type AppEnv = {
     /** Null for anonymous requests. Set by the `authenticate` middleware. */
     principal: Principal | null;
     authVia: "api_key" | "session" | null;
+    twoFactorEnrollmentRequired: boolean;
   };
 };
