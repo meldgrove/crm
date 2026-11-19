@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { useHasRole } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
@@ -302,6 +303,9 @@ function SettingsForm(props: { initial: FormValues }) {
 export function SettingsPage() {
   const t = useT(settingsMessages);
   const settings = useOrganizationSettings();
+  // The update status exists for admins only (AdminUpdates); the route checks the role on load,
+  // this covers a role that changes while the page is open.
+  const isAdmin = useHasRole("admin");
   return (
     <Page className="max-w-3xl">
       <PageHeader title={t("title")} description={t("description")} />
@@ -315,7 +319,7 @@ export function SettingsPage() {
           initial={valuesOf(settings.data.values)}
         />
       )}
-      <UpdatesSettingsCard />
+      {isAdmin ? <UpdatesSettingsCard /> : null}
     </Page>
   );
 }
