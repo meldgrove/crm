@@ -10,13 +10,13 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/sheet";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
+import { Switch } from "@meldgrove/ui/switch";
+import { Separator } from "@meldgrove/ui/separator";
+import { Spinner } from "@meldgrove/ui/spinner";
 import {
   Field,
   FieldContent,
@@ -26,8 +26,8 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+} from "@meldgrove/ui/field";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";

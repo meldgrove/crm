@@ -5,9 +5,9 @@ import { MERGE_FIELDS } from "@crm/shared/api/email-merge";
 import type { SendEmailResult } from "@crm/shared/api/email";
 import type { EmailPreview } from "@crm/shared/api/email-templates";
 import { RichTextEditor, type MergeFieldOption } from "@/components/rich-text-editor";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -15,13 +15,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
+import { LoadingState } from "@meldgrove/ui/states";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";

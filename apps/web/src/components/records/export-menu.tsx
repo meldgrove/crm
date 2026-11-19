@@ -3,15 +3,15 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import type { RecordType } from "@crm/shared/entities";
 import { EXPORT_ROW_LIMIT } from "@crm/shared/api/records";
-import { Button } from "@/components/ui/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/dropdown-menu";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";

@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 
 const COLORS: Record<string, string> = {
   gray: "bg-zinc-400",

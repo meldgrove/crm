@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { z } from "zod";
 import type { Meeting, MeetingInviteResult, MeetingStatus } from "@crm/shared/api/meetings";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -16,16 +16,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
+} from "@meldgrove/ui/dialog";
+import { DropdownMenuItem } from "@meldgrove/ui/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { Page } from "@/components/layout/page";
-import { ErrorState, LoadingState } from "@/components/states";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordFields } from "@/components/records/properties-panel";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";

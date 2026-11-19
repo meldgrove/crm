@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import type { ContactOutcome, FormStatus } from "@crm/shared/api/forms";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@meldgrove/ui/tooltip";
 import { useT } from "@/i18n";
 import { messages } from "../messages";
 

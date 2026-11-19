@@ -1,9 +1,9 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { isRecordType } from "@crm/shared/entities";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Input } from "@meldgrove/ui/input";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { isRef, isoToZonedInput, zonedInputToIso, type Ref } from "@/lib/records";

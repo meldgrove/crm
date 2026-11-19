@@ -24,9 +24,9 @@ import {
 } from "@crm/shared/api/events";
 import { MERGE_FIELDS } from "@crm/shared/api/email-merge";
 import { EVENT_MERGE_FIELDS } from "@crm/shared/api/events";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +34,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@meldgrove/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,17 +42,17 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dropdown-menu";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Progress } from "@meldgrove/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@meldgrove/ui/tooltip";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { RichTextEditor, type MergeFieldOption } from "@/components/rich-text-editor";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useDebounced } from "@/components/records/hooks";
 import { RecordPicker } from "@/components/records/pickers";
 import { ListPagination } from "@/components/records/record-list-page";

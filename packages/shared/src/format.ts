@@ -5,7 +5,9 @@ import type { DateFormat, NumberFormat, ResolvedPreferences } from "./preference
  * preferences (staff app) or a locale (public pages, emails). Machine formats
  * (API, CSV) are always ISO and plain numbers.
  */
-const DATE_LOCALE: Record<DateFormat, string> = {
+
+/** The Intl locale that writes dates in each date format. */
+export const DATE_LOCALE: Record<DateFormat, string> = {
   iso: "sv-SE",
   "day-first": "en-GB",
   "month-first": "en-US",

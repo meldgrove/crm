@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorState, LoadingState } from "@/components/states";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import type { RelatedSectionProps } from "@/components/records/related-sections";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";

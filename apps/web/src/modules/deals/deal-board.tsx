@@ -29,21 +29,21 @@ import { CalendarDays, GripVertical, MoreHorizontal, UserRound } from "lucide-re
 import { toast } from "sonner";
 import type { BoardColumn, Deal, DealBoard, DealCard, Pipeline } from "@crm/shared/api/deals";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
-import { ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dropdown-menu";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { activityKeys } from "@/modules/activities/api";
 import { boardQuery, dealKeys, fetchStagePage, moveDeal } from "./api";
 import { appendPage, applyMove, applyMovedDeal, dropTarget, findCard } from "./board-state";

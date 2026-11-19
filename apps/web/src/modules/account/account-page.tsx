@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Page, PageHeader } from "@/components/layout/page";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { accountMessages, securityMessages } from "./messages";

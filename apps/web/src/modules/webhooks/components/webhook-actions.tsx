@@ -3,16 +3,16 @@ import { Link } from "@tanstack/react-router";
 import { History, MoreHorizontal, Pause, Pencil, Play, RefreshCw, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Webhook, WebhookWithSecret } from "@crm/shared/api/webhooks";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
-import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/dropdown-menu";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

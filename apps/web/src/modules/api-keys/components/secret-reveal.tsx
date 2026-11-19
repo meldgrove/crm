@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@meldgrove/ui/input-group";
+import { Label } from "@meldgrove/ui/label";
 import { useT } from "@/i18n";
 import { secretMessages } from "../messages";
 

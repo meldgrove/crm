@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronsUpDown, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -8,10 +8,10 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
-import { cn } from "@/lib/utils";
+} from "@meldgrove/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { cn } from "@meldgrove/ui/utils";
 import { useUsers } from "../api";
 
 /** Picks a person by name or email (administrators: uses the user list). */

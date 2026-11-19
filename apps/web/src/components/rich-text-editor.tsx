@@ -17,9 +17,9 @@ import {
   Underline as UnderlineIcon,
   Undo2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Toggle } from "@/components/ui/toggle";
-import { Separator } from "@/components/ui/separator";
+import { Button } from "@meldgrove/ui/button";
+import { Toggle } from "@meldgrove/ui/toggle";
+import { Separator } from "@meldgrove/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +27,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@meldgrove/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +35,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+} from "@meldgrove/ui/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
 import { defineMessages, useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 
 const messages = defineMessages({
   en: {

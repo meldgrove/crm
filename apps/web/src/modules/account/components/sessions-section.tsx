@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { LogOut, Monitor, Smartphone } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { ErrorState, LoadingState } from "@/components/states";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/query";
 import { useFormatter } from "@/hooks/use-me";

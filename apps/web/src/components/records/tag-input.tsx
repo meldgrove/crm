@@ -1,7 +1,7 @@
 import { useId, useState, type KeyboardEvent } from "react";
-import { Input } from "@/components/ui/input";
+import { Input } from "@meldgrove/ui/input";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { Chips } from "./pickers";
 import { useDebounced, useTagSuggestions } from "./hooks";
 import { recordMessages } from "./messages";

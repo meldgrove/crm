@@ -4,10 +4,10 @@ import type { FieldDescriptor, FieldKind } from "@crm/shared/api/records";
 import { ACTOR_KINDS, type ActorKind } from "@crm/shared/attribution";
 import { isRecordType } from "@crm/shared/entities";
 import type { FilterGroup, FilterOperator, FilterRule, FilterState } from "@crm/shared/filters";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
 import {
   Select,
   SelectContent,
@@ -16,8 +16,8 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+} from "@meldgrove/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { useT } from "@/i18n";
 import {
   EMPTY_FILTER,
@@ -28,7 +28,7 @@ import {
   valueInputFor,
   withOperator,
 } from "@/lib/records";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { NumberInput } from "./field-input";
 import { MultiOptionSelect, SingleOptionSelect } from "./option-select";
 import { Chips, PrincipalMultiPicker, RecordMultiPicker } from "./pickers";

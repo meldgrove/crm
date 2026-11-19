@@ -16,12 +16,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Activity, ActivityType } from "@crm/shared/api/activities";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Spinner } from "@/components/ui/spinner";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
+import { Textarea } from "@meldgrove/ui/textarea";
+import { Field, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Spinner } from "@meldgrove/ui/spinner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,7 +32,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+} from "@meldgrove/ui/alert-dialog";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";

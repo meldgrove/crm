@@ -1,6 +1,6 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { DashboardStage } from "@crm/shared/api/dashboard";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@meldgrove/ui/chart";
 import {
   Table,
   TableBody,
@@ -9,7 +9,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@meldgrove/ui/table";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { homeMessages } from "./messages";

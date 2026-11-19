@@ -4,12 +4,12 @@ import type { FieldDescriptor } from "@crm/shared/api/records";
 import type { FieldOption, OptionColor } from "@crm/shared/custom-fields";
 import type { Actor } from "@crm/shared/attribution";
 import { isRecordType } from "@crm/shared/entities";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { isEmptyValue, isRef, recordPath } from "@/lib/records";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { recordMessages } from "./messages";
 
 const OPTION_COLOR_CLASSES: Record<OptionColor, string> = {

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { toast } from "sonner";
-import { ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Button } from "@meldgrove/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -10,8 +10,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/sheet";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { useFormatter } from "@/hooks/use-me";
 import { errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";

@@ -39,7 +39,7 @@ The repository is an npm workspace with three packages:
 | Package           | Contains                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `apps/server`     | Hono web server, REST API, Better Auth, Drizzle schema and migrations, Graphile Worker tasks, email, public pages, MCP server. |
-| `apps/web`        | The staff app: a React single-page app built with Vite, using shadcn/ui and Tailwind CSS.                                      |
+| `apps/web`        | The staff app: a React single-page app built with Vite, using `@meldgrove/ui` and Tailwind CSS.                                |
 | `packages/shared` | Request and response schemas, roles and scopes, custom field and filter definitions, formatting. Used by both apps.            |
 
 The shared schemas are the contract: the server validates requests with
@@ -294,8 +294,9 @@ Integration guides: [REST API](api.md), [Webhooks](webhooks.md),
 The staff app is a React single-page app (`apps/web`). Each module under
 `src/modules/<name>/` exports its routes, pages, components, API calls and
 its English and German messages. Data is fetched from the REST API with
-typed queries; mutations invalidate the affected queries. Components come
-from shadcn/ui; shared record components (list page, filter builder, column
+typed queries; mutations invalidate the affected queries. Components, the
+theme and the update button come from `@meldgrove/ui` (shadcn/ui
+components shared by the Meldgrove apps); shared record components (list page, filter builder, column
 settings, inline editing, sharing dialog, record preview) live in
 `src/components/records/`.
 

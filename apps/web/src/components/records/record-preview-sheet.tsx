@@ -4,8 +4,8 @@ import { ExternalLink } from "lucide-react";
 import type { FieldCatalog, FieldDescriptor } from "@crm/shared/api/records";
 import type { RecordType } from "@crm/shared/entities";
 import type { Actor } from "@crm/shared/attribution";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { Button } from "@meldgrove/ui/button";
+import { Separator } from "@meldgrove/ui/separator";
 import {
   Sheet,
   SheetContent,
@@ -13,8 +13,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/sheet";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { primaryField, recordPath } from "@/lib/records";
 import { AttributionLine } from "./attribution-line";

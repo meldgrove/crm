@@ -1,6 +1,6 @@
 import type { WebhookDeliveryStatus, WebhookStatus } from "@crm/shared/api/webhooks";
 import { WEBHOOK_WILDCARD } from "@crm/shared/webhooks";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useT } from "@/i18n";
 import { messages, topicKeys, type MessageKey } from "../messages";
 

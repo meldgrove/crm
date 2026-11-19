@@ -12,9 +12,9 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Eye } from "lucide-react";
 import type { FieldDescriptor, RecordRow } from "@crm/shared/api/records";
 import type { RecordType } from "@crm/shared/entities";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@meldgrove/ui/button";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useT } from "@/i18n";
 import {
   INLINE_EDIT_KINDS,
@@ -24,7 +24,7 @@ import {
   recordPath,
   type ColumnSetting,
 } from "@/lib/records";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { InlineField } from "./inline-field";
 import { recordMessages } from "./messages";
 

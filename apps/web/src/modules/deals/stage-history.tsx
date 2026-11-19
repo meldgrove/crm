@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import type { HistoryStage } from "@crm/shared/api/deals";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorState, LoadingState } from "@/components/states";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useActorLabel } from "@/components/records/field-value";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buttonState, failureOf, hasPanel, parseUpdatesResponse } from "@meldgrove/ui/updates/core";
 import { updaterStatusSchema, type UpdatesResponse } from "@crm/shared/api/updates";
-import { buttonState, failureOf, hasPanel } from "./state";
 
 /** Answers captured from Updater 0.2 (against GHCR and GitHub), shared with the server's tests. */
 const samples = import.meta.glob<unknown>("../../../../server/src/test/fixtures/updater-0.2/*.json", {
@@ -17,10 +17,14 @@ function sample(name: string): UpdatesResponse {
 
 const stateOf = (name: string) => buttonState(sample(name), { checking: false, pending: null });
 
-describe("the button with the real answers of Updater 0.2", () => {
-  it("parses every sample", () => {
+describe("the button (@meldgrove/ui) with the real answers of Updater 0.2", () => {
+  it("parses every sample, with the app's schema and the button's", () => {
     expect(Object.keys(samples).length).toBeGreaterThanOrEqual(7);
-    for (const raw of Object.values(samples)) expect(updaterStatusSchema.safeParse(raw).success).toBe(true);
+    for (const raw of Object.values(samples)) {
+      const updater = updaterStatusSchema.parse(raw);
+      const response = { app: { version: updater.installed }, reachable: true, updater, error: null };
+      expect(parseUpdatesResponse(response)).not.toBeNull();
+    }
   });
 
   it("shows the update in mode off too (the popover installs nothing there)", () => {

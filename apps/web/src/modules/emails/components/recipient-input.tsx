@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { AtSign, TriangleAlert, User, X } from "lucide-react";
 import type { RecipientSuggestion, SuppressionReason } from "@crm/shared/api/email";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { useRecipientSuggestions } from "../api";
 import { messages } from "../messages";
 

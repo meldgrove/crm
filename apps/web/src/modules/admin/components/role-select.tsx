@@ -1,5 +1,5 @@
 import { ROLES, type Role } from "@crm/shared/roles";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
 import { roleMessages } from "../messages";
 

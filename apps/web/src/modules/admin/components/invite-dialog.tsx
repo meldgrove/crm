@@ -10,9 +10,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+} from "@meldgrove/ui/dialog";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
 import {
   Field,
   FieldDescription,
@@ -21,9 +21,9 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@meldgrove/ui/input-group";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";

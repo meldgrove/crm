@@ -1,11 +1,11 @@
 import { useId } from "react";
 import { ArrowLeft, ArrowRight, Columns3, RotateCcw } from "lucide-react";
 import type { FieldDescriptor } from "@crm/shared/api/records";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { WIDTH_PRESETS, type ColumnSetting, type WidthPreset } from "@/lib/records";

@@ -1,8 +1,9 @@
 import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
-import { Toaster } from "@/components/ui/sonner";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/states";
+import { UIProvider } from "@meldgrove/ui/i18n";
+import { Toaster } from "@meldgrove/ui/sonner";
+import { Button } from "@meldgrove/ui/button";
+import { EmptyState } from "@meldgrove/ui/states";
 import { common } from "@/i18n/common";
 import { LocaleContext, useT } from "@/i18n";
 import { pickLocale } from "@crm/shared/locales";
@@ -29,12 +30,17 @@ function NotFound() {
 export const rootRoute = createRootRouteWithContext<RouterContext>()({
   // Signed-out pages use the browser's language; the signed-in app overrides
   // it with the person's preference (AppLayout).
-  component: () => (
-    <LocaleContext.Provider value={pickLocale(navigator.language)}>
-      <Outlet />
-      {/* Above the sticky save bars of forms, so a toast never covers Save or Cancel. */}
-      <Toaster richColors closeButton offset={{ bottom: 80 }} mobileOffset={{ bottom: 80 }} />
-    </LocaleContext.Provider>
-  ),
+  component: () => {
+    const locale = pickLocale(navigator.language);
+    return (
+      <LocaleContext.Provider value={locale}>
+        <UIProvider locale={locale}>
+          <Outlet />
+          {/* Above the sticky save bars of forms, so a toast never covers Save or Cancel. */}
+          <Toaster richColors closeButton offset={{ bottom: 80 }} mobileOffset={{ bottom: 80 }} />
+        </UIProvider>
+      </LocaleContext.Provider>
+    );
+  },
   notFoundComponent: NotFound,
 });

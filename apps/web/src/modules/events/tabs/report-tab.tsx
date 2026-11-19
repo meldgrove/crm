@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { Event } from "@crm/shared/api/events";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@meldgrove/ui/chart";
 import {
   Table,
   TableBody,
@@ -11,8 +11,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
-import { ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/table";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { reportQuery } from "../api";

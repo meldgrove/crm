@@ -54,7 +54,7 @@ browser.
 apps/server/      Hono server: REST API, auth, jobs, email, public pages, MCP
   src/modules/    one folder per feature: routes.ts, service.ts, tasks.ts, tests
   src/db/schema/  Drizzle schema; migrations in apps/server/drizzle/
-apps/web/         React web app (Vite, shadcn/ui, Tailwind CSS)
+apps/web/         React web app (Vite, @meldgrove/ui, Tailwind CSS)
   src/modules/    one folder per feature: routes, pages, components, messages
 packages/shared/  schemas, roles, filters and formatting shared by both apps
 e2e/              end-to-end tests (Playwright)

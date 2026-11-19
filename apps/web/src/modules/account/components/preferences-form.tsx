@@ -11,11 +11,11 @@ import {
 } from "@crm/shared/preferences";
 import { LOCALES, type Locale } from "@crm/shared/locales";
 import { createFormatter } from "@crm/shared/format";
-import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@meldgrove/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";

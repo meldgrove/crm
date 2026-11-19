@@ -16,8 +16,8 @@ import type { LucideIcon } from "lucide-react";
 import type { SearchType } from "@crm/shared/api/search";
 import type { SharePrincipal } from "@crm/shared/api/sharing";
 import { isRecordType } from "@crm/shared/entities";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Badge } from "@meldgrove/ui/badge";
 import {
   Command,
   CommandEmpty,
@@ -25,13 +25,13 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import type { Ref } from "@/lib/records";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { useDebounced, usePrincipals, useRecordLabels, useSearchResults, type PrincipalType } from "./hooks";
 import { recordMessages } from "./messages";
 

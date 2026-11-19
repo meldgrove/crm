@@ -4,9 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogIn } from "lucide-react";
 import type { AcceptInvitationResult, InvitationInfo } from "@crm/shared/api/users";
 import { pickLocale } from "@crm/shared/locales";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
 import {
   Field,
   FieldDescription,
@@ -14,9 +14,10 @@ import {
   FieldGroup,
   FieldLabel,
   FieldSeparator,
-} from "@/components/ui/field";
-import { Spinner } from "@/components/ui/spinner";
-import { LoadingState } from "@/components/states";
+} from "@meldgrove/ui/field";
+import { UIProvider } from "@meldgrove/ui/i18n";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { LoadingState } from "@meldgrove/ui/states";
 import { AuthLayout } from "@/routes/auth/auth-layout";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -131,9 +132,12 @@ function AcceptForm(props: { token: string; info: InvitationInfo }) {
 /** Public page of an invitation link: set a password, or sign in with single sign-on. */
 export function InvitationPage(props: { token: string }) {
   // Signed-out pages speak the browser's language.
+  const locale = pickLocale(typeof navigator === "undefined" ? null : navigator.language);
   return (
-    <LocaleContext.Provider value={pickLocale(typeof navigator === "undefined" ? null : navigator.language)}>
-      <InvitationContent token={props.token} />
+    <LocaleContext.Provider value={locale}>
+      <UIProvider locale={locale}>
+        <InvitationContent token={props.token} />
+      </UIProvider>
     </LocaleContext.Provider>
   );
 }

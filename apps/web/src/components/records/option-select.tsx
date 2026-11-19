@@ -1,13 +1,13 @@
 import { useId, useState } from "react";
 import { ChevronsUpDown, X } from "lucide-react";
 import type { FieldOption } from "@crm/shared/custom-fields";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@meldgrove/ui/button";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@meldgrove/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { OptionBadge } from "./field-value";
 import { recordMessages } from "./messages";
 
