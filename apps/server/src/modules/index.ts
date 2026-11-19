@@ -8,6 +8,7 @@ import apiKeys from "./api-keys/routes";
 import settings from "./settings/routes";
 import audit from "./audit/routes";
 import status from "./status/routes";
+import updates from "./updates/routes";
 import metadata from "./metadata/routes";
 import views from "./views/routes";
 import search from "./search/routes";
@@ -43,6 +44,7 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   settings,
   audit,
   status,
+  updates,
   metadata,
   views,
   search,

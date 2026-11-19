@@ -93,6 +93,15 @@ const schema = z
     AUDIT_LOG_RETENTION_DAYS: optional(z.coerce.number().int().min(1).max(36_500)),
     /** Version of a release image, set by the release workflow; unset in images built from source. */
     APP_VERSION: optional(z.string().max(100)),
+    /**
+     * The API of the Meldgrove Updater (the `updater` service of compose.yaml)
+     * for the update button. Unlike other variables, an empty value is not
+     * "unset": it switches the button off.
+     */
+    UPDATER_URL: z.preprocess(
+      (value) => (typeof value === "string" ? value.trim().replace(/\/+$/, "") : value),
+      z.union([z.literal(""), z.url({ protocol: /^https?$/ })]).default("http://updater:8080"),
+    ),
     /** Error reports to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     /** Environment name in error reports. Defaults to NODE_ENV. */
