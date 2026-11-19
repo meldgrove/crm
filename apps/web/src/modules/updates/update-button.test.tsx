@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { toast } from "sonner";
 import type { Me } from "@crm/shared/api/me";
 import type { UpdatesResponse, UpdaterStatus } from "@crm/shared/api/updates";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,6 +12,9 @@ import { LocaleContext } from "@/i18n";
 import { mockApi, testMe } from "@/modules/activities/test-helpers";
 import { UpdateButton } from "./update-button";
 import { UpdatesSection } from "./updates-section";
+import { startAttempt } from "./state";
+
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const STATUS: UpdaterStatus = {
   updater: "0.2.0",
@@ -70,7 +74,10 @@ function renderAs(role: "admin" | "manager", ui: ReactNode) {
   );
 }
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.clearAllMocks();
+});
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -164,6 +171,7 @@ describe("UpdateButton", () => {
     expect(JSON.parse(sessionStorage.getItem("crm.updates.install")!)).toMatchObject({
       version: "0.2.1",
       from: "0.2.0",
+      confirmed: true,
     });
     expect(
       await screen.findByText("Meldgrove CRM restarts. This page reloads when it is back."),
@@ -199,6 +207,98 @@ describe("UpdateButton", () => {
     // The refusal brings the latest status: up to date.
     expect(await screen.findByRole("button", { name: "Up to date · 0.2.0" })).toBeInTheDocument();
     expect(sessionStorage.getItem("crm.updates.install")).toBeNull();
+  });
+
+  it("remembers the installation before the request and keeps it when the answer is unclear", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    mockApi({
+      "GET /updates": () => reply({ ...STATUS, available: AVAILABLE }),
+      "POST /updates/install": () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Update available · 0.2.1" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Install now" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Install" }));
+    // Before any answer: a reload during the restart keeps following it.
+    await waitFor(() =>
+      expect(JSON.parse(sessionStorage.getItem("crm.updates.install")!)).toMatchObject({
+        version: "0.2.1",
+        confirmed: false,
+      }),
+    );
+    answer(
+      new Response(JSON.stringify({ error: { code: "internal_error", message: "Bad gateway" } }), {
+        status: 502,
+      }),
+    );
+    await waitFor(() =>
+      expect(JSON.parse(sessionStorage.getItem("crm.updates.install")!)).toMatchObject({
+        confirmed: false,
+        reason: "Bad gateway",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Installing 0.2.1…" })).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows the result of an installation it follows, also when the update is not marked failed", async () => {
+    sessionStorage.setItem(
+      "crm.updates.install",
+      JSON.stringify({ ...startAttempt("0.2.1", reply(STATUS), Date.now() - 60_000), confirmed: true }),
+    );
+    mockApi({
+      "GET /updates": () =>
+        reply({
+          ...STATUS,
+          available: AVAILABLE,
+          last: {
+            version: "0.2.1",
+            result: "rolled-back",
+            message: "migrate failed. 0.2.0 runs again.",
+            finishedAt: new Date().toISOString(),
+          },
+        }),
+    });
+    renderAs("admin", <UpdateButton />);
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByRole("heading", { name: "Update to 0.2.1 failed" })).toBeInTheDocument();
+    expect(within(popover).getByText("migrate failed. 0.2.0 runs again.")).toBeInTheDocument();
+    expect(within(popover).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(sessionStorage.getItem("crm.updates.install")).toBeNull();
+  });
+
+  it("keeps showing an installation while the CRM restarts, and stops waiting on request", async () => {
+    sessionStorage.setItem(
+      "crm.updates.install",
+      JSON.stringify({ ...startAttempt("0.2.1", reply(STATUS), Date.now() - 16 * 60_000), confirmed: true }),
+    );
+    mockApi({ "GET /updates": () => new Response("", { status: 503 }) });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Restarting…" }));
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByRole("heading", { name: "Installing 0.2.1…" })).toBeInTheDocument();
+    expect(within(popover).getByRole("alert")).toHaveTextContent(
+      "This takes longer than expected. Check the server (journalctl -u meldgrove-updater-crm).",
+    );
+    await user.click(within(popover).getByRole("button", { name: "Stop waiting" }));
+    expect(sessionStorage.getItem("crm.updates.install")).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says why a check failed instead of up to date", async () => {
+    mockApi({
+      "GET /updates": () => reply(STATUS),
+      "POST /updates/check": () => reply({ ...STATUS, error: "ghcr.io did not answer in time" }),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Up to date · 0.2.0" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Last check failed: ghcr.io did not answer in time"),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("names the states without a popover", async () => {
@@ -269,6 +369,25 @@ describe("UpdatesSection", () => {
       expect(calls.find((call) => call.method === "POST")?.body).toEqual({ channel: "preview" }),
     );
     expect(await screen.findByText("Update available · 0.2.1-preview.3")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Preview" })).toBeChecked();
+  });
+
+  it("keeps the choice when the update service did not take it", async () => {
+    mockApi({
+      "GET /updates": () => reply(STATUS),
+      "POST /updates/channel": () => reply(null),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdatesSection />);
+    await user.click(await screen.findByRole("radio", { name: "Preview" }));
+    await user.click(screen.getByRole("button", { name: "Save channel" }));
+    // The form's error, next to the section's note that the service is unreachable.
+    await waitFor(() =>
+      expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain(
+        "The update service is not reachable.",
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "Preview" })).toBeChecked();
   });
 

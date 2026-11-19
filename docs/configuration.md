@@ -23,8 +23,10 @@ them in the app under **Administration → Settings**, and they apply at once
   ```
 
 - An empty value counts as unset, so `OIDC_ISSUER=` is the same as leaving
-  the variable out. The one exception is `UPDATER_URL`: empty switches the
-  update button off.
+  the variable out. The one exception is `UPDATER_URL` where the CRM reads
+  its environment directly (without Docker, or in development): there empty
+  switches the update button off. Under Docker Compose, `compose.yaml` passes
+  the default for an empty `UPDATER_URL`.
 - Yes/no variables (`TRUST_PROXY`, `RUN_MIGRATIONS`, …) accept `true`, `1`,
   `yes` or `on` for yes; anything else means no.
 - Values are read once. **Every change needs a restart** of the processes
@@ -219,9 +221,9 @@ get no tracing headers. The rules are in
 
 ## Updates
 
-| Variable      | Default               | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                          |
-| ------------- | --------------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UPDATER_URL` | `http://updater:8080` | web     | yes             | The API of the update service, the `updater` of `compose.yaml`, for administrators' update button and the **Updates** settings. Empty switches them off (`compose.yaml` passes the default unless `.env` sets another address). Never make that API public: it has no authentication. |
+| Variable      | Default               | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                         |
+| ------------- | --------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UPDATER_URL` | `http://updater:8080` | web     | yes             | The API of the update service, the `updater` of `compose.yaml`, for administrators' update button and the **Updates** settings. Under Docker Compose, empty or unset gives the default; where the CRM reads its environment directly, empty switches them off. Never make that API public: it has no authentication. |
 
 See [Automatic updates](deployment.md#automatic-updates).
 

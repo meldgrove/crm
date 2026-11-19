@@ -96,7 +96,8 @@ const schema = z
     /**
      * The API of the Meldgrove Updater (the `updater` service of compose.yaml)
      * for the update button. Unlike other variables, an empty value is not
-     * "unset": it switches the button off.
+     * "unset": it switches the button off. compose.yaml passes the default
+     * for an empty value, so this applies only outside Compose.
      */
     UPDATER_URL: z.preprocess(
       (value) => (typeof value === "string" ? value.trim().replace(/\/+$/, "") : value),

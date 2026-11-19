@@ -20,6 +20,8 @@ export const messages = defineMessages({
     attention: "{version} needs upgrade steps",
     attentionText:
       "This release changes the setup. Take the upgrade steps from its release notes on the server first.",
+    attentionLocked:
+      "The image tag set where {app} is deployed does not reach {version}. Take the upgrade steps, then change the tag there.",
     failed: "Update to {version} failed",
     stillRunning: "{version} is still running.",
     tryAgain: "Try again",
@@ -38,6 +40,8 @@ export const messages = defineMessages({
     updated: "Updated to {version}",
     restarting: "Restarting…",
     slow: "This takes longer than expected. Check the server (journalctl -u meldgrove-updater-crm).",
+    stopWaiting: "Stop waiting",
+    notStarted: "The installation did not start",
     installed: "Installed",
     installedFooter: "Installed: {version} · {channel}",
     checked: "Checked {time}",
@@ -63,6 +67,7 @@ export const messages = defineMessages({
     switchBack: "Switching back to Stable keeps this version until a release is newer.",
     saveChannel: "Save channel",
     channelSaved: "Channel saved",
+    channelNotSaved: "The update service did not switch the channel.",
     automatic: "Automatic installs",
     autoReleases: "On: releases install automatically after {cooldown}.",
     autoReleasesWindow:
@@ -101,6 +106,8 @@ export const messages = defineMessages({
     attention: "{version} braucht Schritte beim Upgrade",
     attentionText:
       "Diese Version ändert die Einrichtung. Führe zuerst die Upgrade-Schritte aus den Versionshinweisen auf dem Server aus.",
+    attentionLocked:
+      "Das Image-Tag, mit dem {app} deployt ist, erreicht {version} nicht. Führe die Upgrade-Schritte aus und ändere dann dort das Tag.",
     failed: "Update auf {version} fehlgeschlagen",
     stillRunning: "{version} läuft weiter.",
     tryAgain: "Erneut versuchen",
@@ -120,6 +127,8 @@ export const messages = defineMessages({
     updated: "Auf {version} aktualisiert",
     restarting: "Neustart …",
     slow: "Das dauert länger als erwartet. Prüfe den Server (journalctl -u meldgrove-updater-crm).",
+    stopWaiting: "Nicht mehr warten",
+    notStarted: "Die Installation hat nicht begonnen",
     installed: "Installiert",
     installedFooter: "Installiert: {version} · {channel}",
     checked: "Geprüft {time}",
@@ -147,6 +156,7 @@ export const messages = defineMessages({
     switchBack: "Zurück auf Stabil bleibt diese Version, bis eine Veröffentlichung neuer ist.",
     saveChannel: "Kanal speichern",
     channelSaved: "Kanal gespeichert",
+    channelNotSaved: "Der Update-Dienst hat den Kanal nicht gewechselt.",
     automatic: "Automatische Installation",
     autoReleases: "An: Veröffentlichte Versionen werden nach {cooldown} automatisch installiert.",
     autoReleasesWindow:

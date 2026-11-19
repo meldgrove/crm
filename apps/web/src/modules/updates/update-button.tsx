@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, ExternalLink, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { Update, UpdatesResponse, UpdaterStatus } from "@crm/shared/api/updates";
@@ -21,18 +21,22 @@ import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { useCheckUpdates, useInstallUpdate, useUpdates } from "./api";
+import { isAccessError, useCheckUpdates, useInstallUpdate, useUpdates } from "./api";
 import { messages } from "./messages";
 import {
+  answerInstall,
   buttonState,
-  failedUpdate,
+  canInstall,
+  failureOf,
+  followStatus,
   hasPanel,
+  installKey,
   installOutcome,
   loadPending,
   noteSummary,
   panelState,
-  pendingInstall,
   savePending,
+  startAttempt,
   type ButtonState,
   type PendingInstall,
 } from "./state";
@@ -122,6 +126,12 @@ function OffNote() {
   );
 }
 
+/** In place of "Install anyway…" where the platform's image tag decides: change the tag there. */
+function LockedNote({ version }: { version: string }) {
+  const t = useT(messages);
+  return <p className="text-muted-foreground text-sm">{t("attentionLocked", { app: t("app"), version })}</p>;
+}
+
 /** Version, age, preview badge and the change titles of an update. */
 function UpdateSummary({ update }: { update: Update }) {
   const t = useT(messages);
@@ -160,15 +170,18 @@ function Title({ children }: { children: ReactNode }) {
 
 type PanelProps = {
   state: Exclude<ButtonState, "checking">;
-  response: UpdatesResponse;
-  status: UpdaterStatus;
+  /** Undefined or without status only while following an installation (the CRM restarts). */
+  response: UpdatesResponse | undefined;
+  status: UpdaterStatus | null;
   pending: PendingInstall | null;
+  recent: UpdaterStatus["last"];
   restarting: boolean;
   slow: boolean;
   checking: boolean;
   now: number;
   onInstall: (update: Update, anyway: boolean) => void;
   onCheck: () => void;
+  onStopWaiting: () => void;
 };
 
 /** The popover's content for the button's state, with the footer every state shares. */
@@ -177,52 +190,63 @@ function UpdatePanel(props: PanelProps) {
   const format = useFormatter();
   const { state, status } = props;
   const running = runningVersion(props.response);
-  const failed = failedUpdate(props.response);
-  const update = status.available ?? status.attention;
+  const failure = failureOf(props.response, props.recent);
+  const update = status?.available ?? status?.attention;
   // Mode off: the popover shows the update, but nothing can install from here.
-  const installable = status.mode !== "off";
+  const installable = status?.mode !== "off";
   let body: ReactNode = null;
 
+  // Only a followed installation shows without a status (the CRM restarts).
   if (state === "installing") {
-    const version = props.pending?.version ?? status.installing?.version ?? "";
-    const stage = status.installing?.stage;
+    const version = props.pending?.version ?? status?.installing?.version ?? "";
+    const stage = status?.installing?.version === version ? status.installing.stage : null;
     body = (
       <>
         <Title>{t("installing", { version })}</Title>
         {props.restarting ? (
           <p className="text-sm">{t("restarting")}</p>
         ) : stage && stage !== "requested" ? (
-          <p className="text-sm">{t(`stage_${stage}`, { version: status.installed ?? running ?? "" })}</p>
+          <p className="text-sm">{t(`stage_${stage}`, { version: status?.installed ?? running ?? "" })}</p>
         ) : null}
         {props.pending ? (
           <p className="text-muted-foreground text-sm">{t("restarts", { app: t("app") })}</p>
         ) : null}
         {props.slow ? (
-          <p role="alert" className="text-destructive text-sm break-words">
-            {t("slow")}
-          </p>
+          <>
+            <p role="alert" className="text-destructive text-sm break-words">
+              {t("slow")}
+            </p>
+            <Button size="sm" variant="outline" className="w-full" onClick={props.onStopWaiting}>
+              {t("stopWaiting")}
+            </Button>
+          </>
         ) : null}
       </>
     );
-  } else if (state === "failed" && failed) {
+  } else if (!status) {
+    // Every other state has a status (hasPanel).
+  } else if (state === "failed" && failure) {
+    const offer = failure.offer;
     body = (
       <>
-        <Title>{t("failed", { version: failed.version })}</Title>
-        <p className="text-destructive text-sm break-words">{failed.failed ?? status.last?.message}</p>
+        <Title>{t("failed", { version: failure.version })}</Title>
+        {failure.message ? <p className="text-destructive text-sm break-words">{failure.message}</p> : null}
         {running ? (
           <p className="text-muted-foreground text-sm">{t("stillRunning", { version: running })}</p>
         ) : null}
-        {installable ? (
+        {!installable ? (
+          <OffNote />
+        ) : offer && canInstall(status, offer) ? (
           <Button
             size="sm"
             className="w-full"
-            onClick={() => props.onInstall(failed, failed !== status.available)}
+            onClick={() => props.onInstall(offer, offer === status.attention)}
           >
             {t("tryAgain")}
           </Button>
-        ) : (
-          <OffNote />
-        )}
+        ) : offer ? (
+          <LockedNote version={offer.version} />
+        ) : null}
       </>
     );
   } else if (state === "available" && status.available) {
@@ -260,7 +284,7 @@ function UpdatePanel(props: PanelProps) {
         <ReleaseNotesLink url={attention.url} />
         {!installable ? (
           <OffNote />
-        ) : (
+        ) : canInstall(status, attention) ? (
           <Button
             size="sm"
             variant="outline"
@@ -269,6 +293,8 @@ function UpdatePanel(props: PanelProps) {
           >
             {t("installAnyway")}
           </Button>
+        ) : (
+          <LockedNote version={attention.version} />
         )}
       </>
     );
@@ -276,6 +302,7 @@ function UpdatePanel(props: PanelProps) {
     body = <UpdateSummary update={update} />;
   }
 
+  if (!status) return <div className="grid gap-3">{body}</div>;
   return (
     <div className="grid gap-3">
       {body}
@@ -364,10 +391,18 @@ export function UpdateButton() {
 function AdminUpdateButton() {
   const t = useT(messages);
   const [pending, setPendingState] = useState<PendingInstall | null>(loadPending);
+  // The followed installation as of now, for answers that arrive later.
+  const pendingRef = useRef(pending);
   const setPending = useCallback((next: PendingInstall | null) => {
+    pendingRef.current = next;
     savePending(next);
     setPendingState(next);
   }, []);
+  // The failed result of an installation this tab followed, shown until the next one.
+  const [recent, setRecent] = useState<UpdaterStatus["last"]>(null);
+  // An installation the administrator stopped waiting for (installKey): not adopted again.
+  const [ignored, setIgnored] = useState<string | null>(null);
+  const [reloading, setReloading] = useState(false);
   const query = useUpdates({ waiting: pending !== null });
   const check = useCheckUpdates();
   const install = useInstallUpdate();
@@ -377,16 +412,24 @@ function AdminUpdateButton() {
   const response = query.data;
   const status = response?.updater ?? null;
   const checking = check.isPending || Boolean(status?.checking);
-  const state = buttonState(response, { checking, pending });
-  const shown = panelState(response, pending);
-  const panel = hasPanel(shown, response);
-  // While waiting, a failed poll means the CRM restarts (network error, 502, 503).
-  const restarting = pending !== null && query.isError;
-  const outcome = pending ? installOutcome(pending, response, now) : null;
+  const state = buttonState(response, { checking, pending, recent });
+  const shown = panelState(response, pending, recent);
+  const panel = hasPanel(shown, response, pending);
+  // A status answer received after the followed installation started; none after a failed poll.
+  const fresh =
+    !query.isError && response && (!pending || query.dataUpdatedAt >= pending.startedAt)
+      ? response
+      : undefined;
+  // While following, a failed poll (network error, 5xx) or a missing update service means a restart;
+  // 401 and 403 stop polling instead and keep the installation for the next page load.
+  const restarting =
+    pending !== null &&
+    ((query.isError && !isAccessError(query.error)) || (fresh !== undefined && !fresh.updater));
+  const outcome = pending ? installOutcome(pending, fresh, now) : null;
 
   useEffect(() => {
-    if (pending && query.isError && !pending.outage) setPending({ ...pending, outage: true });
-  }, [pending, query.isError, setPending]);
+    if (pending && restarting && !pending.outage) setPending({ ...pending, outage: true });
+  }, [pending, restarting, setPending]);
 
   // Nothing left to show (installed elsewhere, or a check found nothing): close, so that a
   // later update does not open the popover by itself.
@@ -394,25 +437,46 @@ function AdminUpdateButton() {
     if (!panel) setOpen(false);
   }, [panel]);
 
+  // Follow what fresh statuses report: confirm this tab's attempt, adopt a reported
+  // installation, and end it once the result is known.
   useEffect(() => {
-    if (!pending || query.isError || !response) return;
-    const result = installOutcome(pending, response, Date.now());
+    // Not on an outdated render (React runs effects twice in development).
+    if (!fresh || pending !== pendingRef.current) return;
+    const followed = followStatus(pending, fresh, Date.now(), ignored);
+    if (!followed) return;
+    const result = installOutcome(followed, fresh, Date.now());
     if (result === "done") {
       setPending(null);
-      toast.success(t("updated", { version: pending.version }));
-      window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+      toast.success(t("updated", { version: followed.version }));
+      setReloading(true);
     } else if (result === "failed") {
       setPending(null);
+      setRecent(fresh.updater?.last ?? null);
       setOpen(true);
+    } else if (result === "not-started") {
+      setPending(null);
+      toast.error(t("notStarted"), { description: followed.reason ?? undefined });
+    } else if (followed !== pending) {
+      setPending(followed);
     }
-  }, [pending, response, query.isError, setPending, t]);
+  }, [fresh, pending, ignored, now, setPending, t]);
+
+  // Reload once the new version answers; not after the button is gone.
+  useEffect(() => {
+    if (!reloading) return;
+    const timer = window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [reloading]);
 
   const runCheck = async () => {
     try {
       const result = await check.mutateAsync();
       const next = panelState(result, null);
-      if (next === "available" || next === "attention" || next === "failed") setOpen(true);
-      else if (next === "current") {
+      if (next === "available" || next === "attention" || next === "failed" || next === "installing") {
+        setOpen(true);
+      } else if (result.updater?.error) {
+        toast.error(t("checkFailed", { error: result.updater.error }));
+      } else if (next === "current") {
         const version = runningVersion(result);
         toast.success(version ? t("upToDateVersion", { version }) : t("upToDate"));
       } else if (next === "unreachable") toast.error(result.error ?? t("unreachable"));
@@ -422,20 +486,25 @@ function AdminUpdateButton() {
   };
 
   const runInstall = async (update: Update) => {
-    const before = query.data;
     setConfirm(null);
-    if (!before) return;
-    try {
-      const result = await install.mutateAsync(update.version);
-      if (!result.reachable || !result.updater) {
-        toast.error(result.error ?? t("unreachable"));
-        return;
-      }
-      setPending(pendingInstall(update.version, before, Date.now()));
-      setOpen(true);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
+    setRecent(null);
+    // Remembered before the request, so a restart before its answer keeps following it.
+    const attempt = startAttempt(update.version, query.data, Date.now());
+    setPending(attempt);
+    setOpen(true);
+    const answer = await install.mutateAsync(update.version);
+    const current = pendingRef.current;
+    // A status may have settled it meanwhile (or another installation took its place).
+    if (current?.version !== attempt.version || current.startedAt !== attempt.startedAt) return;
+    const next = answerInstall(current, answer, Date.now());
+    setPending(next.pending);
+    if (next.error) toast.error(next.error);
+  };
+
+  const stopWaiting = () => {
+    const installing = query.data?.updater?.installing;
+    setIgnored(installing && installing.version === pending?.version ? installKey(installing) : null);
+    setPending(null);
   };
 
   const onOpenChange = (next: boolean) => {
@@ -446,7 +515,7 @@ function AdminUpdateButton() {
   };
 
   const running = runningVersion(response);
-  const failed = response ? failedUpdate(response) : null;
+  const failure = failureOf(response, recent);
   const label: Record<ButtonState, string> = {
     loading: t("checkForUpdates"),
     unreachable: t("unreachable"),
@@ -455,7 +524,7 @@ function AdminUpdateButton() {
       : t("installing", { version: pending?.version ?? status?.installing?.version ?? "" }),
     checking: t("checking"),
     off: t("off"),
-    failed: t("failed", { version: failed?.version ?? "" }),
+    failed: t("failed", { version: failure?.version ?? "" }),
     available: `${t("available")} · ${status?.available?.version ?? ""}`,
     attention: t("attention", { version: status?.attention?.version ?? "" }),
     current: running ? t("upToDateVersion", { version: running }) : t("upToDate"),
@@ -481,12 +550,13 @@ function AdminUpdateButton() {
           <TooltipContent side="bottom">{label[state]}</TooltipContent>
         </Tooltip>
         <PopoverContent align="end" className="w-[min(20rem,calc(100vw-1.5rem))]">
-          {response && status ? (
+          {panel ? (
             <UpdatePanel
               state={shown}
               response={response}
               status={status}
               pending={pending}
+              recent={recent}
               restarting={restarting}
               slow={outcome === "slow"}
               checking={checking}
@@ -496,6 +566,7 @@ function AdminUpdateButton() {
                 setConfirm({ update, anyway });
               }}
               onCheck={() => void runCheck()}
+              onStopWaiting={stopWaiting}
             />
           ) : null}
         </PopoverContent>

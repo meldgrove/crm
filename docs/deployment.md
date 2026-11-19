@@ -580,16 +580,19 @@ shows the checks, and `journalctl -u meldgrove-updater-crm.service` each
 installation. `sh updater-setup.sh remove` switches it off.
 
 **Set up with an earlier updater?** The channels and **Install now** need
-the newest `compose.yaml` and the host setup again. In `/srv/crm`:
+the release that brings the update button, the newest `compose.yaml` and the
+host setup again. In `/srv/crm`, set `CRM_VERSION` in `.env` to the release
+that brings the update button (or a newer one), then:
 
 ```sh
 git pull
-docker compose up -d
+docker compose up -d --pull always
 docker compose run --rm -T --pull always updater host-setup > updater-setup.sh && sudo sh updater-setup.sh
 ```
 
-Until the setup runs again, the updater follows the tag in `CRM_VERSION` as
-before, and the settings say that the channel needs it.
+The second command starts that release of the CRM, not only the new
+updater. Until the setup runs again, the updater follows the tag in
+`CRM_VERSION` as before, and the settings say that the channel needs it.
 
 ## Logs
 

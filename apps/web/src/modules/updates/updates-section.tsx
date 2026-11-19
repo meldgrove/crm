@@ -65,7 +65,10 @@ export function UpdatesSection() {
     if (!choice || choice === current) return;
     setError(null);
     try {
-      await save.mutateAsync(choice);
+      const result = await save.mutateAsync(choice);
+      // Saved only when the update service answered with the chosen channel; else keep the choice.
+      if (!result.reachable || !result.updater) return setError(result.error ?? t("unreachable"));
+      if (result.updater.channel !== choice) return setError(t("channelNotSaved"));
       setChoice(null);
       toast.success(t("channelSaved"));
     } catch (cause) {

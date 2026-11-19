@@ -76,13 +76,13 @@ administrator session. For unattended health checks use `/-/livez` and
 Administrators see an update button in the header, next to the
 notifications. It shows the state of updates:
 
-| Button                    | Means                                                                                                                                                                                                      |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Circular arrows (grey)    | The tooltip says which: up to date (with the version; a click checks for updates now), automatic updates are off on this server, or no update service (see [Deployment](deployment.md#automatic-updates)). |
-| Download arrow with a dot | An update is available. A click shows its changes, the release notes, when it installs by itself, and **Install now** (not while automatic updates are off on this server).                                |
-| Dot in amber              | A release that needs upgrade steps on the server, which never installs by itself. Take the steps from its release notes first; **Install anyway…** then installs it.                                       |
-| Spinning circle           | An update installs. The CRM restarts, and the page reloads when it is back.                                                                                                                                |
-| Red warning               | An installation failed: the popup says why, and the version before keeps running. **Try again** installs it again.                                                                                         |
+| Button                    | Means                                                                                                                                                                                                                                                                  |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Circular arrows (grey)    | The tooltip says which: up to date (with the version; a click checks for updates now), automatic updates are off on this server, or no update service (see [Deployment](deployment.md#automatic-updates)).                                                             |
+| Download arrow with a dot | An update is available. A click shows its changes, the release notes, when it installs by itself, and **Install now** (not while automatic updates are off on this server).                                                                                            |
+| Dot in amber              | A release that needs upgrade steps on the server, which never installs by itself. Take the steps from its release notes first; **Install anyway…** then installs it. Where the image tag set on the platform decides, take the steps and change the tag there instead. |
+| Spinning circle           | An update installs. The CRM restarts, and the page reloads when it is back. After 15 minutes the popup says to check the server; **Stop waiting** stops following it.                                                                                                  |
+| Red warning               | An installation failed: the popup says why, and the version before keeps running. **Try again** installs it again.                                                                                                                                                     |
 
 **Install now** asks first: the CRM is unavailable for a moment while it
 restarts, and database changes run automatically.
