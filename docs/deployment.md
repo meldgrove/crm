@@ -1,10 +1,11 @@
 # Deployment
 
-This guide is for the person who runs the CRM on a server: requirements, the
-setup on [Coolify](#coolify) or on a [Debian server](#debian), HTTPS,
-processes and scaling, health checks, migrations, single sign-on, backups,
-upgrades, automatic updates, logs and troubleshooting. Every environment
-variable is described in [Configuration](configuration.md).
+This guide is for the person who runs the CRM on a Linux server, such as a
+VPS with Debian or Ubuntu: requirements, [setup](#setup), HTTPS, processes
+and scaling, health checks, migrations, single sign-on, backups, upgrades,
+automatic updates, logs and troubleshooting. Every environment variable is
+described in [Configuration](configuration.md). To run it on Coolify
+instead, see [Coolify](coolify.md).
 
 ## Requirements
 
@@ -15,12 +16,12 @@ variable is described in [Configuration](configuration.md).
   the CRM's database user **owns the database**. If the user does not, have
   a superuser run `CREATE EXTENSION pg_trgm; CREATE EXTENSION unaccent;` in
   the database once.
-- **Coolify, or a server with Debian 12 or later** (or a similar system with
-  systemd and apt, such as Ubuntu 24.04), with Docker Engine and its Compose
-  plugin. Without Docker you need **Node.js 26** (see
-  [Running without Docker](#running-without-docker)).
-- **A reverse proxy that terminates HTTPS** in front of the application:
-  Coolify's own, or Caddy on Debian.
+- **A server with Debian 12 or later** (or a similar system with systemd and
+  apt, such as Ubuntu 24.04), with Docker Engine and its Compose plugin, and
+  a domain name that points at it. Without Docker you need **Node.js 26**
+  (see [Running without Docker](#running-without-docker)).
+- **Caddy** (or another reverse proxy on the server) that terminates HTTPS
+  in front of the application.
 - **An SMTP server** for invitations, password links, confirmations and
   mailings. Without one, nobody can be invited.
 
@@ -44,46 +45,16 @@ The repository contains the files to run it:
 | `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role.                  |
 | `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`. |
 | `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                       |
+| `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                             |
 
 The image runs as an unprivileged user (uid 1000) and listens on port 3000.
 `compose.yaml` publishes that port on `127.0.0.1` only, for a reverse proxy
-on the same machine. The branch `stable` is at the newest release; `main`
-has changes that are not released yet.
+on the same machine; `CRM_PORT` changes the host port. With several apps on
+one server, give each its own port and its own site in the Caddyfile. The
+branch `stable` is at the newest release; `main` has changes that are not
+released yet.
 
-## Coolify
-
-1. **Database:** create a PostgreSQL resource (16 or later) and copy its
-   internal URL.
-2. **Application:** create a Docker Compose resource from the repository
-   `https://github.com/meldgrove/crm`, branch `stable`, Docker Compose
-   location `/compose.yaml`. While the repository is private, Coolify needs
-   a deploy key for it, and the server needs `docker login ghcr.io` for the
-   image (see [What runs](#what-runs)). Under Advanced, set Auto deploy to
-   "Manual deployments only", so that only releases deploy, and turn on
-   "Connect To Predefined Network", so that the app reaches the database.
-3. **Domain:** assign the domain, such as `https://crm.example.org`, to
-   `app`, port 3000, and a second one if you use a
-   [separate address for public pages](#a-separate-address-for-public-pages).
-4. **Environment variables** of the resource: `CRM_VERSION` (a series such
-   as `0.1`, or `preview`; see [On Coolify](#on-coolify)), `APP_URL` (the
-   domain), `DATABASE_URL` (the database's internal URL), `AUTH_SECRET` and
-   `ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM` and `DEFAULT_TIME_ZONE`.
-   Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as described in
-   [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
-   and keep a copy of both in a safe place: you need them to restore a
-   backup.
-5. **Deploy**, then **create the first administrator right away.** Open
-   `APP_URL`: the CRM shows **Set up your CRM** until the first account
-   exists. Enter the organization name, your name, email address and a
-   password. Until this is done, anyone who reaches the address can create
-   the administrator account. Set `SETUP_TOKEN` in the environment variables
-   to make the setup ask for that value, or do it before you announce the
-   address.
-6. Continue with the [Administration guide](admin-guide.md): email accounts,
-   people, pipelines and settings.
-7. **Automatic updates:** set them up [on Coolify](#on-coolify).
-
-## Debian
+## Setup
 
 On a server with Debian 12 or later, or a similar system such as Ubuntu,
 run the commands as root (`sudo -i`).
@@ -152,7 +123,9 @@ run the commands as root (`sudo -i`).
    `/-/readyz`.
 
 6. **HTTPS:** point the domain's DNS at the server, install Caddy
-   (`apt install caddy`), and replace `/etc/caddy/Caddyfile` with:
+   (`apt install caddy`), and put this site into `/etc/caddy/Caddyfile`, in
+   place of the package's example site `:80` and next to the sites of other
+   apps:
 
    ```text
    crm.example.org {
@@ -176,7 +149,7 @@ run the commands as root (`sudo -i`).
 8. Continue with the [Administration guide](admin-guide.md): email accounts,
    people, pipelines and settings.
 
-9. **Automatic updates:** set them up [on Debian](#on-debian).
+9. **Automatic updates:** [set them up](#setup-on-the-server).
 
 ### Building the image yourself
 
@@ -193,8 +166,8 @@ Such an image reports no version; the status page shows none.
 
 ## Reverse proxy and HTTPS
 
-The reverse proxy, Coolify's own or Caddy on [Debian](#debian), terminates
-TLS and forwards to the CRM's port 3000. The proxy must:
+The reverse proxy, Caddy on the server ([Setup](#setup)), terminates TLS and
+forwards to the CRM's port 3000. The proxy must:
 
 - **serve the exact address of `APP_URL`** (scheme, host and port). Cookies,
   passkeys and the check that browser requests come from the app itself all
@@ -456,19 +429,15 @@ backup and the restore can be sent a second time.
    [release](https://github.com/meldgrove/crm/releases) since yours for steps
    that need your attention.
 2. Make a backup (see above).
-3. Take the steps, then install the new release:
-   - **Coolify:** change `CRM_VERSION` in the resource's environment
-     variables and redeploy. Coolify reads `compose.yaml` from `stable`,
-     which is at the newest release.
-   - **Debian:** in `/srv/crm`, run `git pull` (the newest release's
-     `compose.yaml`), change `CRM_VERSION` in `.env`, and run
-     `docker compose up -d --pull always`. With automatic updates set up,
-     run `git pull` and choose **Install anyway…** in the update button
-     instead (see [Automatic updates](#automatic-updates)).
+3. Take the steps, then install the new release: in `/srv/crm`, run
+   `git pull` (the newest release's `compose.yaml`), change `CRM_VERSION` in
+   `.env`, and run `docker compose up -d --pull always`. With automatic
+   updates set up, run `git pull` and choose **Install anyway…** in the
+   update button instead (see [Automatic updates](#automatic-updates)).
 
 The deployment pulls the new image, runs `migrate`, and replaces `app` when
 the migration succeeded. If the migration fails, the new version does not
-start; see the log of `migrate` (on Debian: `docker compose logs migrate`).
+start; see the log of `migrate` (`docker compose logs migrate`).
 
 Expect a short interruption while the container is replaced. With separate
 web and worker services, all of them are replaced in the same step; don't
@@ -482,9 +451,8 @@ build yourself need `docker build --pull` regularly instead.
 `compose.yaml` includes the `updater` service of
 [Meldgrove Updater](https://github.com/meldgrove/updater). Once an hour it
 checks for new versions, installs them, and tells administrators about them
-in the CRM. Until it is set up [on Coolify](#on-coolify) or
-[on Debian](#on-debian), it installs nothing, but the CRM still shows new
-releases.
+in the CRM. Until the [host setup](#setup-on-the-server) runs, it installs
+nothing, but the CRM still shows new releases.
 
 There are two channels:
 
@@ -511,7 +479,7 @@ why, and the version before keeps running. With automatic updates off on
 the server, it still shows new releases, but nothing installs from the CRM.
 **Administration → Settings →
 Updates** shows the installed version and when updates install, and
-switches the channel (on Debian; on Coolify the image tag decides). The CRM
+switches the channel. The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in
 `compose.yaml`; the updater's API has no authentication, so never publish
 its port.
@@ -520,7 +488,7 @@ its port.
 2. While the image is private, set `UPDATE_REGISTRY_USERNAME` and
    `UPDATE_REGISTRY_PASSWORD` (a GitHub user and a token with
    `read:packages`), so that the updater can read the image tags.
-3. Set it up [on Coolify](#on-coolify) or [on Debian](#on-debian).
+3. Set it up [on the server](#setup-on-the-server).
 
 After the first automatic update, check that it arrived: the update button
 and Administration → Status show the version.
@@ -532,31 +500,9 @@ choose **Install now** to install a release at once. The CRM stops for a
 moment while an update installs: `UPDATE_WINDOW`, such as `02:00-05:00` in
 the time zone `TZ`, keeps automatic installations out of working hours.
 
-### On Coolify
+### Setup on the server
 
-Coolify pulls the images whenever it deploys. The tag in `CRM_VERSION`
-decides what installs, so the channel setting in the CRM is locked:
-
-- a series such as `0.2` (from 1.0.0 the major version, such as `1`):
-  every release of that series. A release with upgrade steps starts the next
-  series; moving to it is an [upgrade](#upgrades) by hand;
-- `latest`: every release. A release with upgrade steps then installs
-  before anyone has taken them; watch the releases on GitHub (Watch →
-  Custom → Releases) and take the steps right away;
-- `preview`: the Preview channel.
-
-1. Under Settings > Advanced, turn on API Access if it is off.
-2. Under Keys & Tokens > API Tokens, create a token with only the `deploy`
-   permission; clear `read`. Coolify shows it only once.
-3. In the CRM resource, select Webhooks and copy Deploy Webhook.
-4. In the resource's environment variables, set `UPDATE_DEPLOY_HOOK_URL` to
-   the webhook and `UPDATE_DEPLOY_HOOK_TOKEN` to the token, then redeploy.
-
-The `updater` log then names the tag it watches.
-
-### On Debian
-
-As root in `/srv/crm`, with `UPDATE_DEPLOY_HOOK_URL` empty:
+As root in `/srv/crm`:
 
 ```sh
 docker compose up -d --pull always
@@ -572,7 +518,7 @@ the version that runs), pulls the image and runs `docker compose up -d
 --wait`, `migrate` first. If the new version does not become healthy, it
 restores `.env` and starts the version before, and the update button shows
 why. While the image is private, it pulls with root's `docker login`
-([Debian](#debian), step 1).
+([Setup](#setup), step 1).
 
 It installs images, not files: when a release changes `compose.yaml`, its
 notes say so; run `git pull` in `/srv/crm`. `docker compose logs updater`
