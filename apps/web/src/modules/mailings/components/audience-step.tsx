@@ -7,9 +7,9 @@ import {
   type MailingAudiencePreview,
 } from "@crm/shared/api/mailings";
 import type { FieldDescriptor } from "@crm/shared/api/records";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
   Field,
   FieldContent,
@@ -19,10 +19,10 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
+} from "@meldgrove/ui/field";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { FilterBuilder } from "@/components/records/filter-builder";
 import { RecordMultiPicker, RecordPicker } from "@/components/records/pickers";
 import { useFormatter } from "@/hooks/use-me";

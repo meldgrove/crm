@@ -1,7 +1,7 @@
 import { createRoute, useNavigate, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { MAILING_RECIPIENT_STATUSES, MAILING_STATUSES } from "@crm/shared/api/mailings";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Page } from "@/components/layout/page";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

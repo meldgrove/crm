@@ -17,7 +17,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
-} from "@/components/ui/sidebar";
+} from "@meldgrove/ui/sidebar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,10 +25,11 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Separator } from "@/components/ui/separator";
-import { TooltipProvider } from "@/components/ui/tooltip";
+} from "@meldgrove/ui/dropdown-menu";
+import { Avatar, AvatarFallback } from "@meldgrove/ui/avatar";
+import { Separator } from "@meldgrove/ui/separator";
+import { TooltipProvider } from "@meldgrove/ui/tooltip";
+import { UIProvider } from "@meldgrove/ui/i18n";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { authClient } from "@/lib/auth-client";
@@ -37,7 +38,7 @@ import { LocaleContext, defineMessages, useT } from "@/i18n";
 import { NAVIGATION, navMessages } from "@/app/navigation";
 import { CommandMenu } from "@/modules/search/command-menu";
 import { NotificationBell } from "@/modules/notifications/notification-bell";
-import { UpdateButton } from "@/modules/updates/update-button";
+import { AdminUpdateButton, AdminUpdates } from "@/modules/updates/updates";
 import { TwoFactorRequirement } from "@/modules/account/two-factor-requirement";
 
 const messages = defineMessages({
@@ -164,32 +165,36 @@ export function AppLayout() {
 
   return (
     <LocaleContext.Provider value={me.preferences.locale}>
-      <TooltipProvider delayDuration={300}>
-        <SidebarProvider>
-          <a
-            href="#main"
-            className="bg-background sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-          >
-            {m("skip")}
-          </a>
-          <AppSidebar />
-          <SidebarInset className="min-w-0">
-            <header className="bg-background/95 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur">
-              <SidebarTrigger className="-ml-1" />
-              <Separator orientation="vertical" className="mr-2 h-4" />
-              <div className="flex flex-1 justify-center">
-                <CommandMenu />
-              </div>
-              <UpdateButton />
-              <NotificationBell />
-            </header>
-            <main id="main" className="flex-1">
-              <Outlet />
-            </main>
-            <TwoFactorRequirement />
-          </SidebarInset>
-        </SidebarProvider>
-      </TooltipProvider>
+      <UIProvider locale={me.preferences.locale}>
+        <AdminUpdates>
+          <TooltipProvider delayDuration={300}>
+            <SidebarProvider>
+              <a
+                href="#main"
+                className="bg-background sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+              >
+                {m("skip")}
+              </a>
+              <AppSidebar />
+              <SidebarInset className="min-w-0">
+                <header className="bg-background/95 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur">
+                  <SidebarTrigger className="-ml-1" />
+                  <Separator orientation="vertical" className="mr-2 h-4" />
+                  <div className="flex flex-1 justify-center">
+                    <CommandMenu />
+                  </div>
+                  <AdminUpdateButton />
+                  <NotificationBell />
+                </header>
+                <main id="main" className="flex-1">
+                  <Outlet />
+                </main>
+                <TwoFactorRequirement />
+              </SidebarInset>
+            </SidebarProvider>
+          </TooltipProvider>
+        </AdminUpdates>
+      </UIProvider>
     </LocaleContext.Provider>
   );
 }

@@ -6,11 +6,11 @@ import type { SegmentDetail } from "@crm/shared/api/segments";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Page, PageHeader } from "@/components/layout/page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -18,12 +18,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker } from "@/components/records/pickers";
 import { ShareDialog } from "@/components/records/share-dialog";

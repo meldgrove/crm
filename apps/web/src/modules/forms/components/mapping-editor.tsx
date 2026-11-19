@@ -6,9 +6,9 @@ import {
   type MappingIssue,
 } from "@crm/shared/api/forms";
 import type { FieldDescriptor } from "@crm/shared/api/records";
-import { Badge } from "@/components/ui/badge";
-import { FieldError } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
+import { Badge } from "@meldgrove/ui/badge";
+import { FieldError } from "@meldgrove/ui/field";
+import { Label } from "@meldgrove/ui/label";
 import {
   Select,
   SelectContent,
@@ -17,7 +17,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
 import { messages, type FormsT } from "../messages";
 import { contactTargets, customTargetTypes, targetsFor } from "../lib";

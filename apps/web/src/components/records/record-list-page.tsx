@@ -2,12 +2,12 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { FieldDescriptor, RecordRow } from "@crm/shared/api/records";
 import type { RecordType } from "@crm/shared/entities";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@meldgrove/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Page, PageHeader } from "@/components/layout/page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import {

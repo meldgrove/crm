@@ -1,5 +1,5 @@
 import type { EmailStatus, SuppressionReason } from "@crm/shared/api/email";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useT } from "@/i18n";
 import { messages } from "../messages";
 

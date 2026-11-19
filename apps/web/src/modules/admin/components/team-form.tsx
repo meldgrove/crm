@@ -1,9 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { TEAM_COLORS, type CreateTeam } from "@crm/shared/api/teams";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@meldgrove/ui/input";
+import { Textarea } from "@meldgrove/ui/textarea";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { colorMessages, teamsMessages } from "../messages";

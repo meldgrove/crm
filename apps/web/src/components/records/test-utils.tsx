@@ -6,7 +6,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import type { Me } from "@crm/shared/api/me";
 import type { Role } from "@crm/shared/roles";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@meldgrove/ui/tooltip";
 import { LocaleContext } from "@/i18n";
 
 /** Test support for the record components and the modules built on them. */

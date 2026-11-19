@@ -15,19 +15,19 @@ import { toast } from "sonner";
 import { z } from "zod";
 import type { Form } from "@crm/shared/api/forms";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Button } from "@/components/ui/button";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+} from "@meldgrove/ui/dropdown-menu";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { Page } from "@/components/layout/page";
-import { ErrorState, LoadingState } from "@/components/states";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { ShareDialog } from "@/components/records/share-dialog";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";

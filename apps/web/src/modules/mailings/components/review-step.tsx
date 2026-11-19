@@ -2,9 +2,9 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { CalendarClock, Send, Share2, TestTube2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { Mailing, MailingAudiencePreview, MailingPreview } from "@crm/shared/api/mailings";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Field,
   FieldContent,
@@ -13,12 +13,12 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Spinner } from "@/components/ui/spinner";
-import { LoadingState } from "@/components/states";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { LoadingState } from "@meldgrove/ui/states";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordPicker } from "@/components/records/pickers";
 import { ShareDialog } from "@/components/records/share-dialog";
 import { EmailFrame } from "@/modules/emails/components/email-frame";

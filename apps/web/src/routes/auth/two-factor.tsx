@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { createRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/query";
 import { useT } from "@/i18n";

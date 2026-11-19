@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Form } from "@crm/shared/api/forms";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { useT } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";

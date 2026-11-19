@@ -4,8 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Columns3, List, Plus, Search, Workflow } from "lucide-react";
 import { ruleCount } from "@crm/shared/filters";
 import type { Pipeline } from "@crm/shared/api/deals";
-import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Button } from "@meldgrove/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@meldgrove/ui/input-group";
 import {
   Select,
   SelectContent,
@@ -14,10 +14,10 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+} from "@meldgrove/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { Page, PageHeader } from "@/components/layout/page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { FilterPopover } from "@/components/records/filter-builder";
 import { useDebounced, useFieldCatalog } from "@/components/records/hooks";
 import { RecordListPage } from "@/components/records/record-list-page";

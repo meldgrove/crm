@@ -1,9 +1,9 @@
 import type { StageKind } from "@crm/shared/api/deals";
 import type { OptionColor } from "@crm/shared/custom-fields";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { optionColorClass } from "@/components/records/field-value";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { dealMessages } from "./messages";
 
 const DOT_CLASSES: Record<OptionColor, string> = {

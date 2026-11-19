@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Button } from "@meldgrove/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@meldgrove/ui/input-group";
 import { useDebounced } from "@/components/records/hooks";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

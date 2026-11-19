@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import type { ImportField, ImportFields } from "@crm/shared/api/imports";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import {
   Select,
   SelectContent,
@@ -10,7 +10,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
 import type { CsvFile } from "./csv";
 import { missingRequired, type ColumnMapping } from "./mapping";

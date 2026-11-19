@@ -16,10 +16,10 @@ import {
 import { ACTIVITY_TYPES, type ActivityType } from "@crm/shared/api/activities";
 import type { Dashboard } from "@crm/shared/api/dashboard";
 import { Page, PageHeader } from "@/components/layout/page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { useActorLabel } from "@/components/records/field-value";
 import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";

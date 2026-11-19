@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import type { ShareableType } from "@crm/shared/entities";
 import type { ShareGrant, Sharing } from "@crm/shared/api/sharing";
 import { ACCESS_LEVELS, type AccessLevel } from "@crm/shared/roles";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -14,10 +14,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { api, errorMessage } from "@/lib/api";

@@ -131,8 +131,8 @@ TypeScript throughout, in one npm workspace:
 - **Server** (`apps/server`): Node.js 26, Hono, Better Auth, Drizzle on
   PostgreSQL 16 or later, Graphile Worker for background jobs in
   PostgreSQL.
-- **Web app** (`apps/web`): React, built with Vite, with shadcn/ui and
-  Tailwind CSS.
+- **Web app** (`apps/web`): React, built with Vite, with Tailwind CSS and
+  `@meldgrove/ui` (the shared Meldgrove theme and shadcn/ui components).
 - **Shared** (`packages/shared`): request and response schemas, roles and
   scopes, used by both.
 - **Tests**: Vitest for unit and integration tests, Playwright for

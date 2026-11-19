@@ -1,5 +1,5 @@
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
 import { useT } from "@/i18n";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/records";
 import { eventMessages } from "./messages";

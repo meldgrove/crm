@@ -3,20 +3,20 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, MoreHorizontal, Pencil, Share2, Trash2 } from "lucide-react";
 import type { ShareableType } from "@crm/shared/entities";
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@meldgrove/ui/dropdown-menu";
 import { Page } from "@/components/layout/page";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { cn } from "@/lib/utils";
-import { ConfirmDialog } from "./confirm-dialog";
+import { cn } from "@meldgrove/ui/utils";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { ShareDialog } from "./share-dialog";
 import { recordMessages } from "./messages";
 

@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { EmailAccount } from "@crm/shared/api/email-accounts";
 import { renderWithApp, stubApi } from "@/components/records/test-utils";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@meldgrove/ui/dialog";
 import { AccountForm, nextPort } from "./account-form";
 
 afterEach(() => {

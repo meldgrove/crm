@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { createRoute, Link } from "@tanstack/react-router";
 import { Copy, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@meldgrove/ui/button";
 import { RecordListPage } from "@/components/records/record-list-page";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";

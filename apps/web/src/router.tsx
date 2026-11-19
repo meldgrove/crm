@@ -7,7 +7,7 @@ import { twoFactorRoute } from "@/routes/auth/two-factor";
 import { setupRoute } from "@/routes/auth/setup";
 import { forgotPasswordRoute, resetPasswordRoute } from "@/routes/auth/password";
 import { appRoutes, publicRoutes } from "@/modules";
-import { LoadingState } from "@/components/states";
+import { LoadingState } from "@meldgrove/ui/states";
 
 const routeTree = rootRoute.addChildren([
   loginRoute,

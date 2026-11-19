@@ -6,18 +6,18 @@ import { z } from "zod";
 import { ChevronDown, ClipboardCheck, Copy, CopyPlus } from "lucide-react";
 import type { Event, EventStatus } from "@crm/shared/api/events";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+} from "@meldgrove/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { Page } from "@/components/layout/page";
-import { ErrorState, LoadingState } from "@/components/states";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";
 import { useHasRole } from "@/hooks/use-me";
 import { useLocale, useT } from "@/i18n";

@@ -18,17 +18,17 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDown, ArrowUp, GripVertical, ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { FORM_FIELD_TYPES, type FormFieldType } from "@crm/shared/api/forms";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@meldgrove/ui/badge";
+import { Button } from "@meldgrove/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { EmptyState } from "@/components/states";
+} from "@meldgrove/ui/dropdown-menu";
+import { EmptyState } from "@meldgrove/ui/states";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { messages, type FormsT } from "../messages";
 import { moveItem, newField, type DraftField } from "../lib";
 import { FieldDialog } from "./field-dialog";

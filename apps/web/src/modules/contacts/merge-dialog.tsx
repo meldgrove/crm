@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Contact, DuplicateCandidate } from "@crm/shared/api/contacts";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -11,11 +11,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
-import { ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Label } from "@meldgrove/ui/label";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

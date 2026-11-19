@@ -14,8 +14,9 @@ npm workspaces, Node.js 26, strict TypeScript.
   PostgreSQL (16+), Graphile Worker (jobs in PostgreSQL), Nodemailer/ImapFlow,
   hono/jsx for the public pages, pino logs, Vitest.
 - `apps/web`: Vite + React 19 single-page app, TanStack Router (code-based
-  routes) and TanStack Query, shadcn/ui (Radix) with Tailwind CSS 4, TanStack
-  Table, dnd-kit, Tiptap, Vitest + Testing Library.
+  routes) and TanStack Query, Tailwind CSS 4 with `@meldgrove/ui` (the shared
+  Meldgrove theme, shadcn/ui components and update button), TanStack Table,
+  dnd-kit, Tiptap, Vitest + Testing Library.
 - `packages/shared` (`@crm/shared/*`): zod schemas and pure functions shared by
   both apps: API contracts, roles, custom fields, filters, formatting.
 
@@ -41,8 +42,7 @@ apps/server/src/
 apps/web/src/
   routes/            root, signed-in app route, sign-in pages
   modules/<name>/    routes.tsx · pages · components · api.ts · messages.ts
-  components/ui/     shadcn/ui components (copied in; edit freely)
-  components/        layout, states, shared record components
+  components/        layout, shared record components
   i18n/  lib/  hooks/
 packages/shared/src/ roles, entities, custom-fields, filters, format, api/<module>.ts
 ```
@@ -107,8 +107,11 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   `@crm/shared/api/*`. Query keys start with the module name
   (`["contacts", "list", params]`). Invalidate after mutations; show success
   and errors with `toast` from `sonner`.
-- UI: shadcn/ui components for every control; `Page`/`PageHeader`,
-  `LoadingState`/`ErrorState`/`EmptyState`. Forms label every input, show
+- UI: components from `@meldgrove/ui` for every control
+  (`@meldgrove/ui/<name>`, `cn` from `@meldgrove/ui/utils`; the app keeps no
+  copies, and a missing component or a fix goes into that package);
+  `Page`/`PageHeader`, `LoadingState`/`ErrorState`/`EmptyState`
+  (`@meldgrove/ui/states`). Forms label every input, show
   field errors from `ApiError.fields`, and keep input after a failed submit.
   Everything works with the keyboard and at 360px width.
 - Text: every string goes through `useT(messages)` with an English and a

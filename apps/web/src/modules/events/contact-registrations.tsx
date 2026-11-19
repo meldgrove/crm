@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import type { RelatedSectionProps } from "@/components/records/related-sections";
-import { ErrorState, LoadingState } from "@/components/states";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useLocale, useT } from "@/i18n";
 import { contactRegistrationsQuery } from "./api";
 import { RegistrationStatusBadge } from "./badges";

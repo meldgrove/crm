@@ -1,13 +1,13 @@
 import { ExternalLink, Copy } from "lucide-react";
 import type { Event } from "@crm/shared/api/events";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { Input } from "@meldgrove/ui/input";
+import { Progress } from "@meldgrove/ui/progress";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
-import { ErrorState, LoadingState } from "@/components/states";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useLocale, useT } from "@/i18n";
 import { detailValues } from "@/lib/records";
 import { richTextClass } from "@/components/rich-text-editor";

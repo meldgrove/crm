@@ -1,7 +1,7 @@
 import type { Actor } from "@crm/shared/attribution";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { useActorLabel } from "./field-value";
 import { recordMessages } from "./messages";
 

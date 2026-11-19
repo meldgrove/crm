@@ -3,9 +3,9 @@ import { toast } from "sonner";
 import { settingsFormSchema, type OrganizationSettings } from "@crm/shared/api/settings";
 import { LOCALES, type Locale } from "@crm/shared/locales";
 import { Page, PageHeader } from "@/components/layout/page";
-import { ErrorState, LoadingState } from "@/components/states";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Field,
   FieldContent,
@@ -13,19 +13,20 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Switch } from "@meldgrove/ui/switch";
+import { Textarea } from "@meldgrove/ui/textarea";
+import { useHasRole } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
 import { settingsMessages } from "../messages";
 import { TimeZoneSelect } from "../components/time-zone-select";
 import { HtmlPreview } from "../components/html-preview";
-import { UpdatesSection } from "@/modules/updates/updates-section";
+import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
 
 type FormValues = {
   organizationName: string;
@@ -302,6 +303,9 @@ function SettingsForm(props: { initial: FormValues }) {
 export function SettingsPage() {
   const t = useT(settingsMessages);
   const settings = useOrganizationSettings();
+  // The update status exists for admins only (AdminUpdates); the route checks the role on load,
+  // this covers a role that changes while the page is open.
+  const isAdmin = useHasRole("admin");
   return (
     <Page className="max-w-3xl">
       <PageHeader title={t("title")} description={t("description")} />
@@ -315,7 +319,7 @@ export function SettingsPage() {
           initial={valuesOf(settings.data.values)}
         />
       )}
-      <UpdatesSection />
+      {isAdmin ? <UpdatesSettingsCard /> : null}
     </Page>
   );
 }

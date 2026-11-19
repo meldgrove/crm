@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { CustomFieldEntity } from "@crm/shared/entities";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@meldgrove/ui/button";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -11,11 +11,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldLegend, FieldSet } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
-import { Spinner } from "@/components/ui/spinner";
-import { ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dialog";
+import { FieldLegend, FieldSet } from "@meldgrove/ui/field";
+import { Label } from "@meldgrove/ui/label";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Chips, TeamPicker } from "@/components/records/pickers";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

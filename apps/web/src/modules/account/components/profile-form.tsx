@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Spinner } from "@/components/ui/spinner";
+import { Button } from "@meldgrove/ui/button";
+import { Input } from "@meldgrove/ui/input";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";

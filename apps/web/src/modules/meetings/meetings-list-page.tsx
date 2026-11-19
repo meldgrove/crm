@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { createRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Button } from "@meldgrove/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { RecordListPage } from "@/components/records/record-list-page";
 import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";

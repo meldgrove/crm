@@ -1,8 +1,8 @@
 import type { EventStatus, Registration, RegistrationState } from "@crm/shared/api/events";
 import { isOpenInvitation } from "@crm/shared/api/events";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useT } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { cn } from "@meldgrove/ui/utils";
 import { eventMessages } from "./messages";
 
 const TONES = {

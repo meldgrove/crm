@@ -12,9 +12,9 @@ import {
   type Event,
 } from "@crm/shared/api/events";
 import type { EmailTemplate } from "@crm/shared/api/email-templates";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent } from "@meldgrove/ui/card";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,15 +22,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+} from "@meldgrove/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { RichTextEditor } from "@/components/rich-text-editor";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordPicker } from "@/components/records/pickers";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";

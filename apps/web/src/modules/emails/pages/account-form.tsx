@@ -2,8 +2,8 @@ import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { EmailAccount, EmailAccountPatch, MailSecurity } from "@crm/shared/api/email-accounts";
 import { MAIL_SECURITY } from "@crm/shared/api/email-accounts";
-import { Button } from "@/components/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@meldgrove/ui/button";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@meldgrove/ui/dialog";
 import {
   Field,
   FieldContent,
@@ -13,11 +13,11 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Switch } from "@meldgrove/ui/switch";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

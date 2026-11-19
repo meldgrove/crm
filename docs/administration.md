@@ -87,8 +87,9 @@ notifications. It shows the state of updates:
 **Install now** asks first: the CRM is unavailable for a moment while it
 restarts, and database changes run automatically.
 
-**Administration → Settings → Updates** shows the installed version and
-when updates install by themselves, and chooses the channel:
+**Administration → Settings → Updates** shows the installed version, when
+updates install by themselves and the last check (**Check now** checks
+again), and chooses the channel:
 
 - **Stable** (recommended): releases. Updates that need no action install
   automatically after a few days (three by default).

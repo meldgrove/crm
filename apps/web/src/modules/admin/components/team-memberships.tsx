@@ -1,8 +1,8 @@
 import type { MembershipInput } from "@crm/shared/api/users";
 import type { Team } from "@crm/shared/api/teams";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { Switch } from "@meldgrove/ui/switch";
+import { Label } from "@meldgrove/ui/label";
 import { useT } from "@/i18n";
 import { usersMessages } from "../messages";
 import { TeamDot } from "./team-dot";

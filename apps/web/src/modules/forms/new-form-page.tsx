@@ -4,8 +4,8 @@ import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import type { FormContactMode, FormCreate } from "@crm/shared/api/forms";
 import { LOCALES, type Locale } from "@crm/shared/locales";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent } from "@meldgrove/ui/card";
 import {
   Field,
   FieldContent,
@@ -15,12 +15,12 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@/components/layout/page";
 import { useMe } from "@/hooks/use-me";
 import { useLocale, useT } from "@/i18n";

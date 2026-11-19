@@ -4,8 +4,8 @@ import { toast } from "sonner";
 import type { SegmentType } from "@crm/shared/api/segments";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
 import { Page, PageHeader } from "@/components/layout/page";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@meldgrove/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Field,
   FieldContent,
@@ -15,11 +15,11 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
+import { Spinner } from "@meldgrove/ui/spinner";
+import { Textarea } from "@meldgrove/ui/textarea";
 import { TeamPicker } from "@/components/records/pickers";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { useT } from "@/i18n";

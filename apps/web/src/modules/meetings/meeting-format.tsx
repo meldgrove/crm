@@ -1,5 +1,5 @@
 import type { MeetingStatus } from "@crm/shared/api/meetings";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { meetingMessages } from "./messages";

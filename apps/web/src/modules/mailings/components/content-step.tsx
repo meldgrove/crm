@@ -8,12 +8,12 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+} from "@meldgrove/ui/field";
+import { Input } from "@meldgrove/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
+import { Switch } from "@meldgrove/ui/switch";
 import { RichTextEditor } from "@/components/rich-text-editor";
-import { ConfirmDialog } from "@/components/records/confirm-dialog";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useMergeFieldOptions } from "@/modules/emails/compose";
 import { useSenderAccounts, useTemplates } from "@/modules/emails/api";
 import { useT } from "@/i18n";

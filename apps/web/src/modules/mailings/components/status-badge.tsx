@@ -1,5 +1,5 @@
 import type { MailingRecipientStatus, MailingStatus } from "@crm/shared/api/mailings";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@meldgrove/ui/badge";
 import { useT } from "@/i18n";
 import { mailingMessages } from "../messages";
 
