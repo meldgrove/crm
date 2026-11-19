@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import Papa from "papaparse";
+import { guardFormula } from "@crm/shared/api/imports";
 import {
   holdsPlace,
   mayCheckIn,
@@ -471,9 +472,6 @@ export async function deleteRegistration(ctx: ServiceContext, id: string): Promi
 
 // ── Export ───────────────────────────────────────────────────────────────
 
-/** Cells starting like a formula are prefixed so spreadsheets show them as text. */
-const safe = (value: string) => (/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
-
 /**
  * `POST /events/{id}/registrations/export`: the (filtered) registrations as
  * CSV with one column per question. Contacts you can't read are left out.
@@ -497,9 +495,9 @@ export async function exportRegistrations(
   const date = (value: Date | null) => (value ? value.toISOString() : "");
   const labels = STATUS_LABELS.en;
   const data = rows.map(({ registration: r, firstName, lastName, email }) => [
-    safe(firstName ?? ""),
-    safe(lastName ?? ""),
-    safe(email ?? ""),
+    guardFormula(firstName ?? ""),
+    guardFormula(lastName ?? ""),
+    guardFormula(email ?? ""),
     labels[r.status],
     r.rsvp ?? "",
     date(r.invitedAt),
@@ -509,7 +507,7 @@ export async function exportRegistrations(
     date(r.cancelledAt),
     r.source,
     r.unverifiedMatch ? "Yes" : "No",
-    ...questions.map((question) => safe(answerText(question, (r.answers as Answers)[question.key]))),
+    ...questions.map((question) => guardFormula(answerText(question, (r.answers as Answers)[question.key]))),
   ]);
   const csv = Papa.unparse(
     {
@@ -526,7 +524,7 @@ export async function exportRegistrations(
         "Cancelled",
         "Source",
         "Unverified email match",
-        ...questions.map((question) => safe(question.label)),
+        ...questions.map((question) => guardFormula(question.label)),
       ],
       data,
     },

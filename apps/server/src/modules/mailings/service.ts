@@ -221,7 +221,7 @@ export async function previewMailing(
   if (input.contactId) {
     requireScope(ctx, "contacts:read");
     await requireAccess(ctx, "contact", input.contactId, "read");
-    const contactData = await mergeDataForContact(ctx.db, input.contactId);
+    const contactData = await mergeDataForContact(ctx, input.contactId);
     if (!contactData) throw notFound();
     data = { ...data, ...contactData };
     sample = false;

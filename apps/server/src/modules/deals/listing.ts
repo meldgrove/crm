@@ -1,5 +1,6 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import Papa from "papaparse";
+import { guardFormula } from "@crm/shared/api/imports";
 import type {
   DealExportRequest,
   DealListQuery,
@@ -93,7 +94,7 @@ export async function exportDeals(
     if (batch.length < BATCH) break;
   }
   const csv = Papa.unparse(
-    { fields: list.columns.map((field) => field.label), data: rows },
+    { fields: list.columns.map((field) => guardFormula(field.label)), data: rows },
     { newline: "\r\n" },
   );
   await audit(ctx.db, ctx, {

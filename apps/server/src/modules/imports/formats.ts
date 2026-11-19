@@ -37,7 +37,7 @@ export const FORMAT_EXAMPLES: Record<ImportFormat, string> = {
 /** The trimmed cell with an exporter's formula guard removed; empty cells are null. */
 export function cleanCell(raw: string | null | undefined): string | null {
   if (raw === null || raw === undefined) return null;
-  const value = unguardFormula(raw.trim()).trim();
+  const value = unguardFormula(raw.trimStart()).trim();
   return value === "" ? null : value;
 }
 

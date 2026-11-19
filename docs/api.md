@@ -56,7 +56,10 @@ teams, settings, API keys, webhooks or the audit log needs a signed-in
 administrator.
 
 The web app authenticates with a session cookie instead of a key. Requests
-with a cookie that change data must come from the app's own origin.
+with a cookie that change data must come from the app's own origin. When the
+organization requires two-factor authentication, password accounts must
+enroll before using protected endpoints. Reading `/me` and signing out stay
+available during enrollment. API keys keep working under their own scopes.
 
 | Status | Meaning                                                                                                               |
 | ------ | --------------------------------------------------------------------------------------------------------------------- |

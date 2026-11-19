@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { eq, sql, type SQLWrapper } from "drizzle-orm";
 import {
   MERGE_FIELDS,
   MERGE_FIELD_PATTERN,
@@ -9,6 +9,8 @@ import {
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../db/client";
 import { contactOrganizations, contacts, organizations } from "../db/schema";
+import { visibleWhere } from "../access/records";
+import type { ServiceContext } from "../core/context";
 import { escapeHtml } from "../core/html";
 import { htmlToText, sanitizeRichText } from "../core/sanitize";
 import { getSettings } from "../core/settings";
@@ -117,16 +119,28 @@ export async function senderMergeData(
   };
 }
 
+/** The selected organization renders empty unless the sender can read it. */
+export function mergeOrganizationName(ctx: ServiceContext, contactId: SQLWrapper) {
+  return sql<string | null>`(
+    select case when ${visibleWhere(ctx, "organization")} then ${organizations.name} end
+    from ${contactOrganizations}
+    join ${organizations} on ${organizations.id} = ${contactOrganizations.organizationId}
+    where ${contactOrganizations.contactId} = ${contactId} and ${organizations.deletedAt} is null
+    order by ${contactOrganizations.isPrimary} desc, ${contactOrganizations.createdAt} asc
+    limit 1
+  )`;
+}
+
 /**
- * `contact.*`, `organization.*` and `unsubscribe.*` values of a contact (also
- * a deleted one, so a queued message still renders). Null when it doesn't exist.
+ * `contact.*`, `organization.*` and `unsubscribe.*` values of a contact.
+ * The caller checks contact access before requesting the merge data.
  */
 export async function mergeDataForContact(
-  db: DbOrTx,
+  ctx: ServiceContext,
   contactId: string,
   options: { locale?: "en" | "de" } = {},
 ): Promise<MergeData | null> {
-  const [contact] = await db
+  const [contact] = await ctx.db
     .select({
       id: contacts.id,
       firstName: contacts.firstName,
@@ -138,13 +152,11 @@ export async function mergeDataForContact(
     .where(eq(contacts.id, contactId))
     .limit(1);
   if (!contact) return null;
-  const [organization] = await db
-    .select({ name: organizations.name })
-    .from(contactOrganizations)
-    .innerJoin(organizations, eq(organizations.id, contactOrganizations.organizationId))
-    .where(and(eq(contactOrganizations.contactId, contactId), isNull(organizations.deletedAt)))
-    .orderBy(desc(contactOrganizations.isPrimary), asc(contactOrganizations.createdAt))
-    .limit(1);
+  const {
+    rows: [organization],
+  } = await ctx.db.execute<{ name: string | null }>(
+    sql`select ${mergeOrganizationName(ctx, sql`${contactId}::uuid`)} as name`,
+  );
   return {
     "contact.firstName": contact.firstName ?? "",
     "contact.lastName": contact.lastName ?? "",

@@ -40,6 +40,7 @@ export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
   const resolved = await resolvePrincipal(getDb(), c.req.raw.headers);
   c.set("principal", resolved?.principal ?? null);
   c.set("authVia", resolved?.via ?? null);
+  c.set("twoFactorEnrollmentRequired", resolved?.via === "session" && resolved.twoFactorEnrollmentRequired);
   await next();
 };
 

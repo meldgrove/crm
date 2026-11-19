@@ -5,6 +5,7 @@ import { config } from "../config";
 import { SERVER_ROOT } from "../paths";
 import { getDb, getPool } from "./client";
 import { logger } from "../logger";
+import { workerLogger } from "../jobs/logger";
 
 export function migrationsFolder(): string {
   return config().MIGRATIONS_DIR ?? path.join(SERVER_ROOT, "drizzle");
@@ -21,7 +22,7 @@ export async function runAllMigrations() {
     await client.query("select pg_advisory_lock(hashtext('crm.migrations'))");
     logger.info({ folder: migrationsFolder() }, "applying database migrations");
     await migrate(getDb(), { migrationsFolder: migrationsFolder() });
-    await runMigrations({ pgPool: pool });
+    await runMigrations({ pgPool: pool, logger: workerLogger });
     logger.info("database migrations applied");
   } finally {
     await client.query("select pg_advisory_unlock(hashtext('crm.migrations'))").catch(() => undefined);

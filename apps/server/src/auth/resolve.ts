@@ -1,9 +1,17 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { getSetting } from "../core/settings";
 import type { Db } from "../db/client";
-import { sessions, teamMembers, teams, users } from "../db/schema";
+import { accounts, sessions, teamMembers, teams, users } from "../db/schema";
 import { auth } from "./auth";
 import { principalForApiKey } from "./api-keys";
 import type { Principal, UserPrincipal } from "./principal";
+
+/** Correlated with the user row being read by the caller. */
+export const hasPasswordAccount = sql<boolean>`exists (
+  select 1 from ${accounts}
+  where ${accounts.userId} = "users"."id"
+    and ${accounts.providerId} = 'credential' and ${accounts.password} is not null
+)`;
 
 /** Loads a user principal with active team memberships, or null for unknown or deactivated users. */
 export async function loadUserPrincipal(
@@ -54,7 +62,11 @@ export function bearerToken(headers: Headers): string | null {
 export async function resolvePrincipal(
   db: Db,
   headers: Headers,
-): Promise<{ principal: Principal; via: "api_key" | "session" } | null> {
+): Promise<
+  | { principal: Principal; via: "api_key" }
+  | { principal: UserPrincipal; via: "session"; twoFactorEnrollmentRequired: boolean }
+  | null
+> {
   const token = bearerToken(headers);
   if (token !== null) {
     const principal = await principalForApiKey(db, token);
@@ -65,10 +77,15 @@ export async function resolvePrincipal(
   // The session cookie cache can outlive a revoked session by up to a minute;
   // checking the row makes revocation and deactivation immediate.
   const [live] = await db
-    .select({ id: sessions.id })
+    .select({ twoFactorEnabled: users.twoFactorEnabled, hasPassword: hasPasswordAccount })
     .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, session.session.id), gt(sessions.expiresAt, new Date())));
   if (!live) return null;
   const principal = await loadUserPrincipal(db, session.user.id, session.session.id);
-  return principal ? { principal, via: "session" } : null;
+  if (!principal) return null;
+  // Use the current user row so enrollment and disabling two-factor take effect immediately.
+  const twoFactorEnrollmentRequired =
+    !live.twoFactorEnabled && live.hasPassword && (await getSetting(db, "requireTwoFactor"));
+  return { principal, via: "session", twoFactorEnrollmentRequired };
 }

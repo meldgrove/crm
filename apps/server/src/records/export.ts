@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { guardFormula } from "@crm/shared/api/imports";
 import { EXPORT_ROW_LIMIT, type ExportRequest } from "@crm/shared/api/records";
 import type { RecordType } from "@crm/shared/entities";
 import { roleAtLeast } from "@crm/shared/roles";
@@ -18,39 +19,34 @@ function optionLabel(field: ResolvedField, value: unknown): string {
   return option.archived ? `${option.label} (Archived)` : option.label;
 }
 
-/** Cells starting like a formula are prefixed so spreadsheets show them as text. */
-function safeText(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
-
 /** One CSV cell: option labels, names of people and records, ISO dates. */
 export function formatCell(field: ResolvedField, value: unknown): string {
   if (value === null || value === undefined) return "";
   switch (field.kind) {
     case "number":
     case "currency":
-      return typeof value === "number" ? String(value) : safeText(String(value));
+      return typeof value === "number" ? String(value) : guardFormula(String(value));
     case "boolean":
       return value === true ? "Yes" : value === false ? "No" : "";
     case "select":
-      return safeText(optionLabel(field, value));
+      return guardFormula(optionLabel(field, value));
     case "multi_select":
-      return safeText(
+      return guardFormula(
         (Array.isArray(value) ? value : [value]).map((item) => optionLabel(field, item)).join("; "),
       );
     case "tags":
     case "text_list":
-      return safeText((Array.isArray(value) ? value : [value]).map(String).join("; "));
+      return guardFormula((Array.isArray(value) ? value : [value]).map(String).join("; "));
     case "user":
     case "team":
     case "relation":
-      return safeText(String((value as Ref).label ?? ""));
+      return guardFormula(String((value as Ref).label ?? ""));
     case "actor": {
       const actor = value as Ref;
-      return safeText(String(actor.label ?? actor.kind ?? ""));
+      return guardFormula(String(actor.label ?? actor.kind ?? ""));
     }
     default:
-      return safeText(typeof value === "string" ? value : JSON.stringify(value));
+      return guardFormula(typeof value === "string" ? value : JSON.stringify(value));
   }
 }
 
@@ -88,7 +84,7 @@ export async function exportRecords(
     if (batch.length < BATCH) break;
   }
   const csv = Papa.unparse(
-    { fields: list.columns.map((field) => field.label), data: rows },
+    { fields: list.columns.map((field) => guardFormula(field.label)), data: rows },
     { newline: "\r\n" },
   );
   await audit(ctx.db, ctx, {

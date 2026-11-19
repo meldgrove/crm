@@ -1,8 +1,12 @@
 import { pino } from "pino";
 
 /** Keep the error type and code locations without logging query values or causes. */
-export function errorForLog(error: Error): Error {
+export function errorForLog(error: unknown): Error {
   const safe = new Error("Error details omitted");
+  if (!(error instanceof Error)) {
+    safe.stack = safe.toString();
+    return safe;
+  }
   safe.name = error.constructor.name;
   const stack = error.stack;
   // V8 can format the stack before a subclass sets its name. Match the full message either way.
@@ -14,6 +18,13 @@ export function errorForLog(error: Error): Error {
   return safe;
 }
 
+/** Exceptions and even non-Error throws can carry personal data and secrets. */
+export function serializeLogError(value: unknown) {
+  if (!(value instanceof Error)) return { type: "Error", message: "Error details omitted" };
+  const error = errorForLog(value);
+  return { type: error.name, message: error.message, stack: error.stack };
+}
+
 /**
  * Structured JSON logs. Never log request bodies, email contents, tokens or
  * other personal data; log identifiers instead.
@@ -21,6 +32,7 @@ export function errorForLog(error: Error): Error {
 export const logger = pino({
   level: process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info"),
   base: { role: process.env.APP_ROLE?.trim() || "all" },
+  serializers: { err: serializeLogError },
   redact: {
     paths: ["password", "token", "secret", "*.password", "*.token", "*.secret", "authorization", "cookie"],
     censor: "[redacted]",

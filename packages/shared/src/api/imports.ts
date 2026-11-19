@@ -248,9 +248,9 @@ export const importRunListSchema = z
 export type ImportRunList = z.infer<typeof importRunListSchema>;
 
 /** Cells starting like a spreadsheet formula get a leading apostrophe in exports. */
-const FORMULA_START = /^[=+\-@\t\r]/;
+const FORMULA_START = /^'*(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/;
 
-/** Prefixes a cell that a spreadsheet would run as a formula, so it shows as text. */
+/** Guards formula text and escapes leading apostrophes in the same prefix. */
 export function guardFormula(value: string): string {
   return FORMULA_START.test(value) ? `'${value}` : value;
 }

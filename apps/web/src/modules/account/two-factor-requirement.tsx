@@ -19,8 +19,7 @@ import { TwoFactorSetup } from "./components/two-factor-setup";
 /**
  * A blocking prompt while the organization requires two-factor
  * authentication and the signed-in person has not set it up. Render it once
- * inside the signed-in layout; it shows nothing otherwise. API calls keep
- * working meanwhile (the server does not block them).
+ * inside the signed-in layout. The server also gates protected API calls.
  */
 export function TwoFactorRequirement() {
   const t = useT(securityMessages);
