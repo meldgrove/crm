@@ -350,6 +350,27 @@ describe("UpdateButton", () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it("ends an unconfirmed attempt at its deadline also while the first status request waits offline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onlineManager.setOnline(false);
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...startAttempt("0.2.1", reply(STATUS), Date.now() - 55_000),
+        lastError: "Bad gateway",
+      }),
+    );
+    const calls = mockApi({ "GET /updates": () => reply(STATUS) });
+    renderAs("admin", <UpdateButton />);
+    expect(await screen.findByRole("button", { name: "Installing 0.2.1…" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(calls.filter((call) => call.url.pathname === "/api/v1/updates")).toHaveLength(0);
+    expect(toast.error).toHaveBeenCalledWith("The installation could not be confirmed", {
+      description: "Bad gateway",
+    });
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
   it("says that an attempt did not start when a status answered without it until the deadline", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     sessionStorage.setItem(
@@ -392,10 +413,20 @@ describe("UpdateButton", () => {
     }
   });
 
-  it("follows an installation the CRM accepted (202) also when its answer cannot be read", async () => {
+  it.each([
+    ["an empty body", () => new Response("", { status: 202 })],
+    [
+      "a body that breaks off",
+      () =>
+        new Response(
+          new ReadableStream({ start: (controller) => controller.error(new TypeError("network error")) }),
+          { status: 202 },
+        ),
+    ],
+  ])("follows an installation the CRM accepted (202) with %s", async (_, accepted) => {
     mockApi({
       "GET /updates": () => reply({ ...STATUS, available: AVAILABLE }),
-      "POST /updates/install": () => new Response("", { status: 202 }),
+      "POST /updates/install": accepted,
     });
     const user = userEvent.setup();
     renderAs("admin", <UpdateButton />);

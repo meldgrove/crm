@@ -114,7 +114,8 @@ export async function sendRaw(
   ) {
     throw new SignInRedirectError();
   }
-  const { text, data } = await readJson(response);
+  // The status arrived; a body that breaks off or stalls (until an abort) leaves it as it is.
+  const { text, data } = await readJson(response).catch(() => ({ text: "", data: null }));
   const html = /html/i.test(response.headers.get("content-type") ?? "") || /^\s*</.test(text);
   if (response.status === 200 && data === null && html) throw new SignInRedirectError();
   if (response.status === 401) onUnauthorized?.();

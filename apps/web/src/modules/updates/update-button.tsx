@@ -499,12 +499,11 @@ function AdminUpdateButton() {
     }
   }, [fresh, pending, ignored, now, setPending, t]);
 
-  // An unconfirmed attempt ends at its deadline on a timer of its own, whatever the polls return;
-  // not while polling stopped for a sign-in (kept for a later page load), and after a reload only
-  // once the first status request of the page settled.
-  const settled = query.isFetched;
+  // An unconfirmed attempt ends at its deadline on a timer of its own, armed from its start as the
+  // button mounts, whatever the polls do (failing, stalled, or paused while offline); not while
+  // 401, 403 or a sign-in redirect stopped polling on this page (kept for a later page load).
   useEffect(() => {
-    if (deadline === null || stopped || !settled) return;
+    if (deadline === null || stopped) return;
     const timer = window.setTimeout(
       () => {
         const current = pendingRef.current;
@@ -516,7 +515,7 @@ function AdminUpdateButton() {
       Math.max(0, deadline - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [deadline, stopped, settled, setPending, t]);
+  }, [deadline, stopped, setPending, t]);
 
   // Reload once the new version answers; not after the button is gone.
   useEffect(() => {

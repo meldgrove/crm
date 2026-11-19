@@ -3,17 +3,13 @@ import { updatesResponseSchema, type UpdateChannel, type UpdatesResponse } from 
 import { ApiError, apiError, errorMessage, sendRaw, SignInRedirectError } from "@/lib/api";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
-import type { InstallAnswer } from "./state";
+import { statusTimeout, type InstallAnswer } from "./state";
 
 /** Query keys of the updates module. */
 export const updatesKeys = { status: () => ["updates", "status"] as const };
 
 const NORMAL_INTERVAL_MS = 5 * 60_000;
 const INSTALL_INTERVAL_MS = 2_000;
-/** How long a status request may take; less when the reconciliation deadline of an attempt is nearer. */
-const STATUS_TIMEOUT_MS = 10_000;
-/** A status request gets at least this long, also at a deadline that has passed (on a later page load). */
-const MIN_STATUS_TIMEOUT_MS = 1_000;
 /** How long the install request may take (the CRM waits up to 10 s for the update service). */
 const INSTALL_TIMEOUT_MS = 15_000;
 
@@ -95,9 +91,8 @@ export function useUpdates(options: { waiting?: boolean; deadline?: number | nul
   return useQuery({
     queryKey: updatesKeys.status(),
     queryFn: async ({ signal }) => {
-      const left = deadline === null ? STATUS_TIMEOUT_MS : deadline - Date.now();
-      const timeout = Math.max(MIN_STATUS_TIMEOUT_MS, Math.min(STATUS_TIMEOUT_MS, left));
       try {
+        const timeout = statusTimeout(deadline, Date.now());
         const answer = await withTimeout(signal, timeout, t("noAnswer"), (bounded) =>
           sendRaw("GET", "/updates", { signal: bounded }),
         );

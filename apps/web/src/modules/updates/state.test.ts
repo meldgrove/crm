@@ -3,6 +3,7 @@ import type { Update, UpdatesResponse, UpdaterStatus } from "@crm/shared/api/upd
 import {
   RECONCILE_MS,
   SLOW_AFTER_MS,
+  STATUS_TIMEOUT_MS,
   answerInstall,
   buttonState,
   canInstall,
@@ -18,6 +19,7 @@ import {
   reconcileDeadline,
   replacedFailure,
   startAttempt,
+  statusTimeout,
   unconfirmedEnd,
   windowParts,
   type PendingInstall,
@@ -414,6 +416,14 @@ describe("the reconciliation deadline", () => {
       detail: "The update service is not reachable.",
     });
     expect(unconfirmedEnd(unclear)).toEqual({ message: "notConfirmed", detail: "Bad gateway" });
+  });
+
+  it("bounds each status request by the time left until the deadline", () => {
+    expect(statusTimeout(null, T0)).toBe(STATUS_TIMEOUT_MS);
+    expect(statusTimeout(T0 + 30_000, T0)).toBe(STATUS_TIMEOUT_MS);
+    expect(statusTimeout(T0 + 500, T0)).toBe(500);
+    // After the deadline the attempt is gone: a normal request.
+    expect(statusTimeout(T0, T0)).toBe(STATUS_TIMEOUT_MS);
   });
 
   it("did not start an attempt that a reachable status answered without", () => {

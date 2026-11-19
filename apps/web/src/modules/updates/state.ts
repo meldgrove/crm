@@ -351,6 +351,18 @@ export function installOutcome(
   return now - pending.startedAt > SLOW_AFTER_MS ? "slow" : "waiting";
 }
 
+/** How long a status request may take. */
+export const STATUS_TIMEOUT_MS = 10_000;
+
+/**
+ * The timeout of a status request: never past the reconciliation deadline
+ * (epoch ms) of an unconfirmed attempt; a request after it is a normal one.
+ */
+export function statusTimeout(deadline: number | null, now: number): number {
+  const left = deadline === null ? STATUS_TIMEOUT_MS : deadline - now;
+  return left > 0 ? Math.min(STATUS_TIMEOUT_MS, left) : STATUS_TIMEOUT_MS;
+}
+
 /** When the wait for an unconfirmed attempt ends (epoch ms, from its start); null: confirmed, no deadline. */
 export function reconcileDeadline(pending: PendingInstall | null): number | null {
   return pending && !pending.confirmed ? pending.startedAt + RECONCILE_MS : null;
