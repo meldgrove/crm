@@ -19,7 +19,7 @@ import {
   securityEvents,
   signInMethod,
 } from "./security-events";
-import { logger } from "../logger";
+import { errorForLog, logger } from "../logger";
 
 function createAuth() {
   const settings = config();
@@ -30,6 +30,15 @@ function createAuth() {
     basePath: "/api/auth",
     secret: settings.AUTH_SECRET,
     trustedOrigins: [settings.APP_URL],
+    // Let Hono handle unexpected auth errors instead of the SDK's raw stderr fallback.
+    onAPIError: { throw: true },
+    logger: {
+      log(level, message: unknown, ...args: unknown[]) {
+        // SDK messages and arguments can contain verification tokens or SQL parameters.
+        const error = [message, ...args].find((value) => value instanceof Error);
+        logger[level]({ err: error ? errorForLog(error) : undefined }, "authentication library");
+      },
+    },
     database: drizzleAdapter(getDb(), {
       provider: "pg",
       schema: {

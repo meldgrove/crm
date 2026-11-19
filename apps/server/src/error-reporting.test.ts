@@ -7,8 +7,9 @@ import { gunzipSync } from "node:zlib";
 import * as Sentry from "@sentry/node";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "./config";
-import { logger } from "./logger";
+import { errorForLog, logger } from "./logger";
 import { createApp } from "./http/app";
+import { auth } from "./auth/auth";
 import {
   errorReportRelease,
   errorReportingSources,
@@ -26,7 +27,7 @@ vi.mock("./modules/health/routes", async () => {
   return {
     default: new Hono()
       .get("/-/fail/:reference", () => {
-        throw new Error(`no contact ${PRIVATE}`);
+        throw new Error(`Query failed\nparams: ${PRIVATE}`, { cause: new Error(PRIVATE) });
       })
       .get("/-/missing", () => {
         throw notFound();
@@ -90,11 +91,33 @@ afterAll(async () => {
 });
 
 describe("error reports", () => {
+  it("keeps stack frames when an error is formatted before a subclass sets its name", () => {
+    class LookupError extends Error {
+      constructor() {
+        super(`Query failed\n    at ${PRIVATE}`);
+        void this.stack;
+        this.name = "LookupError";
+      }
+    }
+    const error = errorForLog(new LookupError());
+    expect(error.stack).toContain("LookupError: Error details omitted");
+    expect(error.stack).toContain("error-reporting.test.ts");
+    expect(error.stack).not.toContain(PRIVATE);
+  });
+
   it("report a failed request with its route and stack, without request data", async () => {
+    using log = vi.spyOn(logger, "error");
     const response = await createApp().request(`/-/fail/${PRIVATE}?email=${PRIVATE}`, {
       headers: { cookie: `crm.session_token=${PRIVATE}`, "x-request-id": "request-0001" },
     });
     expect(response.status).toBe(500);
+    const logged = log.mock.lastCall?.[0];
+    expect(logged).toMatchObject({
+      err: { message: "Error details omitted", stack: expect.stringContaining("error-reporting.test.ts") },
+    });
+    expect(logged).toMatchObject({ err: { stack: expect.not.stringContaining(PRIVATE) } });
+    expect(logged).not.toHaveProperty("err.cause");
+    expect(logged).not.toHaveProperty("path");
     const [report, ...others] = await reported();
     expect(others).toEqual([]);
     const [exception] = report!.exception!.values;
@@ -114,6 +137,19 @@ describe("error reports", () => {
     });
     for (const field of ["request", "user", "breadcrumbs", "extra"]) expect(report).not.toHaveProperty(field);
     expect(JSON.stringify(report)).not.toContain("ada.moreno");
+  });
+
+  it("logs Better Auth failures with safe diagnostics", async () => {
+    using log = vi.spyOn(logger, "error");
+    const context = await auth().$context;
+    context.logger.error(`SDK message: ${PRIVATE}`, new Error(PRIVATE));
+    expect(log.mock.lastCall).toEqual([
+      { err: expect.objectContaining({ message: "Error details omitted" }) },
+      "authentication library",
+    ]);
+    const [report] = await reported();
+    expect(report?.message).toBe("authentication library");
+    expect(JSON.stringify(report)).not.toContain(PRIVATE);
   });
 
   it("leave out errors that are answers to the client", async () => {

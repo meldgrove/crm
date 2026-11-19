@@ -1,5 +1,19 @@
 import { pino } from "pino";
 
+/** Keep the error type and code locations without logging query values or causes. */
+export function errorForLog(error: Error): Error {
+  const safe = new Error("Error details omitted");
+  safe.name = error.constructor.name;
+  const stack = error.stack;
+  // V8 can format the stack before a subclass sets its name. Match the full message either way.
+  const header = [
+    Error.prototype.toString.call(error),
+    error.message ? `Error: ${error.message}` : "Error",
+  ].find((candidate) => stack?.startsWith(`${candidate}\n`));
+  safe.stack = safe.toString() + (stack && header ? stack.slice(header.length) : "");
+  return safe;
+}
+
 /**
  * Structured JSON logs. Never log request bodies, email contents, tokens or
  * other personal data; log identifiers instead.

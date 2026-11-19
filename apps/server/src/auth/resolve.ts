@@ -41,6 +41,12 @@ export async function loadUserPrincipal(
   };
 }
 
+/** Selects bearer authentication, including invalid tokens that must never fall back to cookies. */
+export function bearerToken(headers: Headers): string | null {
+  const authorization = headers.get("authorization");
+  return authorization?.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : null;
+}
+
 /**
  * The principal of a request: an API key from `Authorization: Bearer`, or the
  * session cookie. Null when neither is valid.
@@ -49,9 +55,9 @@ export async function resolvePrincipal(
   db: Db,
   headers: Headers,
 ): Promise<{ principal: Principal; via: "api_key" | "session" } | null> {
-  const authorization = headers.get("authorization");
-  if (authorization?.toLowerCase().startsWith("bearer ")) {
-    const principal = await principalForApiKey(db, authorization.slice(7).trim());
+  const token = bearerToken(headers);
+  if (token !== null) {
+    const principal = await principalForApiKey(db, token);
     return principal ? { principal, via: "api_key" } : null;
   }
   const session = await auth().api.getSession({ headers });
