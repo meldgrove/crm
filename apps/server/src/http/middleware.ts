@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
+import { routePath } from "hono/route";
 import { config } from "../config";
 import { getDb } from "../db/client";
-import { resolvePrincipal } from "../auth/resolve";
+import { bearerToken, resolvePrincipal } from "../auth/resolve";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
 import { AppError } from "./errors";
@@ -24,7 +25,8 @@ export const requestLog: MiddlewareHandler<AppEnv> = async (c, next) => {
     {
       requestId: c.get("requestId"),
       method: c.req.method,
-      path,
+      // Route parameters can contain credentials, such as an invitation token.
+      route: routePath(c),
       status: c.res.status,
       ms: Math.round(performance.now() - started),
       principal: c.get("principal")?.kind ?? null,
@@ -49,7 +51,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * carry no ambient credentials and are exempt.
  */
 export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (SAFE_METHODS.has(c.req.method) || c.req.header("authorization") || !c.req.header("cookie")) {
+  if (SAFE_METHODS.has(c.req.method) || !c.req.header("cookie") || bearerToken(c.req.raw.headers) !== null) {
     return next();
   }
   const origin = c.req.header("origin");

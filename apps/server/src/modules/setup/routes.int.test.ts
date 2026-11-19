@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { auth } from "../../auth/auth";
 import { resetConfigForTests } from "../../config";
+import { logger } from "../../logger";
 import { createUser, request, resetDatabase } from "../../test/helpers";
 
 describe("first-run setup", () => {
@@ -30,6 +32,14 @@ describe("first-run setup", () => {
     expect(me.body.user).toMatchObject({ email: "ada@example.org", role: "admin" });
     expect(me.body.organization.name).toBe("Example");
 
+    const session = await request("GET", "/api/auth/get-session", { cookie });
+    expect(session.status).toBe(200);
+    expect(session.body.user.email).toBe("ada@example.org");
+    expect(session.headers.get("cache-control")).toBe("no-store");
+    const unknownAuthRoute = await request("GET", "/api/auth/unknown");
+    expect(unknownAuthRoute.status).toBe(404);
+    expect(unknownAuthRoute.headers.get("cache-control")).toBe("no-store");
+
     const again = await request("POST", "/api/v1/setup", { body: input });
     expect(again.status).toBe(409);
   });
@@ -40,12 +50,45 @@ describe("first-run setup", () => {
       body: { organizationName: "X", name: "Y", email: "y@example.org", password: "long-enough-password" },
     });
     expect(response.status).toBe(409);
-    const crossSite = await request("PATCH", "/api/v1/me", {
-      cookie: "crm.session_token=x",
-      headers: { origin: "https://evil.example" },
-      body: { name: "Z" },
+    for (const authorization of [undefined, "Basic dGVzdDp0ZXN0"]) {
+      const crossSite = await request("PATCH", "/api/v1/me", {
+        cookie: "crm.session_token=x",
+        headers: {
+          origin: "https://other.example.org",
+          ...(authorization ? { authorization } : {}),
+        },
+        body: { name: "Z" },
+      });
+      expect(crossSite.status).toBe(403);
+      expect(crossSite.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("handles unexpected auth route errors through the application logger", async () => {
+    const email = "diagnostics@example.org";
+    const body = { email, password: "long-enough-password" };
+    const headers = { origin: "http://localhost:3000" };
+    const context = await auth().$context;
+    using lookup = vi
+      .spyOn(context.internalAdapter, "findUserByEmail")
+      .mockRejectedValueOnce(new Error(`Query failed\nparams: ${email}`));
+    using log = vi.spyOn(logger, "error");
+    using stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const failed = await request("POST", "/api/auth/sign-in/email", { body, headers });
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(failed.status).toBe(500);
+    expect(failed.body.error.code).toBe("internal_error");
+    expect(failed.headers.get("cache-control")).toBe("no-store");
+    expect(stderr).not.toHaveBeenCalled();
+    expect(log.mock.lastCall?.[0]).toMatchObject({
+      err: { message: "Error details omitted", stack: expect.not.stringContaining(email) },
+      route: "POST /api/auth/*",
     });
-    expect(crossSite.status).toBe(403);
+
+    const denied = await request("POST", "/api/auth/sign-in/email", { body, headers });
+    expect(denied.status).toBe(401);
+    expect(denied.body.code).toBe("INVALID_EMAIL_OR_PASSWORD");
   });
 });
 

@@ -1,5 +1,17 @@
 import { pino } from "pino";
 
+/** Keep the error type and code locations without logging query values or causes. */
+export function errorForLog(error: Error): Error {
+  const safe = new Error("Error details omitted");
+  safe.name = error.constructor.name;
+  const header = Error.prototype.toString.call(error);
+  const stack = error.stack;
+  safe.stack = stack?.startsWith(`${header}\n`)
+    ? safe.toString() + stack.slice(header.length)
+    : safe.toString();
+  return safe;
+}
+
 /**
  * Structured JSON logs. Never log request bodies, email contents, tokens or
  * other personal data; log identifiers instead.

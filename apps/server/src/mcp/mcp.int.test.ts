@@ -64,6 +64,7 @@ describe("MCP endpoint", () => {
   it("accepts API keys only and answers JSON-RPC errors", async () => {
     const missing = await rpc(undefined, "initialize");
     expect(missing.status).toBe(401);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
     expect(missing.headers.get("www-authenticate")).toContain("Bearer");
     expect(missing.body).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32001 } });
 
@@ -125,6 +126,7 @@ describe("MCP endpoint", () => {
       clientInfo: { name: "test-client", version: "1.0.0" },
     });
     expect(init.status).toBe(200);
+    expect(init.headers.get("cache-control")).toBe("no-store");
     expect(init.headers.get("mcp-session-id")).toBeNull();
     expect(init.body.result).toMatchObject({
       protocolVersion: "2025-06-18",

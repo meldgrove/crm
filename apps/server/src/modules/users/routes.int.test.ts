@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
@@ -11,6 +11,7 @@ import {
   users,
 } from "../../db/schema";
 import { updateUser } from "./service";
+import { logger } from "../../logger";
 import {
   contextFor,
   createApiKey,
@@ -93,8 +94,14 @@ describe("users and invitations", () => {
     const listed = await request("GET", "/api/v1/users?status=invited", { cookie });
     expect(listed.body.items.map((user: { email: string }) => user.email)).toEqual(["grace@example.org"]);
 
-    const info = await request("GET", `/api/v1/invitations/${token}`);
+    const requestLog = vi.spyOn(logger, "info");
+    const { info, log } = await request("GET", `/api/v1/invitations/${token}`)
+      .then((info) => ({ info, log: requestLog.mock.lastCall }))
+      .finally(() => requestLog.mockRestore());
     expect(info.status).toBe(200);
+    expect(log?.[0]).toMatchObject({ route: "/api/v1/invitations/:token", status: 200 });
+    expect(JSON.stringify(log)).not.toContain(token);
+    expect(info.headers.get("cache-control")).toBe("no-store");
     expect(info.body).toMatchObject({
       name: "Grace Example",
       email: "grace@example.org",
@@ -115,6 +122,7 @@ describe("users and invitations", () => {
     const session = cookiesOf(accepted.headers);
     const me = await request("GET", "/api/v1/me", { cookie: session });
     expect(me.status).toBe(200);
+    expect(me.headers.get("cache-control")).toBe("no-store");
     expect(me.body.user).toMatchObject({ name: "Grace E.", email: "grace@example.org" });
     expect(me.body.security).toMatchObject({ hasPassword: true, twoFactorRequired: false });
 

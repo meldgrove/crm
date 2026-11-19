@@ -1,7 +1,8 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { bodyLimit } from "hono/body-limit";
+import { routePath } from "hono/route";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { ZodError } from "zod";
 import type { AppEnv } from "./env";
@@ -18,13 +19,22 @@ import health from "../modules/health/routes";
 import { publicNotFound, publicSite } from "../public";
 import { allowFormEmbedding, EMBEDDABLE_PATHS } from "../modules/forms/embed";
 import { mountMcp } from "../mcp/routes";
-import { logger } from "../logger";
+import { errorForLog, logger } from "../logger";
 import { config } from "../config";
 import { errorReportingSources } from "../error-reporting";
+
+/** API responses can contain private records, session data or credentials. */
+const noStore: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  // Set the default on the final response, including Responses returned by SDK handlers.
+  if (!c.res.headers.has("Cache-Control")) c.header("Cache-Control", "no-store");
+};
 
 export function createApp() {
   const app = new Hono<AppEnv>();
   app.use("*", requestId, requestLog);
+  app.use("/api/*", noStore);
+  app.use("/mcp", noStore);
   // Before secureHeaders, so it can relax the frame policy of public form pages afterwards.
   app.use(EMBEDDABLE_PATHS, allowFormEmbedding);
   app.use(
@@ -76,10 +86,9 @@ export function createApp() {
     }
     logger.error(
       {
-        err: error,
+        err: errorForLog(error),
         requestId: c.get("requestId"),
-        route: `${c.req.method} ${c.req.routePath}`,
-        path: c.req.path,
+        route: `${c.req.method} ${routePath(c)}`,
       },
       "unhandled error",
     );
