@@ -136,6 +136,7 @@ field. Spaces inside the braces are allowed (`{{ contact.firstName }}`).
 Other modules add namespaces, for example `event.*` for event emails.
 
 - A field without a value (a contact without a salutation) becomes empty.
+  The organization name is also empty if the sender cannot read the organization.
 - An unknown placeholder (`{{first_name}}`) is reported by the preview and
   refused when saving a template or sending.
 - Values are plain text. In HTML bodies they are HTML-escaped, so a name can

@@ -4,11 +4,9 @@ import type { SuppressionReason } from "@crm/shared/api/email";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
 import {
-  contactOrganizations,
   contacts,
   eventRegistrations,
   events,
-  organizations,
   REGISTRATION_STATUSES,
   segments,
   type MailingAudience,
@@ -16,6 +14,7 @@ import {
 import { requireScope, type ServiceContext } from "../../core/context";
 import { requireAccess, visibleWhere } from "../../access/records";
 import { AppError, fieldError, notFound } from "../../http/errors";
+import { mergeOrganizationName } from "../../email/merge";
 import { suppressionsFor } from "../../email/suppression";
 import { contactFilterCondition, evaluating, loadSegmentRow, segmentCondition } from "../segments/evaluate";
 
@@ -167,11 +166,7 @@ export async function resolveRecipients(
           ${contacts.id} as id, lower(trim(${contacts.email})) as email,
           ${contacts.firstName} as first_name, ${contacts.lastName} as last_name,
           ${contacts.salutation} as salutation,
-          (select ${organizations.name} from ${contactOrganizations}
-             join ${organizations} on ${organizations.id} = ${contactOrganizations.organizationId}
-             where ${contactOrganizations.contactId} = ${contacts.id} and ${organizations.deletedAt} is null
-             order by ${contactOrganizations.isPrimary} desc, ${contactOrganizations.createdAt} asc
-             limit 1) as organization_name
+          ${mergeOrganizationName(ctx, contacts.id)} as organization_name
         from ${contacts}
         where ${visibleWhere(ctx, "contact", "read")!} and ${hasEmail} and ${condition}
         order by lower(trim(${contacts.email})), ${contacts.createdAt}, ${contacts.id}`),

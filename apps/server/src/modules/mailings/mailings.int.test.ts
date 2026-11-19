@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { mailingRecipients, mailings, notifications, objectGrants, segments, users } from "../../db/schema";
+import {
+  contactOrganizations,
+  mailingRecipients,
+  mailings,
+  notifications,
+  objectGrants,
+  organizations,
+  segments,
+  users,
+} from "../../db/schema";
 import { contextFor, createApiKey, createUser, request, resetDatabase, runTask } from "../../test/helpers";
 import {
   insertAccount,
@@ -12,6 +21,7 @@ import {
   uniqueAddress,
 } from "../../email/test-support";
 import { suppress } from "../../email/suppression";
+import { resolveRecipients } from "./audience";
 import {
   audiencePreview,
   cancelMailing,
@@ -257,6 +267,41 @@ describe("mailings", () => {
       await getDb().select().from(notifications).where(eq(notifications.userId, manager.id)),
     ).toMatchObject([{ type: "mailing_failed", entityId: draft.id }]);
     expect(await getDb().select().from(mailingRecipients)).toEqual([]);
+  });
+
+  it("only renders organization merge fields when the sender can read the organization", async () => {
+    const sender = await createUser();
+    const owner = await createUser();
+    const ctx = contextFor(sender);
+    const contact = await insertContact({ email: uniqueAddress("private-org"), ownerId: sender.id });
+    const [organization] = await getDb()
+      .insert(organizations)
+      .values({ name: "Private organization", ownerId: owner.id })
+      .returning();
+    await getDb()
+      .insert(contactOrganizations)
+      .values({ contactId: contact.id, organizationId: organization!.id, isPrimary: true });
+
+    const input = {
+      contactId: contact.id,
+      subject: "News {{organization.name}}",
+      bodyHtml: "<p>Hello</p>",
+    };
+    const audience = { kind: "contacts" as const, contactIds: [contact.id] };
+    expect((await previewMailing(ctx, input)).subject).toBe("News");
+    expect(await resolveRecipients(ctx.db, ctx, audience)).toMatchObject([{ organizationName: null }]);
+
+    await getDb().insert(objectGrants).values({
+      entityType: "organization",
+      entityId: organization!.id,
+      principalType: "user",
+      principalId: sender.id,
+      level: "read",
+    });
+    expect((await previewMailing(ctx, input)).subject).toBe("News Private organization");
+    expect(await resolveRecipients(ctx.db, ctx, audience)).toMatchObject([
+      { organizationName: "Private organization" },
+    ]);
   });
 
   it("previews as a contact and sends a test copy to the signed-in person", async () => {

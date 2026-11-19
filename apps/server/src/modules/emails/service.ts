@@ -192,7 +192,7 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
   });
   if (single) {
     const recipientData = single.contactId
-      ? await mergeDataForContact(ctx.db, single.contactId)
+      ? await mergeDataForContact(ctx, single.contactId)
       : mergeDataForAddress(single.email, single.name);
     data = { ...data, ...recipientData };
   }
