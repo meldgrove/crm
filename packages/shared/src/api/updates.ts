@@ -3,7 +3,8 @@ import { z } from "zod";
 /**
  * In-app updates: the status of the Meldgrove Updater (the `updater` service
  * of compose.yaml) as the CRM passes it on to administrators. The contract
- * is Meldgrove's docs/updates.md; change it only together with the updater.
+ * is https://github.com/meldgrove/updater#the-apps-update-button; change it
+ * only together with the updater.
  */
 
 export const UPDATE_CHANNELS = ["stable", "preview"] as const;

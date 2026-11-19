@@ -3,7 +3,8 @@ import { config } from "../../config";
 import { logger } from "../../logger";
 
 /**
- * A client for the HTTP API of the Meldgrove Updater (Meldgrove docs/updates.md).
+ * A client for the HTTP API of the Meldgrove Updater
+ * (https://github.com/meldgrove/updater#the-apps-update-button).
  * The updater runs next to the CRM without authentication; only the CRM's
  * administrators reach it, through the routes in ./routes.ts.
  */

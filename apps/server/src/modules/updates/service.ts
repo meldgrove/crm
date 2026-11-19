@@ -5,11 +5,11 @@ import { config } from "../../config";
 import { callUpdater, type UpdaterCall, type UpdaterResult } from "./client";
 
 /**
- * In-app updates for administrators (Meldgrove docs/updates.md, "App
- * integration"): the routes pass the updater's status on, together with
- * the CRM's own version. A refusal of the updater answers 409 with its
- * message and the latest status; an updater that does not answer, 200 with
- * `reachable: false`.
+ * In-app updates for administrators
+ * (https://github.com/meldgrove/updater#the-apps-update-button): the routes
+ * pass the updater's status on, together with the CRM's own version. A
+ * refusal of the updater answers 409 with its message and the latest status;
+ * an updater that does not answer, 200 with `reachable: false`.
  */
 export type UpdatesResult = { status: 200 | 202 | 409; body: UpdatesResponse };
 

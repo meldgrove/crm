@@ -326,7 +326,7 @@ function ConfirmInstall(props: {
  * The update button in the header (administrators only): shows whether an
  * update is available, checks on click, installs on request, follows the
  * installation through the restart and reloads the page when the new
- * version answers. See Meldgrove docs/updates.md, "Button".
+ * version answers.
  */
 export function UpdateButton() {
   const isAdmin = useHasRole("admin");

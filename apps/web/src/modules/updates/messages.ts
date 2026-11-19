@@ -1,6 +1,6 @@
 import { defineMessages } from "@/i18n";
 
-/** The update button and the "Updates" section of the settings (German from Meldgrove docs/updates.md). */
+/** The update button and the "Updates" section of the settings. */
 export const messages = defineMessages({
   en: {
     app: "Meldgrove CRM",

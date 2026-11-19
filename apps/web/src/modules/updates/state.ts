@@ -1,9 +1,8 @@
 import type { Update, UpdatesResponse } from "@crm/shared/api/updates";
 
 /**
- * The update button's logic, free of React (Meldgrove docs/updates.md,
- * "Button"): which state a status shows, and when an installation that an
- * administrator started here is done.
+ * The update button's logic, free of React: which state a status shows, and
+ * when an installation that an administrator started here is done.
  */
 
 export type ButtonState =
@@ -59,7 +58,7 @@ export function panelState(
   return "current";
 }
 
-/** The state of the button: the first that applies, in the order of the table in docs/updates.md. */
+/** The state of the button: the first that applies. */
 export function buttonState(
   response: UpdatesResponse | undefined,
   options: { checking: boolean; pending: PendingInstall | null },

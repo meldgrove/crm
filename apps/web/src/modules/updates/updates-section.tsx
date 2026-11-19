@@ -44,7 +44,7 @@ function automaticText(t: T, status: UpdaterStatus) {
 
 /**
  * Admin → Settings, "Updates": the installed version, the update channel and
- * when updates install automatically (Meldgrove docs/updates.md).
+ * when updates install automatically.
  */
 export function UpdatesSection() {
   const t = useT(messages);
