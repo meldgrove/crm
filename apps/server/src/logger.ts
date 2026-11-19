@@ -14,6 +14,13 @@ export function errorForLog(error: Error): Error {
   return safe;
 }
 
+/** Exceptions and even non-Error throws can carry personal data and secrets. */
+export function serializeLogError(value: unknown) {
+  if (!(value instanceof Error)) return { type: "Error", message: "Error details omitted" };
+  const error = errorForLog(value);
+  return { type: error.name, message: error.message, stack: error.stack };
+}
+
 /**
  * Structured JSON logs. Never log request bodies, email contents, tokens or
  * other personal data; log identifiers instead.
@@ -21,6 +28,7 @@ export function errorForLog(error: Error): Error {
 export const logger = pino({
   level: process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info"),
   base: { role: process.env.APP_ROLE?.trim() || "all" },
+  serializers: { err: serializeLogError },
   redact: {
     paths: ["password", "token", "secret", "*.password", "*.token", "*.secret", "authorization", "cookie"],
     censor: "[redacted]",

@@ -3,6 +3,7 @@ import { parseCronItems, run, type Runner, type TaskList } from "graphile-worker
 import { config } from "../config";
 import { getPool } from "../db/client";
 import { logger } from "../logger";
+import { workerLogger } from "./logger";
 import { CRON, TASKS } from "./tasks";
 
 /** Starts the background worker. Returns the runner so the caller can stop it. */
@@ -14,7 +15,7 @@ export async function startWorker(): Promise<Runner> {
       if (!parsed.success) {
         // A malformed payload never becomes valid: log it and drop the job.
         logger.error(
-          { task: task.name, jobId: helpers.job.id, issues: parsed.error.issues },
+          { task: task.name, jobId: helpers.job.id, code: "invalid_job_payload" },
           "invalid job payload",
         );
         return;
@@ -24,6 +25,7 @@ export async function startWorker(): Promise<Runner> {
   }
   const runner = await run({
     pgPool: getPool(),
+    logger: workerLogger,
     concurrency: config().WORKER_CONCURRENCY,
     noHandleSignals: true,
     pollInterval: 2000,
