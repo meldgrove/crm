@@ -22,10 +22,14 @@ export function AdminUpdates({ children }: { children: ReactNode }) {
       project="crm"
       url={apiUrl("/updates")}
       guideUrl={DEPLOYMENT_GUIDE}
-      // Dates in the person's date format, as everywhere in the app.
+      // Dates in the person's date format and time zone, as everywhere in the app.
       dateLocale={DATE_LOCALE[me.preferences.dateFormat]}
-      // 401, 403, 404 or a sign-in page: the app's sign-in handler, as for a 401 of any API request.
-      onSignedOut={sessionEnded}
+      timeZone={me.preferences.timeZone}
+      // An ended session (401, sign-in page): the app's sign-in handler, as for a 401 of any
+      // API request. A lost admin role (403, 404) only stops the requests.
+      onSignedOut={(reason) => {
+        if (reason === "signed-out") sessionEnded();
+      }}
     >
       {children}
     </UpdatesProvider>
