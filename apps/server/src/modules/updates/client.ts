@@ -26,8 +26,8 @@ export type UpdaterCall =
 export type UpdaterResult =
   /** The updater answered with its status (200, or 202 for an install). */
   | { kind: "ok"; status: UpdaterStatus }
-  /** The updater answered with an error (4xx/5xx) or with something that is not a status. */
-  | { kind: "refused"; error: string }
+  /** The updater answered with an error (4xx/5xx, its HTTP status in `code`) or with something that is not a status. */
+  | { kind: "refused"; error: string; code: number }
   /** No updater: UPDATER_URL is empty, nothing answers there, or it did not answer in time. */
   | { kind: "unreachable"; error: string };
 
@@ -90,7 +90,7 @@ export async function callUpdater(request: UpdaterCall): Promise<UpdaterResult> 
   }
   if (!response.ok) {
     logger.info({ call: request.call, status: response.status }, "update service refused");
-    return { kind: "refused", error: errorOf(data, response.status) };
+    return { kind: "refused", error: errorOf(data, response.status), code: response.status };
   }
   const parsed = updaterStatusSchema.safeParse(data);
   if (!parsed.success) {
@@ -98,7 +98,11 @@ export async function callUpdater(request: UpdaterCall): Promise<UpdaterResult> 
       { call: request.call, issues: parsed.error.issues.length },
       "unexpected update service answer",
     );
-    return { kind: "refused", error: "The update service sent an answer the CRM does not understand." };
+    return {
+      kind: "refused",
+      error: "The update service sent an answer the CRM does not understand.",
+      code: response.status,
+    };
   }
   return { kind: "ok", status: parsed.data };
 }

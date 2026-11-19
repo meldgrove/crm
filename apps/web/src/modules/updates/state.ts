@@ -30,12 +30,16 @@ export type PendingInstall = {
   startedAt: number;
   /** The updater accepted it (202) or a status reported it; until then the request's answer was unclear. */
   confirmed: boolean;
-  /** `installing.startedAt` (the updater's clock), once a status reported the installation. */
+  /** The `last` of the newest status before it (the earlier result): never this installation's result. */
+  earlier: LastResult | null;
+  /** `installing.startedAt` (the updater's clock), once a status reported the installation: with the version, its identity. */
   installStartedAt: string | null;
-  /** Epoch milliseconds of an unclear answer to the install request. */
-  answeredAt: number | null;
   /** Why the answer to the install request was unclear. */
   reason: string | null;
+  /** The latest error of the install request or of a status request since. */
+  lastError: string | null;
+  /** A reachable status answered after it started without reporting it (unconfirmed attempts only). */
+  unreported: boolean;
   /** The CRM or its update service did not answer at least once since (it restarted). */
   outage: boolean;
 };
@@ -44,17 +48,22 @@ type Installing = NonNullable<UpdaterStatus["installing"]>;
 type LastResult = NonNullable<UpdaterStatus["last"]>;
 
 export const SLOW_AFTER_MS = 15 * 60_000;
-/** How long an unclear install request is reconciled with the status before it counts as not started. */
+/** How long an unconfirmed attempt is reconciled with the status, from its start, before it is forgotten. */
 export const RECONCILE_MS = 60_000;
 const FAILED_RESULTS = new Set(["failed", "rolled-back"]);
 
 /** A failure the popover shows: its version, why, and the offer to try again (null: no longer offered). */
 export type Failure = { version: string; message: string | null; offer: Update | null };
 
+function offersOf(status: UpdaterStatus): Update[] {
+  return [status.available, status.attention].filter((update): update is Update => update !== null);
+}
+
 /**
  * The failure to show: that of an installation this tab followed (`recent`,
- * while it is still the updater's latest result), else the latest result
- * when it failed and the update is marked failed.
+ * while it is still the updater's latest result) unless a newer version is
+ * offered (see `replacedFailure`), else the latest result when it failed and
+ * the update is marked failed.
  */
 export function failureOf(
   response: UpdatesResponse | undefined,
@@ -64,8 +73,10 @@ export function failureOf(
   const last = status?.last;
   if (!status || !last || !FAILED_RESULTS.has(last.result)) return null;
   if (recent && recent.version === last.version && recent.finishedAt === last.finishedAt) {
-    const offer = [status.available, status.attention].find((update) => update?.version === last.version);
-    return { version: last.version, message: last.message ?? offer?.failed ?? null, offer: offer ?? null };
+    const offers = offersOf(status);
+    const offer = offers.find((update) => update.version === last.version) ?? null;
+    if (!offer && offers.length > 0) return null;
+    return { version: last.version, message: last.message ?? offer?.failed ?? null, offer };
   }
   if (status.available?.failed) {
     return { version: status.available.version, message: status.available.failed, offer: status.available };
@@ -78,6 +89,22 @@ export function failureOf(
     };
   }
   return null;
+}
+
+/**
+ * A failed latest result that a newer offer took the place of: the popover
+ * shows the offer, with the failure as a line in it ("0.2.1 failed: …").
+ */
+export function replacedFailure(
+  response: UpdatesResponse | undefined,
+  recent: LastResult | null = null,
+): { version: string; message: string | null } | null {
+  const status = response?.updater;
+  const last = status?.last;
+  if (!status || !last || !FAILED_RESULTS.has(last.result) || failureOf(response, recent)) return null;
+  const offers = offersOf(status);
+  if (offers.length === 0 || offers.some((update) => update.version === last.version)) return null;
+  return { version: last.version, message: last.message };
 }
 
 /** What the popover shows: the button's state, but a running check does not hide the result before it. */
@@ -129,7 +156,11 @@ export function canInstall(status: UpdaterStatus, update: Update): boolean {
   return update !== status.attention || status.channelLocked === null;
 }
 
-/** An attempt to install `version`, remembered before the request; unconfirmed until the updater accepts it. */
+/**
+ * An attempt to install `version`, remembered before the request; unconfirmed
+ * until the updater accepts it. `before`: the newest status, whose `last` is
+ * the earlier result.
+ */
 export function startAttempt(
   version: string,
   before: UpdatesResponse | undefined,
@@ -140,9 +171,11 @@ export function startAttempt(
     from: before?.app.version ?? null,
     startedAt: now,
     confirmed: false,
+    earlier: before?.updater?.last ?? null,
     installStartedAt: null,
-    answeredAt: null,
     reason: null,
+    lastError: null,
+    unreported: false,
     outage: false,
   };
 }
@@ -156,21 +189,51 @@ export function adoptInstall(installing: Installing, response: UpdatesResponse, 
   };
 }
 
-/** Identifies a reported installation, to leave one alone after "Stop waiting". */
-export function installKey(installing: Installing): string {
-  return `${installing.version} ${installing.startedAt}`;
+/**
+ * An installation the administrator stopped waiting for: its version and
+ * `installing.startedAt` when a status reported it, else when this tab's
+ * attempt started (epoch ms).
+ */
+export type Ignored = { version: string; installStartedAt: string | null; startedAt: number };
+
+/** What "Stop waiting" leaves alone from then on: the identity stored on the attempt, not the latest status. */
+export function ignoreInstall(pending: PendingInstall): Ignored {
+  return {
+    version: pending.version,
+    installStartedAt: pending.installStartedAt,
+    startedAt: pending.startedAt,
+  };
+}
+
+/** The updater writes whole seconds: an epoch time of this browser cut to its second. */
+function wholeSecond(ms: number): number {
+  return Math.floor(ms / 1000) * 1000;
+}
+
+/** Whether a reported installation is the one the administrator stopped waiting for. */
+export function isIgnored(installing: Installing, ignored: Ignored | null): boolean {
+  if (!ignored || installing.version !== ignored.version) return false;
+  if (ignored.installStartedAt !== null) return installing.startedAt === ignored.installStartedAt;
+  return Date.parse(installing.startedAt) >= wholeSecond(ignored.startedAt);
+}
+
+function sameResult(a: LastResult, b: LastResult): boolean {
+  return a.version === b.version && a.result === b.result && a.finishedAt === b.finishedAt;
 }
 
 /**
- * The result of the followed installation in `last`: its version, finished
- * at or after this tab began to follow it, or after the updater started it.
+ * The result of the followed installation in `last` (fresh): its version, not
+ * the earlier result, and finished at or after the installation started: at
+ * `installing.startedAt` when a status reported it (the updater's clock),
+ * else at the attempt's start cut to whole seconds.
  */
 function freshLast(pending: PendingInstall, status: UpdaterStatus | null): LastResult | null {
   const last = status?.last;
   if (!last || last.version !== pending.version) return null;
-  const finished = Date.parse(last.finishedAt);
-  if (finished >= pending.startedAt) return last;
-  return pending.installStartedAt !== null && finished >= Date.parse(pending.installStartedAt) ? last : null;
+  if (pending.earlier && sameResult(last, pending.earlier)) return null;
+  const since =
+    pending.installStartedAt !== null ? Date.parse(pending.installStartedAt) : wholeSecond(pending.startedAt);
+  return Date.parse(last.finishedAt) >= since ? last : null;
 }
 
 /**
@@ -178,38 +241,55 @@ function freshLast(pending: PendingInstall, status: UpdaterStatus | null): LastR
  * the status reports (running or finished), and adopts a reported
  * installation when this tab follows none, or in place of an unconfirmed
  * attempt (another administrator or an automatic install was faster).
- * `ignore`: the `installKey` of an installation this tab stopped waiting for.
+ * A reachable status that reports neither marks an unconfirmed attempt as
+ * unreported; an answer without status (`reachable: false`) is an observed
+ * outage. `ignored`: an installation this tab stopped waiting for.
  */
 export function followStatus(
   pending: PendingInstall | null,
   response: UpdatesResponse,
   now: number,
-  ignore: string | null = null,
+  ignored: Ignored | null = null,
 ): PendingInstall | null {
   const status = response.updater;
   const installing = status?.installing ?? null;
-  const adoptable = installing !== null && installKey(installing) !== ignore;
+  const adoptable = installing !== null && !isIgnored(installing, ignored);
   if (!pending) return adoptable ? adoptInstall(installing, response, now) : null;
+  if (!status) return noteOutage(pending, response.error);
   if (installing && installing.version === pending.version) {
     if (pending.confirmed && pending.installStartedAt === installing.startedAt) return pending;
     return { ...pending, confirmed: true, installStartedAt: installing.startedAt };
   }
   if (pending.confirmed) return pending;
   if (adoptable) return adoptInstall(installing, response, now);
-  return freshLast(pending, status) ? { ...pending, confirmed: true } : pending;
+  if (freshLast(pending, status)) return { ...pending, confirmed: true };
+  return pending.unreported ? pending : { ...pending, unreported: true };
 }
 
-/** An answer to the install request: 202; a refusal (409 or another 4xx); or unclear (200 without updater, network error, timeout, 5xx). */
+/**
+ * A status request failed (network error, timeout, 5xx) or the update service
+ * did not answer (`reachable: false`) while following: an observed outage,
+ * with its error for the attempt's reconciliation.
+ */
+export function noteOutage(pending: PendingInstall, error: string | null): PendingInstall {
+  const lastError = error ?? pending.lastError;
+  return pending.outage && pending.lastError === lastError
+    ? pending
+    : { ...pending, outage: true, lastError };
+}
+
+/** An answer to the install request: 202; a refusal (409 or another 4xx); or unclear (200, network error, timeout, unreadable, 5xx). */
 export type InstallAnswer =
-  | { kind: "accepted"; response: UpdatesResponse }
+  | { kind: "accepted"; response: UpdatesResponse | null }
   | { kind: "refused"; error: string; response: UpdatesResponse | null }
   | { kind: "unclear"; error: string | null };
 
 /**
  * What an answer to the install request does with the attempt: accepted
- * confirms it; a refusal forgets it (and returns the error), unless its status
- * reports a running installation, which is followed instead; an unclear answer
- * keeps it, to reconcile with the status for `RECONCILE_MS`.
+ * confirms it (also without a readable status); a refusal forgets it (and
+ * returns the error), unless its status reports a running installation, which
+ * is followed instead; an unclear answer keeps it, to reconcile with the
+ * status until `reconcileDeadline`.
  */
 export function answerInstall(
   attempt: PendingInstall,
@@ -217,17 +297,21 @@ export function answerInstall(
   now: number,
 ): { pending: PendingInstall | null; error: string | null } {
   if (answer.kind === "accepted") {
-    return { pending: { ...followStatus(attempt, answer.response, now)!, confirmed: true }, error: null };
+    const followed = answer.response?.updater ? followStatus(attempt, answer.response, now) : attempt;
+    return { pending: { ...(followed ?? attempt), confirmed: true }, error: null };
   }
   if (answer.kind === "unclear") {
-    return { pending: { ...attempt, answeredAt: now, reason: answer.error }, error: null };
+    return {
+      pending: { ...attempt, reason: answer.error, lastError: answer.error ?? attempt.lastError },
+      error: null,
+    };
   }
   const installing = answer.response?.updater?.installing;
   if (!answer.response || !installing) return { pending: null, error: answer.error };
   return { pending: followStatus({ ...attempt, confirmed: false }, answer.response, now), error: null };
 }
 
-export type InstallOutcome = "done" | "failed" | "waiting" | "slow" | "not-started";
+export type InstallOutcome = "done" | "failed" | "waiting" | "slow";
 
 /**
  * Where the followed installation stands after `response`, a status answer
@@ -241,8 +325,8 @@ export type InstallOutcome = "done" | "failed" | "waiting" | "slow" | "not-start
  *    version, or, where the CRM's version cannot tell (none, or a digest),
  *    once it changed or the CRM answered again after an outage.
  * 5. Nothing reports it any more and the CRM runs the version: done.
- * An unconfirmed attempt that no status reported within `RECONCILE_MS` of its
- * unclear answer did not start; any other turns slow after 15 minutes.
+ * Otherwise it turns slow after 15 minutes. (An unconfirmed attempt ends
+ * earlier, at `reconcileDeadline`, on a timer of its own.)
  */
 export function installOutcome(
   pending: PendingInstall,
@@ -250,8 +334,8 @@ export function installOutcome(
   now: number,
 ): InstallOutcome {
   const status = response?.updater ?? null;
-  const last = freshLast(pending, status);
   if (response && status) {
+    const last = freshLast(pending, status);
     const version = response.app.version;
     if (last && FAILED_RESULTS.has(last.result)) return "failed";
     if (status.installing?.version !== pending.version) {
@@ -264,19 +348,30 @@ export function installOutcome(
       } else if (version === pending.version) return "done";
     }
   }
-  if (
-    response &&
-    !pending.confirmed &&
-    !last &&
-    status?.installing?.version !== pending.version &&
-    now - (pending.answeredAt ?? pending.startedAt) > RECONCILE_MS
-  ) {
-    return "not-started";
-  }
   return now - pending.startedAt > SLOW_AFTER_MS ? "slow" : "waiting";
 }
 
+/** When the wait for an unconfirmed attempt ends (epoch ms, from its start); null: confirmed, no deadline. */
+export function reconcileDeadline(pending: PendingInstall | null): number | null {
+  return pending && !pending.confirmed ? pending.startedAt + RECONCILE_MS : null;
+}
+
+/**
+ * Why an unconfirmed attempt ended at its deadline: it did not start, with
+ * the reason of the unclear answer, when a reachable status answered without
+ * it; otherwise it could not be confirmed, with the latest error.
+ */
+export function unconfirmedEnd(pending: PendingInstall): {
+  message: "notStarted" | "notConfirmed";
+  detail: string | null;
+} {
+  return pending.unreported
+    ? { message: "notStarted", detail: pending.reason ?? pending.lastError }
+    : { message: "notConfirmed", detail: pending.lastError ?? pending.reason };
+}
+
 const STORAGE_KEY = "crm.updates.install";
+const IGNORED_KEY = "crm.updates.ignored";
 
 export function loadPending(): PendingInstall | null {
   try {
@@ -294,6 +389,29 @@ export function savePending(pending: PendingInstall | null) {
     else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // Without storage, a reload during the restart stops waiting; nothing else breaks.
+  }
+}
+
+export function loadIgnored(): Ignored | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(IGNORED_KEY) ?? "null") as Partial<Ignored> | null;
+    if (!value || typeof value.version !== "string" || typeof value.startedAt !== "number") return null;
+    return {
+      version: value.version,
+      installStartedAt: value.installStartedAt ?? null,
+      startedAt: value.startedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveIgnored(ignored: Ignored | null) {
+  try {
+    if (ignored) sessionStorage.setItem(IGNORED_KEY, JSON.stringify(ignored));
+    else sessionStorage.removeItem(IGNORED_KEY);
+  } catch {
+    // Without storage, a reload follows that installation again.
   }
 }
 

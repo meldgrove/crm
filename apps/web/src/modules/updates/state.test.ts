@@ -10,11 +10,15 @@ import {
   failureOf,
   followStatus,
   hasPanel,
-  installKey,
-  panelState,
+  ignoreInstall,
   installOutcome,
+  noteOutage,
   noteSummary,
+  panelState,
+  reconcileDeadline,
+  replacedFailure,
   startAttempt,
+  unconfirmedEnd,
   windowParts,
   type PendingInstall,
 } from "./state";
@@ -54,7 +58,12 @@ function status(extra: Partial<UpdaterStatus> = {}): UpdaterStatus {
 }
 
 function response(updater: UpdaterStatus | null, version: string | null = "0.2.0"): UpdatesResponse {
-  return { app: { version }, reachable: updater !== null, updater, error: null };
+  return {
+    app: { version },
+    reachable: updater !== null,
+    updater,
+    error: updater ? null : "The update service is not reachable.",
+  };
 }
 
 const idle = { checking: false, pending: null };
@@ -244,11 +253,64 @@ describe("installOutcome", () => {
       "waiting",
     );
     // Nor does it confirm the attempt.
-    expect(followStatus(attempt, after({ last: stale }), T0 + 2_000)).toBe(attempt);
+    expect(followStatus(attempt, after({ last: stale }), T0 + 2_000)).toMatchObject({ confirmed: false });
     // A result of another version is not this installation's.
     expect(installOutcome(pending, after({ last: result("0.2.0", "rolled-back") }), T0 + 61_000)).toBe(
       "waiting",
     );
+  });
+
+  it("takes a result of the attempt's second as fresh: the updater writes whole seconds", () => {
+    // A platform that accepts at once, after an unclear answer, in the second the attempt started.
+    const before = response(status({ mode: "platform", available: release("0.2.1") }), null);
+    const attempt = startAttempt("0.2.1", before, T0 + 700);
+    const unclear = answerInstall(attempt, { kind: "unclear", error: "Bad gateway" }, T0 + 900).pending!;
+    const acceptedNow = response(
+      status({ mode: "platform", last: result("0.2.1", "accepted", at(0)) }),
+      null,
+    );
+    const confirmed = followStatus(unclear, acceptedNow, T0 + 2_000)!;
+    expect(confirmed.confirmed).toBe(true);
+    expect(installOutcome(confirmed, acceptedNow, T0 + 2_000)).toBe("waiting");
+    // Without a version of its own, the CRM is done once it answers again after an outage.
+    const restarted = noteOutage(confirmed, "Failed to fetch");
+    expect(installOutcome(restarted, acceptedNow, T0 + 6_000)).toBe("done");
+    // The same for the answer to the request itself.
+    const direct = answerInstall(attempt, { kind: "accepted", response: acceptedNow }, T0 + 900).pending!;
+    expect(installOutcome({ ...direct, outage: true }, acceptedNow, T0 + 6_000)).toBe("done");
+    // A result of the second before is not this attempt's.
+    const older = response(status({ mode: "platform", last: result("0.2.1", "accepted", at(-1_000)) }), null);
+    expect(followStatus(unclear, older, T0 + 2_000)).toMatchObject({ confirmed: false });
+  });
+
+  it("never takes the earlier result for a retry's own, also with skewed clocks", () => {
+    const failure = result("0.2.1", "rolled-back", at(0), "unhealthy");
+    const failed = response(status({ available: release("0.2.1", { failed: "unhealthy" }), last: failure }));
+    // Try again in the same second.
+    const retry = startAttempt("0.2.1", failed, T0 + 400);
+    expect(retry.earlier).toEqual(failure);
+    expect(followStatus(retry, failed, T0 + 1_000)).toMatchObject({ confirmed: false });
+    expect(installOutcome({ ...retry, confirmed: true }, failed, T0 + 1_000)).toBe("waiting");
+    // The browser's clock 30 s behind: the earlier failure looks newer than the retry.
+    const behind = startAttempt("0.2.1", failed, T0 - 30_000);
+    expect(installOutcome({ ...behind, confirmed: true }, failed, T0 - 29_000)).toBe("waiting");
+    // Its own result counts from the updater's start of the installation.
+    const reported = response(status({ installing: installing("0.2.1", at(2_000)) }));
+    const again = response(status({ last: result("0.2.1", "rolled-back", at(40_000), "unhealthy again") }));
+    expect(installOutcome(followStatus(behind, reported, T0 - 28_000)!, again, T0 + 10_000)).toBe("failed");
+    // The browser's clock 90 s ahead: the updater's start decides as well.
+    const ahead = followStatus(startAttempt("0.2.1", failed, T0 + 90_000), reported, T0 + 91_000)!;
+    expect(ahead.installStartedAt).toBe(at(2_000));
+    expect(installOutcome(ahead, again, T0 + 100_000)).toBe("failed");
+  });
+
+  it("counts an answer without update service as an outage; accepted without a version is done after it", () => {
+    const platform = accepted();
+    const acceptedLast = after({ mode: "platform", last: result("0.2.1", "accepted", at(3_000)) }, null);
+    expect(installOutcome(platform, acceptedLast, T0 + 4_000)).toBe("waiting");
+    const down = followStatus(platform, response(null, null), T0 + 6_000)!;
+    expect(down).toMatchObject({ outage: true, lastError: "The update service is not reachable." });
+    expect(installOutcome(down, acceptedLast, T0 + 8_000)).toBe("done");
   });
 
   it("turns slow after 15 minutes without a result", () => {
@@ -266,7 +328,7 @@ describe("answerInstall", () => {
     expect(attempt).toMatchObject({ version: "0.2.1", from: "0.2.0", startedAt: T0, confirmed: false });
   });
 
-  it("keeps the attempt after an unclear answer and reconciles it with the status for 60 seconds", () => {
+  it("keeps the attempt after an unclear answer and reconciles it with the status until 60 s after its start", () => {
     const { pending, error } = answerInstall(
       attempt,
       { kind: "unclear", error: "The update service did not answer in time." },
@@ -275,14 +337,21 @@ describe("answerInstall", () => {
     expect(error).toBeNull();
     expect(pending).toMatchObject({
       confirmed: false,
-      answeredAt: T0 + 10_000,
       reason: "The update service did not answer in time.",
+      lastError: "The update service did not answer in time.",
     });
+    // The deadline counts from the attempt's start, not from the answer.
+    expect(reconcileDeadline(pending)).toBe(T0 + RECONCILE_MS);
+    expect(reconcileDeadline({ ...pending!, confirmed: true })).toBeNull();
+    // A reachable status without it: at the deadline, it did not start, with the reason.
     const nothing = response(status({ available: release("0.2.1") }));
-    expect(installOutcome(pending!, nothing, T0 + 10_000 + RECONCILE_MS)).toBe("waiting");
-    expect(installOutcome(pending!, nothing, T0 + 10_001 + RECONCILE_MS)).toBe("not-started");
-    // While the CRM does not answer, nothing is decided.
-    expect(installOutcome(pending!, undefined, T0 + 10_001 + RECONCILE_MS)).toBe("waiting");
+    const unreported = followStatus(pending, nothing, T0 + 12_000)!;
+    expect(unreported).toMatchObject({ confirmed: false, unreported: true });
+    expect(installOutcome(unreported, nothing, T0 + 12_000)).toBe("waiting");
+    expect(unconfirmedEnd(unreported)).toEqual({
+      message: "notStarted",
+      detail: "The update service did not answer in time.",
+    });
     // A status that reports it confirms it.
     const reported = followStatus(
       pending,
@@ -329,22 +398,92 @@ describe("answerInstall", () => {
   });
 });
 
+describe("the reconciliation deadline", () => {
+  const attempt = startAttempt("0.2.1", response(status({ available: release("0.2.1") })), T0);
+  const unclear = answerInstall(attempt, { kind: "unclear", error: "Bad gateway" }, T0 + 9_000).pending!;
+
+  it("could not confirm an attempt whose every poll failed, with the latest error", () => {
+    let pending = noteOutage(unclear, "Failed to fetch");
+    pending = noteOutage(pending, "Request failed (503)");
+    pending = followStatus(pending, response(null), T0 + 30_000)!;
+    expect(pending).toMatchObject({ confirmed: false, outage: true, unreported: false });
+    expect(installOutcome(pending, undefined, T0 + RECONCILE_MS + 1)).toBe("waiting");
+    expect(reconcileDeadline(pending)).toBe(T0 + RECONCILE_MS);
+    expect(unconfirmedEnd(pending)).toEqual({
+      message: "notConfirmed",
+      detail: "The update service is not reachable.",
+    });
+    expect(unconfirmedEnd(unclear)).toEqual({ message: "notConfirmed", detail: "Bad gateway" });
+  });
+
+  it("did not start an attempt that a reachable status answered without", () => {
+    const answered = followStatus(noteOutage(unclear, "Failed to fetch"), response(status()), T0 + 40_000)!;
+    expect(unconfirmedEnd(answered)).toEqual({ message: "notStarted", detail: "Bad gateway" });
+  });
+});
+
 describe("followStatus", () => {
   it("adopts an installation a status reports, unless the administrator stopped waiting for it", () => {
     const running = response(status({ installing: installing("0.2.1") }));
     expect(followStatus(null, response(status()), T0)).toBeNull();
-    expect(followStatus(null, running, T0)).toMatchObject({
+    const adopted = followStatus(null, running, T0)!;
+    expect(adopted).toMatchObject({
       version: "0.2.1",
       from: "0.2.0",
       startedAt: T0,
       confirmed: true,
+      installStartedAt: at(1_000),
     });
-    expect(followStatus(null, running, T0, installKey(running.updater!.installing!))).toBeNull();
+    expect(followStatus(null, running, T0 + 5_000, ignoreInstall(adopted))).toBeNull();
     // An unconfirmed attempt gives way to another running installation; a confirmed one does not.
     const attempt = startAttempt("0.2.2", running, T0);
     expect(followStatus(attempt, running, T0)).toMatchObject({ version: "0.2.1" });
     const own = { ...attempt, confirmed: true };
     expect(followStatus(own, running, T0)).toBe(own);
+  });
+
+  it("leaves an installation alone after Stop waiting by the identity stored on the attempt", () => {
+    // Stopped while the CRM restarted: no status, only the attempt.
+    const ignored = ignoreInstall(accepted());
+    expect(ignored).toEqual({ version: "0.2.1", installStartedAt: at(1_000), startedAt: T0 });
+    const back = response(status({ installing: installing("0.2.1", at(1_000)) }));
+    expect(followStatus(null, back, T0 + 20 * 60_000, ignored)).toBeNull();
+    // Another installation of the version is followed.
+    const later = response(status({ installing: installing("0.2.1", at(30 * 60_000)) }));
+    expect(followStatus(null, later, T0 + 31 * 60_000, ignored)).toMatchObject({ version: "0.2.1" });
+    // Never reported: the version and the attempt's start identify it.
+    const unseen = ignoreInstall(startAttempt("0.2.1", undefined, T0 + 500));
+    const from = (version: string, startedAt: string) =>
+      followStatus(null, response(status({ installing: installing(version, startedAt) })), T0, unseen);
+    expect(from("0.2.1", at(0))).toBeNull();
+    expect(from("0.2.1", at(-60_000))).not.toBeNull();
+    expect(from("0.2.2", at(0))).not.toBeNull();
+  });
+});
+
+describe("replacedFailure", () => {
+  const rolledBack = result("0.2.1", "rolled-back", at(60_000), "migrate failed.");
+
+  it("shows a newer offer in place of a failure, with the failure as a line in it", () => {
+    const newer = response(status({ available: release("0.2.2"), last: rolledBack }));
+    expect(failureOf(newer, rolledBack)).toBeNull();
+    expect(panelState(newer, null, rolledBack)).toBe("available");
+    expect(replacedFailure(newer, rolledBack)).toEqual({ version: "0.2.1", message: "migrate failed." });
+    // Also when this tab did not follow it, and in an offer that needs upgrade steps.
+    expect(replacedFailure(newer)).toEqual({ version: "0.2.1", message: "migrate failed." });
+    const attention = response(status({ attention: release("0.3.0"), last: rolledBack }));
+    expect(panelState(attention, null, rolledBack)).toBe("attention");
+    expect(replacedFailure(attention, rolledBack)).toMatchObject({ version: "0.2.1" });
+  });
+
+  it("keeps the failure itself while its version is offered or nothing is", () => {
+    const same = response(status({ available: release("0.2.1"), last: rolledBack }));
+    expect(panelState(same, null, rolledBack)).toBe("failed");
+    expect(replacedFailure(same, rolledBack)).toBeNull();
+    const none = response(status({ last: rolledBack }));
+    expect(failureOf(none, rolledBack)).toMatchObject({ version: "0.2.1", offer: null });
+    expect(replacedFailure(none, rolledBack)).toBeNull();
+    expect(replacedFailure(response(status({ available: release("0.2.2") })))).toBeNull();
   });
 });
 

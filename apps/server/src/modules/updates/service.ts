@@ -1,3 +1,4 @@
+import type { ServerErrorStatusCode } from "hono/utils/http-status";
 import type { UpdateChannel, UpdatesResponse } from "@crm/shared/api/updates";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
@@ -8,10 +9,12 @@ import { callUpdater, type UpdaterCall, type UpdaterResult } from "./client";
  * In-app updates for administrators
  * (https://github.com/meldgrove/updater#the-apps-update-button): the routes
  * pass the updater's status on, together with the CRM's own version. A
- * refusal of the updater answers 409 with its message and the latest status;
- * an updater that does not answer, 200 with `reachable: false`.
+ * refusal of the updater (4xx) answers 409 with its message and the latest
+ * status; a failure of the updater (5xx) keeps its status code, so that the
+ * button never takes it for a refusal (the request may have been taken); an
+ * updater that does not answer, 200 with `reachable: false`.
  */
-export type UpdatesResult = { status: 200 | 202 | 409; body: UpdatesResponse };
+export type UpdatesResult = { status: 200 | 202 | 409 | ServerErrorStatusCode; body: UpdatesResponse };
 
 function response(result: UpdaterResult): UpdatesResponse {
   return {
@@ -28,6 +31,9 @@ async function run(ctx: ServiceContext, call: UpdaterCall, success: 200 | 202 = 
   if (result.kind !== "refused" || call.call === "status") {
     return { status: result.kind === "ok" ? success : 200, body: response(result) };
   }
+  // A failure of the updater stays one; an answer it took (2xx) that is not a status stays taken.
+  if (result.code >= 500) return { status: result.code as ServerErrorStatusCode, body: response(result) };
+  if (result.code < 300) return { status: success, body: response(result) };
   // Refused: answer with the updater's reason and its current status.
   const latest = await callUpdater({ call: "status" });
   return {

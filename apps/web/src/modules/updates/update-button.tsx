@@ -21,7 +21,7 @@ import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { isAccessError, useCheckUpdates, useInstallUpdate, useUpdates } from "./api";
+import { isAccessError, useCheckUpdates, useInstallUpdate, useStatusStopped, useUpdates } from "./api";
 import { messages } from "./messages";
 import {
   answerInstall,
@@ -30,14 +30,21 @@ import {
   failureOf,
   followStatus,
   hasPanel,
-  installKey,
+  ignoreInstall,
   installOutcome,
+  loadIgnored,
   loadPending,
+  noteOutage,
   noteSummary,
   panelState,
+  reconcileDeadline,
+  replacedFailure,
+  saveIgnored,
   savePending,
   startAttempt,
+  unconfirmedEnd,
   type ButtonState,
+  type Ignored,
   type PendingInstall,
 } from "./state";
 
@@ -168,12 +175,27 @@ function Title({ children }: { children: ReactNode }) {
   return <h2 className="text-sm font-semibold break-words">{children}</h2>;
 }
 
+/** In a newer offer: the failure it took the place of. */
+function ReplacedFailure({ failure }: { failure: { version: string; message: string | null } | null }) {
+  const t = useT(messages);
+  if (!failure) return null;
+  return (
+    <p className="text-destructive text-sm break-words">
+      {failure.message
+        ? t("failedLine", { version: failure.version, message: failure.message })
+        : t("failed", { version: failure.version })}
+    </p>
+  );
+}
+
 type PanelProps = {
   state: Exclude<ButtonState, "checking">;
   /** Undefined or without status only while following an installation (the CRM restarts). */
   response: UpdatesResponse | undefined;
   status: UpdaterStatus | null;
   pending: PendingInstall | null;
+  /** This page follows the installation and reloads when it is done (polling did not stop). */
+  waiting: boolean;
   recent: UpdaterStatus["last"];
   restarting: boolean;
   slow: boolean;
@@ -191,6 +213,7 @@ function UpdatePanel(props: PanelProps) {
   const { state, status } = props;
   const running = runningVersion(props.response);
   const failure = failureOf(props.response, props.recent);
+  const replaced = replacedFailure(props.response, props.recent);
   const update = status?.available ?? status?.attention;
   // Mode off: the popover shows the update, but nothing can install from here.
   const installable = status?.mode !== "off";
@@ -208,7 +231,7 @@ function UpdatePanel(props: PanelProps) {
         ) : stage && stage !== "requested" ? (
           <p className="text-sm">{t(`stage_${stage}`, { version: status?.installed ?? running ?? "" })}</p>
         ) : null}
-        {props.pending ? (
+        {props.waiting ? (
           <p className="text-muted-foreground text-sm">{t("restarts", { app: t("app") })}</p>
         ) : null}
         {props.slow ? (
@@ -256,6 +279,7 @@ function UpdatePanel(props: PanelProps) {
       <>
         <Title>{t("available")}</Title>
         <UpdateSummary update={available} />
+        <ReplacedFailure failure={replaced} />
         <ReleaseNotesLink url={available.url} />
         {!installable ? (
           <OffNote />
@@ -281,6 +305,7 @@ function UpdatePanel(props: PanelProps) {
       <>
         <Title>{t("attention", { version: attention.version })}</Title>
         <p className="text-sm">{t("attentionText")}</p>
+        <ReplacedFailure failure={replaced} />
         <ReleaseNotesLink url={attention.url} />
         {!installable ? (
           <OffNote />
@@ -400,10 +425,18 @@ function AdminUpdateButton() {
   }, []);
   // The failed result of an installation this tab followed, shown until the next one.
   const [recent, setRecent] = useState<UpdaterStatus["last"]>(null);
-  // An installation the administrator stopped waiting for (installKey): not adopted again.
-  const [ignored, setIgnored] = useState<string | null>(null);
+  // An installation the administrator stopped waiting for: not adopted again.
+  const [ignored, setIgnoredState] = useState<Ignored | null>(loadIgnored);
+  const setIgnored = (next: Ignored | null) => {
+    saveIgnored(next);
+    setIgnoredState(next);
+  };
   const [reloading, setReloading] = useState(false);
-  const query = useUpdates({ waiting: pending !== null });
+  // An unconfirmed attempt is reconciled with the status until 60 s after it started.
+  const deadline = reconcileDeadline(pending);
+  const query = useUpdates({ waiting: pending !== null, deadline });
+  // 401, 403 or a sign-in redirect stopped every automatic status request of the page.
+  const stopped = useStatusStopped();
   const check = useCheckUpdates();
   const install = useInstallUpdate();
   const [open, setOpen] = useState(false);
@@ -420,16 +453,24 @@ function AdminUpdateButton() {
     !query.isError && response && (!pending || query.dataUpdatedAt >= pending.startedAt)
       ? response
       : undefined;
-  // While following, a failed poll (network error, 5xx) or a missing update service means a restart;
-  // 401 and 403 stop polling instead and keep the installation for the next page load.
-  const restarting =
+  // While following, a failed poll (network error, timeout, 5xx) or a missing update service means
+  // a restart; 401, 403 and sign-in redirects stop polling instead and keep the installation for
+  // the next page load.
+  const pollFailed =
     pending !== null &&
-    ((query.isError && !isAccessError(query.error)) || (fresh !== undefined && !fresh.updater));
+    query.isError &&
+    !isAccessError(query.error) &&
+    query.errorUpdatedAt >= pending.startedAt;
+  const pollError = pollFailed ? errorMessage(query.error) : null;
+  const restarting = pollFailed || (pending !== null && fresh !== undefined && !fresh.updater);
   const outcome = pending ? installOutcome(pending, fresh, now) : null;
 
+  // A failed poll is an observed outage (answers without status count in followStatus).
   useEffect(() => {
-    if (pending && restarting && !pending.outage) setPending({ ...pending, outage: true });
-  }, [pending, restarting, setPending]);
+    if (!pending || pollError === null) return;
+    const next = noteOutage(pending, pollError);
+    if (next !== pending) setPending(next);
+  }, [pending, pollError, setPending]);
 
   // Nothing left to show (installed elsewhere, or a check found nothing): close, so that a
   // later update does not open the popover by itself.
@@ -453,13 +494,29 @@ function AdminUpdateButton() {
       setPending(null);
       setRecent(fresh.updater?.last ?? null);
       setOpen(true);
-    } else if (result === "not-started") {
-      setPending(null);
-      toast.error(t("notStarted"), { description: followed.reason ?? undefined });
     } else if (followed !== pending) {
       setPending(followed);
     }
   }, [fresh, pending, ignored, now, setPending, t]);
+
+  // An unconfirmed attempt ends at its deadline on a timer of its own, whatever the polls return;
+  // not while polling stopped for a sign-in (kept for a later page load), and after a reload only
+  // once the first status request of the page settled.
+  const settled = query.isFetched;
+  useEffect(() => {
+    if (deadline === null || stopped || !settled) return;
+    const timer = window.setTimeout(
+      () => {
+        const current = pendingRef.current;
+        if (!current || reconcileDeadline(current) !== deadline) return;
+        setPending(null);
+        const end = unconfirmedEnd(current);
+        toast.error(t(end.message), { description: end.detail ?? undefined });
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [deadline, stopped, settled, setPending, t]);
 
   // Reload once the new version answers; not after the button is gone.
   useEffect(() => {
@@ -501,17 +558,16 @@ function AdminUpdateButton() {
     if (next.error) toast.error(next.error);
   };
 
+  // Leaves the installation alone by the identity stored on the attempt, also while no status is there.
   const stopWaiting = () => {
-    const installing = query.data?.updater?.installing;
-    setIgnored(installing && installing.version === pending?.version ? installKey(installing) : null);
+    if (pending) setIgnored(ignoreInstall(pending));
     setPending(null);
   };
 
   const onOpenChange = (next: boolean) => {
     if (!next) return setOpen(false);
     if (panel) return setOpen(true);
-    if (state === "current" || state === "off") void runCheck();
-    else if (state === "unreachable") void query.refetch();
+    if (state === "current" || state === "off" || state === "unreachable") void runCheck();
   };
 
   const running = runningVersion(response);
@@ -556,6 +612,7 @@ function AdminUpdateButton() {
               response={response}
               status={status}
               pending={pending}
+              waiting={pending !== null && !stopped}
               recent={recent}
               restarting={restarting}
               slow={outcome === "slow"}

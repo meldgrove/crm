@@ -214,6 +214,36 @@ describe("updates", () => {
     expect(await getDb().select().from(auditLog).where(eq(auditLog.entityType, "updates"))).toHaveLength(0);
   });
 
+  it("passes a failure of the updater on as it is, never as a refusal", async () => {
+    const busy = { error: "The updater is busy. Try again in a minute." };
+    routes["POST /v1/install"] = { status: 503, body: busy };
+    routes["POST /v1/check"] = { status: 503, body: busy };
+    const cookie = await adminCookie();
+    const install = await request("POST", "/api/v1/updates/install", { cookie, body: { version: "0.2.1" } });
+    expect(install.status).toBe(503);
+    expect(updatesResponseSchema.parse(install.body)).toEqual({
+      app: { version: null },
+      reachable: true,
+      updater: null,
+      error: "The updater is busy. Try again in a minute.",
+    });
+    const check = await request("POST", "/api/v1/updates/check", { cookie, body: {} });
+    expect(check.status).toBe(503);
+    expect(check.body.error).toBe("The updater is busy. Try again in a minute.");
+    // No second call for the latest status, and nothing in the audit log.
+    expect(received.map((call) => call.path)).toEqual(["/v1/install", "/v1/check"]);
+    expect(await getDb().select().from(auditLog).where(eq(auditLog.entityType, "updates"))).toHaveLength(0);
+
+    // An installation the updater took (202) stays accepted, also when its answer is not a status.
+    routes["POST /v1/install"] = { status: 202, body: { unexpected: true } };
+    const unreadable = await request("POST", "/api/v1/updates/install", {
+      cookie,
+      body: { version: "0.2.1" },
+    });
+    expect(unreadable.status).toBe(202);
+    expect(unreadable.body).toMatchObject({ reachable: true, updater: null });
+  });
+
   it("checks and switches the channel", async () => {
     const preview: UpdaterStatus = { ...STATUS, channel: "preview", cooldown: null };
     routes["POST /v1/check"] = { status: 200, body: { ...STATUS, checkedAt: "2026-11-19T09:00:00.000Z" } };

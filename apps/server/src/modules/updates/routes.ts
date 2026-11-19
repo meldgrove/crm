@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import type { ServerErrorStatusCode } from "hono/utils/http-status";
 import { installUpdateSchema, updateChannelSchema, updatesResponseSchema } from "@crm/shared/api/updates";
 import { createRouter, errors, json, jsonBody } from "../../http/openapi";
 import { ctx } from "../../http/context";
@@ -15,17 +16,21 @@ const tags = ["Updates"];
 const security = [{ session: [] }];
 const description =
   "Answers 200 with `reachable: false` when no update service answers at UPDATER_URL, " +
-  "and 409 with the service's reason in `error` and its latest status when it refuses.";
+  "409 with the service's reason in `error` and its latest status when it refuses, " +
+  "and passes on the service's own failures (5xx), with the reason in `error`.";
 const responses = {
   200: json(updatesResponseSchema),
   ...errors,
   409: json(updatesResponseSchema, "The update service refused; `error` says why"),
+  "5XX": json(updatesResponseSchema, "The update service failed; `error` says why"),
 } as const;
 
-/** 200, or 409 with the reason when the update service refused. */
+/** 200; 409 with the reason when the update service refused; its own 5xx when it failed. */
 function reply(c: Context<AppEnv>, result: UpdatesResult) {
   c.header("cache-control", "no-store");
-  return result.status === 409 ? c.json(result.body, 409) : c.json(result.body, 200);
+  if (result.status === 409) return c.json(result.body, 409);
+  if (result.status >= 500) return c.json(result.body, result.status as ServerErrorStatusCode);
+  return c.json(result.body, 200);
 }
 
 router.openapi(
@@ -70,6 +75,7 @@ router.openapi(
       202: json(updatesResponseSchema, "Accepted; the installation runs"),
       ...errors,
       409: json(updatesResponseSchema, "The update service refused; `error` says why"),
+      "5XX": json(updatesResponseSchema, "The update service failed; the installation may have started"),
     },
   }),
   async (c) => {

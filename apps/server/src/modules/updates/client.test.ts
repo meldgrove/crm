@@ -76,17 +76,19 @@ describe("callUpdater", () => {
     expect(await callUpdater({ call: "install", version: "0.2.1" })).toEqual({
       kind: "refused",
       error: "0.2.1 is being installed.",
+      code: 409,
     });
     fetchMock.mockResolvedValueOnce(answer(500, "boom"));
     expect(await callUpdater({ call: "check" })).toEqual({
       kind: "refused",
       error: "The update service refused the request (HTTP 500).",
+      code: 500,
     });
   });
 
   it("refuses an answer that is not a status", async () => {
     fetchMock.mockResolvedValueOnce(answer(200, { ...STATUS, mode: "sideways" }));
-    expect(await callUpdater({ call: "status" })).toMatchObject({ kind: "refused" });
+    expect(await callUpdater({ call: "status" })).toMatchObject({ kind: "refused", code: 200 });
     fetchMock.mockResolvedValueOnce(answer(200, "<html>"));
     expect(await callUpdater({ call: "status" })).toMatchObject({ kind: "refused" });
   });

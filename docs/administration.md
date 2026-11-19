@@ -82,7 +82,7 @@ notifications. It shows the state of updates:
 | Download arrow with a dot | An update is available. A click shows its changes, the release notes, when it installs by itself, and **Install now** (not while automatic updates are off on this server).                                                                                            |
 | Dot in amber              | A release that needs upgrade steps on the server, which never installs by itself. Take the steps from its release notes first; **Install anyway…** then installs it. Where the image tag set on the platform decides, take the steps and change the tag there instead. |
 | Spinning circle           | An update installs. The CRM restarts, and the page reloads when it is back. After 15 minutes the popup says to check the server; **Stop waiting** stops following it.                                                                                                  |
-| Red warning               | An installation failed: the popup says why, and the version before keeps running. **Try again** installs it again.                                                                                                                                                     |
+| Red warning               | An installation failed: the popup says why, and the version before keeps running. **Try again** installs it again. Once a newer version is offered, the button shows that one, with the failure as a line.                                                             |
 
 **Install now** asks first: the CRM is unavailable for a moment while it
 restarts, and database changes run automatically.

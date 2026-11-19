@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { toast } from "sonner";
 import type { Me } from "@crm/shared/api/me";
@@ -46,6 +46,18 @@ const AVAILABLE = {
   failed: null,
 };
 
+const KEY = "crm.updates.install";
+
+/** The window loses and regains focus, and the network drops and returns: both refetch stale queries. */
+function focusAndReconnect() {
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+  });
+}
+
 const reply = (updater: UpdaterStatus | null, version: string | null = "0.2.0"): UpdatesResponse => ({
   app: { version },
   reachable: updater !== null,
@@ -79,7 +91,10 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
 });
 
 describe("UpdateButton", () => {
@@ -269,11 +284,25 @@ describe("UpdateButton", () => {
   });
 
   it("keeps showing an installation while the CRM restarts, and stops waiting on request", async () => {
+    const installStartedAt = new Date(Date.now() - 16 * 60_000).toISOString();
     sessionStorage.setItem(
-      "crm.updates.install",
-      JSON.stringify({ ...startAttempt("0.2.1", reply(STATUS), Date.now() - 16 * 60_000), confirmed: true }),
+      KEY,
+      JSON.stringify({
+        ...startAttempt("0.2.1", reply(STATUS), Date.now() - 16 * 60_000),
+        confirmed: true,
+        installStartedAt,
+      }),
     );
-    mockApi({ "GET /updates": () => new Response("", { status: 503 }) });
+    let back = false;
+    mockApi({
+      "GET /updates": () =>
+        back
+          ? reply({
+              ...STATUS,
+              installing: { version: "0.2.1", startedAt: installStartedAt, manual: true, stage: "starting" },
+            })
+          : new Response("", { status: 503 }),
+    });
     const user = userEvent.setup();
     renderAs("admin", <UpdateButton />);
     await user.click(await screen.findByRole("button", { name: "Restarting…" }));
@@ -283,8 +312,120 @@ describe("UpdateButton", () => {
       "This takes longer than expected. Check the server (journalctl -u meldgrove-updater-crm).",
     );
     await user.click(within(popover).getByRole("button", { name: "Stop waiting" }));
-    expect(sessionStorage.getItem("crm.updates.install")).toBeNull();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // The update service is back and still reports that installation: by the identity stored on
+    // the attempt, the button leaves it alone (no fast polling) and promises no reload.
+    back = true;
+    focusAndReconnect();
+    await user.click(await screen.findByRole("button", { name: "Installing 0.2.1…" }));
+    const after = await screen.findByRole("dialog");
+    expect(within(after).getByText("Starting")).toBeInTheDocument();
+    expect(within(after).queryByText(/This page reloads/)).not.toBeInTheDocument();
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("ends an unconfirmed attempt 60 s after it started, also while every poll fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ ...startAttempt("0.2.1", reply(STATUS), Date.now()), reason: "Bad gateway" }),
+    );
+    const calls = mockApi({
+      "GET /updates": () =>
+        new Response(JSON.stringify({ error: { code: "internal_error", message: "Service unavailable" } }), {
+          status: 503,
+        }),
+    });
+    renderAs("admin", <UpdateButton />);
+    expect(await screen.findByRole("button", { name: "Restarting…" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(50_000));
+    expect(calls.length).toBeGreaterThan(10);
+    expect(toast.error).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
+    expect(toast.error).toHaveBeenCalledWith("The installation could not be confirmed", {
+      description: "Service unavailable",
+    });
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("says that an attempt did not start when a status answered without it until the deadline", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ ...startAttempt("0.2.1", reply(STATUS), Date.now() - 50_000), reason: "Bad gateway" }),
+    );
+    mockApi({ "GET /updates": () => reply({ ...STATUS, available: AVAILABLE }) });
+    renderAs("admin", <UpdateButton />);
+    expect(await screen.findByRole("button", { name: "Installing 0.2.1…" })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
+    expect(toast.error).toHaveBeenCalledWith("The installation did not start", {
+      description: "Bad gateway",
+    });
+    // Normal polling shows what runs: the update is still available.
+    expect(await screen.findByRole("button", { name: "Update available · 0.2.1" })).toBeInTheDocument();
+  });
+
+  it("stops every automatic status request after a sign-in redirect and keeps the installation", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const signIn = [
+      () =>
+        new Response("<!doctype html><title>Sign in</title>", { headers: { "content-type": "text/html" } }),
+      () => new Response(null, { status: 302, headers: { location: "https://sso.example.org/login" } }),
+    ];
+    for (const answer of signIn) {
+      sessionStorage.setItem(KEY, JSON.stringify(startAttempt("0.2.1", reply(STATUS), Date.now())));
+      const calls = mockApi({ "GET /updates": answer });
+      const statusCalls = () => calls.filter((call) => call.url.pathname === "/api/v1/updates");
+      const view = renderAs("admin", <UpdateButton />);
+      await waitFor(() => expect(statusCalls()).toHaveLength(1));
+      // No interval, focus or reconnect request, and the 60 s deadline does not forget the attempt.
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+      focusAndReconnect();
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(statusCalls()).toHaveLength(1);
+      expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ version: "0.2.1", confirmed: false });
+      expect(screen.getByRole("button", { name: "Installing 0.2.1…" })).toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("follows an installation the CRM accepted (202) also when its answer cannot be read", async () => {
+    mockApi({
+      "GET /updates": () => reply({ ...STATUS, available: AVAILABLE }),
+      "POST /updates/install": () => new Response("", { status: 202 }),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Update available · 0.2.1" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Install now" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({ confirmed: true }));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("shows a newer release in place of an old failure, with the failure as a line", async () => {
+    mockApi({
+      "GET /updates": () =>
+        reply({
+          ...STATUS,
+          available: { ...AVAILABLE, version: "0.2.2" },
+          last: {
+            version: "0.2.1",
+            result: "rolled-back",
+            message: "migrate failed. 0.2.0 runs again.",
+            finishedAt: new Date().toISOString(),
+          },
+        }),
+    });
+    const user = userEvent.setup();
+    renderAs("admin", <UpdateButton />);
+    await user.click(await screen.findByRole("button", { name: "Update available · 0.2.2" }));
+    const popover = await screen.findByRole("dialog");
+    expect(within(popover).getByText("0.2.1 failed: migrate failed. 0.2.0 runs again.")).toBeInTheDocument();
+    expect(within(popover).getByRole("button", { name: "Install now" })).toBeInTheDocument();
   });
 
   it("says why a check failed instead of up to date", async () => {
