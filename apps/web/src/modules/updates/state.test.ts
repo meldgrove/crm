@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Update, UpdatesResponse, UpdaterStatus } from "@crm/shared/api/updates";
 import {
+  PAGE_GRACE_MS,
   RECONCILE_MS,
   SLOW_AFTER_MS,
   STATUS_TIMEOUT_MS,
@@ -343,8 +344,8 @@ describe("answerInstall", () => {
       lastError: "The update service did not answer in time.",
     });
     // The deadline counts from the attempt's start, not from the answer.
-    expect(reconcileDeadline(pending)).toBe(T0 + RECONCILE_MS);
-    expect(reconcileDeadline({ ...pending!, confirmed: true })).toBeNull();
+    expect(reconcileDeadline(pending, T0)).toBe(T0 + RECONCILE_MS);
+    expect(reconcileDeadline({ ...pending!, confirmed: true }, T0)).toBeNull();
     // A reachable status without it: at the deadline, it did not start, with the reason.
     const nothing = response(status({ available: release("0.2.1") }));
     const unreported = followStatus(pending, nothing, T0 + 12_000)!;
@@ -410,12 +411,20 @@ describe("the reconciliation deadline", () => {
     pending = followStatus(pending, response(null), T0 + 30_000)!;
     expect(pending).toMatchObject({ confirmed: false, outage: true, unreported: false });
     expect(installOutcome(pending, undefined, T0 + RECONCILE_MS + 1)).toBe("waiting");
-    expect(reconcileDeadline(pending)).toBe(T0 + RECONCILE_MS);
+    expect(reconcileDeadline(pending, T0)).toBe(T0 + RECONCILE_MS);
     expect(unconfirmedEnd(pending)).toEqual({
       message: "notConfirmed",
       detail: "The update service is not reachable.",
     });
     expect(unconfirmedEnd(unclear)).toEqual({ message: "notConfirmed", detail: "Bad gateway" });
+  });
+
+  it("gives a page that starts after the deadline 10 s to ask the update service, never more", () => {
+    // Loaded 5 minutes after the attempt (after a sign-in): until 10 s after the page started.
+    expect(reconcileDeadline(unclear, T0 + 5 * 60_000)).toBe(T0 + 5 * 60_000 + PAGE_GRACE_MS);
+    // Loaded 55 s after it: the 60 s still hold.
+    expect(reconcileDeadline(unclear, T0 + 55_000)).toBe(T0 + 65_000);
+    expect(reconcileDeadline(unclear, T0 + 30_000)).toBe(T0 + RECONCILE_MS);
   });
 
   it("bounds each status request by the time left until the deadline", () => {

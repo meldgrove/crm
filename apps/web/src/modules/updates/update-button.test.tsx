@@ -363,12 +363,74 @@ describe("UpdateButton", () => {
     const calls = mockApi({ "GET /updates": () => reply(STATUS) });
     renderAs("admin", <UpdateButton />);
     expect(await screen.findByRole("button", { name: "Installing 0.2.1…" })).toBeInTheDocument();
-    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
     expect(calls.filter((call) => call.url.pathname === "/api/v1/updates")).toHaveLength(0);
     expect(toast.error).toHaveBeenCalledWith("The installation could not be confirmed", {
       description: "Bad gateway",
     });
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("asks the update service once on a page loaded after the deadline before it ends the attempt", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Polling stopped at a sign-in; the administrator signed in again 5 minutes later.
+    const startedAt = Date.now() - 5 * 60_000;
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...startAttempt("0.2.1", reply(STATUS), startedAt),
+        lastError: "Sign in again to continue.",
+      }),
+    );
+    const installed = reply(
+      {
+        ...STATUS,
+        installed: "0.2.1",
+        last: {
+          version: "0.2.1",
+          result: "installed",
+          message: null,
+          finishedAt: new Date(startedAt + 90_000).toISOString(),
+        },
+      },
+      "0.2.1",
+    );
+    mockApi({
+      "GET /updates": () =>
+        new Promise<UpdatesResponse>((resolve) => setTimeout(() => resolve(installed), 2_000)),
+    });
+    renderAs("admin", <UpdateButton />);
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("Updated to 0.2.1");
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("takes a status answer whose body stalls for a timeout", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    sessionStorage.setItem(KEY, JSON.stringify(startAttempt("0.2.1", reply(STATUS), Date.now())));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init: RequestInit = {}) => {
+        if (new URL(input, "http://localhost").pathname !== "/api/v1/updates") {
+          return new Response(JSON.stringify({ error: { code: "not_found", message: "Not found" } }), {
+            status: 404,
+          });
+        }
+        // The headers of a 200, then a body that never comes: an abort ends it, as in a browser.
+        const body = new ReadableStream({
+          start: (controller) =>
+            init.signal?.addEventListener("abort", () => controller.error(init.signal?.reason)),
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    renderAs("admin", <UpdateButton />);
+    await act(() => vi.advanceTimersByTimeAsync(10_500));
+    expect(JSON.parse(sessionStorage.getItem(KEY)!)).toMatchObject({
+      outage: true,
+      lastError: "The CRM did not answer in time.",
+    });
   });
 
   it("says that an attempt did not start when a status answered without it until the deadline", async () => {

@@ -99,7 +99,8 @@ export class SignInRedirectError extends Error {
  * redirects: the status and the JSON body (null: none, or not JSON) of every
  * answer, errors included (401 still calls the unauthorized handler). Throws
  * `SignInRedirectError` for a redirect or a web page in place of JSON, and
- * whatever `fetch` throws (network errors, aborts).
+ * whatever `fetch` or reading the body throws (network errors, aborts),
+ * except that a 202 keeps its status when its body fails.
  */
 export async function sendRaw(
   method: string,
@@ -114,8 +115,12 @@ export async function sendRaw(
   ) {
     throw new SignInRedirectError();
   }
-  // The status arrived; a body that breaks off or stalls (until an abort) leaves it as it is.
-  const { text, data } = await readJson(response).catch(() => ({ text: "", data: null }));
+  // A 202 took the request, whatever happens to its body (it breaks off, or stalls until an abort);
+  // any other answer whose body fails throws that error (a timeout stays a timeout).
+  const { text, data } = await readJson(response).catch((error: unknown) => {
+    if (response.status !== 202) throw error;
+    return { text: "", data: null };
+  });
   const html = /html/i.test(response.headers.get("content-type") ?? "") || /^\s*</.test(text);
   if (response.status === 200 && data === null && html) throw new SignInRedirectError();
   if (response.status === 401) onUnauthorized?.();

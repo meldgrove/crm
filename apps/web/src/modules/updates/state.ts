@@ -50,6 +50,8 @@ type LastResult = NonNullable<UpdaterStatus["last"]>;
 export const SLOW_AFTER_MS = 15 * 60_000;
 /** How long an unconfirmed attempt is reconciled with the status, from its start, before it is forgotten. */
 export const RECONCILE_MS = 60_000;
+/** A page that starts with an unconfirmed attempt asks the update service at least this long before it ends it. */
+export const PAGE_GRACE_MS = 10_000;
 const FAILED_RESULTS = new Set(["failed", "rolled-back"]);
 
 /** A failure the popover shows: its version, why, and the offer to try again (null: no longer offered). */
@@ -363,9 +365,15 @@ export function statusTimeout(deadline: number | null, now: number): number {
   return left > 0 ? Math.min(STATUS_TIMEOUT_MS, left) : STATUS_TIMEOUT_MS;
 }
 
-/** When the wait for an unconfirmed attempt ends (epoch ms, from its start); null: confirmed, no deadline. */
-export function reconcileDeadline(pending: PendingInstall | null): number | null {
-  return pending && !pending.confirmed ? pending.startedAt + RECONCILE_MS : null;
+/**
+ * When the wait for an unconfirmed attempt ends (epoch ms): 60 s after it
+ * started, but not before 10 s after this page started (`pageStart`), so that
+ * a page loaded after the deadline (after a sign-in) asks the update service
+ * once first; null: confirmed, no deadline.
+ */
+export function reconcileDeadline(pending: PendingInstall | null, pageStart: number): number | null {
+  if (!pending || pending.confirmed) return null;
+  return Math.max(pending.startedAt + RECONCILE_MS, pageStart + PAGE_GRACE_MS);
 }
 
 /**

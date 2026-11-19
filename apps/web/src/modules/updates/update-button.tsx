@@ -432,8 +432,10 @@ function AdminUpdateButton() {
     setIgnoredState(next);
   };
   const [reloading, setReloading] = useState(false);
-  // An unconfirmed attempt is reconciled with the status until 60 s after it started.
-  const deadline = reconcileDeadline(pending);
+  // An unconfirmed attempt is reconciled with the status until 60 s after it started, and at
+  // least 10 s after this page started.
+  const [pageStart] = useState(() => Date.now());
+  const deadline = reconcileDeadline(pending, pageStart);
   const query = useUpdates({ waiting: pending !== null, deadline });
   // 401, 403 or a sign-in redirect stopped every automatic status request of the page.
   const stopped = useStatusStopped();
@@ -507,7 +509,7 @@ function AdminUpdateButton() {
     const timer = window.setTimeout(
       () => {
         const current = pendingRef.current;
-        if (!current || reconcileDeadline(current) !== deadline) return;
+        if (!current || reconcileDeadline(current, pageStart) !== deadline) return;
         setPending(null);
         const end = unconfirmedEnd(current);
         toast.error(t(end.message), { description: end.detail ?? undefined });
@@ -515,7 +517,7 @@ function AdminUpdateButton() {
       Math.max(0, deadline - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [deadline, stopped, setPending, t]);
+  }, [deadline, pageStart, stopped, setPending, t]);
 
   // Reload once the new version answers; not after the button is gone.
   useEffect(() => {
