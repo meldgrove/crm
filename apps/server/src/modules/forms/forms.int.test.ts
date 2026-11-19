@@ -727,7 +727,9 @@ describe("forms API", () => {
     const audits = await getDb()
       .select()
       .from(auditLog)
-      .where(and(eq(auditLog.action, "export"), eq(auditLog.entityId, form.id)));
+      .where(and(eq(auditLog.action, "export"), eq(auditLog.entityId, form.id)))
+      // Without an order, an index on created_at desc can return the newest first.
+      .orderBy(auditLog.createdAt);
     expect(audits.map((entry) => entry.changes)).toEqual([
       { rowCount: 1, q: null, outcome: null },
       { rowCount: 0, q: null, outcome: "none" },
