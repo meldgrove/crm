@@ -32,7 +32,9 @@ tagged with its version (`0.1.0`) and its series (`0.1`, which moves to every
 later release of the series; from 1.0.0 the series is the major version,
 `1`); `latest` is the newest release. A release that needs manual steps
 starts a new series, so the releases within a series install without anyone
-acting. While the repository is private, so is the image: run
+acting. Every change on `main` whose checks pass is published as a preview,
+such as `0.1.1-preview.3` (three changes after 0.1.0); `preview` is the
+newest. While the repository is private, so is the image: run
 `docker login ghcr.io` with a GitHub token that has `read:packages` first.
 
 The repository contains the files to run it:
@@ -63,7 +65,7 @@ has changes that are not released yet.
    `app`, port 3000, and a second one if you use a
    [separate address for public pages](#a-separate-address-for-public-pages).
 4. **Environment variables** of the resource: `CRM_VERSION` (a series such
-   as `0.1`, see [Automatic updates](#automatic-updates)), `APP_URL` (the
+   as `0.1`, or `preview`; see [On Coolify](#on-coolify)), `APP_URL` (the
    domain), `DATABASE_URL` (the database's internal URL), `AUTH_SECRET` and
    `ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM` and `DEFAULT_TIME_ZONE`.
    Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as described in
@@ -118,7 +120,9 @@ run the commands as root (`sudo -i`).
    DEFAULT_TIME_ZONE=Europe/Amsterdam
    ```
 
-   `CRM_VERSION` is a series such as `0.1` (see
+   `CRM_VERSION` is the release to start with: a version such as `0.1.0`,
+   or a series such as `0.1` for its newest release. Once automatic updates
+   are set up, the server writes each installed version here (see
    [Automatic updates](#automatic-updates)). Generate `AUTH_SECRET` and
    `ENCRYPTION_KEY` as described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
@@ -458,7 +462,9 @@ backup and the restore can be sent a second time.
      which is at the newest release.
    - **Debian:** in `/srv/crm`, run `git pull` (the newest release's
      `compose.yaml`), change `CRM_VERSION` in `.env`, and run
-     `docker compose up -d --pull always`.
+     `docker compose up -d --pull always`. With automatic updates set up,
+     run `git pull` and choose **Install anyway…** in the update button
+     instead (see [Automatic updates](#automatic-updates)).
 
 The deployment pulls the new image, runs `migrate`, and replaces `app` when
 the migration succeeded. If the migration fails, the new version does not
@@ -475,39 +481,67 @@ build yourself need `docker build --pull` regularly instead.
 
 `compose.yaml` includes the `updater` service of
 [Meldgrove Updater](https://github.com/meldgrove/updater). Once an hour it
-checks whether the tag in `CRM_VERSION` points to a new image. If so, it asks
-Coolify or the Debian server to deploy, which pulls the image and restarts
-the CRM, `migrate` first. Until it is set up [on Coolify](#on-coolify) or
-[on Debian](#on-debian), it does nothing.
+checks for new versions, installs them, and tells administrators about them
+in the CRM. Until it is set up [on Coolify](#on-coolify) or
+[on Debian](#on-debian), it installs nothing, but the CRM still shows new
+releases.
 
-1. Set `CRM_VERSION` to a tag that moves:
-   - a series such as `0.2` (from 1.0.0 the major version, such as `1`):
-     every release of that series, with its features and fixes. None of them
-     needs manual steps. A release that does starts the next series: the
-     `updater` log then names it, and moving to it is an
-     [upgrade](#upgrades) by hand;
-   - `latest`: every release. A release with upgrade steps then installs
-     before anyone has taken them; watch the releases on GitHub (Watch →
-     Custom → Releases) and take the steps right away.
-2. Schedule backups (see above): migrations run without anyone watching.
-3. While the image is private, set `UPDATE_REGISTRY_USERNAME` and
+There are two channels:
+
+- **Stable** (default): releases. A release of the series that runs, such
+  as 0.1.4 after 0.1.3, needs no action and installs three days after it
+  came out. A release that needs upgrade steps starts a new series (0.2.0):
+  the CRM shows it, but it never installs on its own; that is an
+  [upgrade](#upgrades).
+- **Preview**: every change on `main` as soon as its checks pass, days or
+  weeks before a release, and every release. Previews install at the next
+  check, without waiting. New features first, and now and then a new bug.
+  Previews have no release notes.
+
+Switching from Preview back to Stable installs nothing and never goes back
+to an older version: the CRM keeps the preview until a release is newer, as
+a database that a newer version migrated may not work with an older one.
+
+**Update button.** Administrators see an update button in the header, next
+to the notifications. It shows when an update is available, with its changes
+and release notes; a click on it checks right away. **Install now** installs
+an update at once, without waiting for the three days: the CRM restarts, and
+the page reloads when it is back. If an installation fails, the button says
+why, and the version before keeps running. **Administration → Settings →
+Updates** shows the installed version and when updates install, and
+switches the channel (on Debian; on Coolify the image tag decides). The CRM
+reaches the updater at `UPDATER_URL`, `http://updater:8080` in
+`compose.yaml`; the updater's API has no authentication, so never publish
+its port.
+
+1. Schedule backups (see above): migrations run without anyone watching.
+2. While the image is private, set `UPDATE_REGISTRY_USERNAME` and
    `UPDATE_REGISTRY_PASSWORD` (a GitHub user and a token with
-   `read:packages`), so that the updater can read the tag.
-4. Set it up [on Coolify](#on-coolify) or [on Debian](#on-debian).
+   `read:packages`), so that the updater can read the image tags.
+3. Set it up [on Coolify](#on-coolify) or [on Debian](#on-debian).
 
-After the first automatic update, check that it arrived: Administration →
-Status shows the version.
+After the first automatic update, check that it arrived: the update button
+and Administration → Status show the version.
 
 A release installs three days after it came out, so that a faulty one can be
 replaced before it reaches your server. `UPDATE_COOLDOWN` changes the time:
 `0` installs within the hour, `7d` waits a week. Security fixes wait as well;
-deploy by hand to install a release at once. The CRM stops for a moment
-while a release installs: `UPDATE_WINDOW`, such as `02:00-05:00` in the time
-zone `TZ`, keeps that out of working hours.
+choose **Install now** to install a release at once. The CRM stops for a
+moment while an update installs: `UPDATE_WINDOW`, such as `02:00-05:00` in
+the time zone `TZ`, keeps automatic installations out of working hours.
 
 ### On Coolify
 
-Coolify pulls the images whenever it deploys.
+Coolify pulls the images whenever it deploys. The tag in `CRM_VERSION`
+decides what installs, so the channel setting in the CRM is locked:
+
+- a series such as `0.2` (from 1.0.0 the major version, such as `1`):
+  every release of that series. A release with upgrade steps starts the next
+  series; moving to it is an [upgrade](#upgrades) by hand;
+- `latest`: every release. A release with upgrade steps then installs
+  before anyone has taken them; watch the releases on GitHub (Watch →
+  Custom → Releases) and take the steps right away;
+- `preview`: the Preview channel.
 
 1. Under Settings > Advanced, turn on API Access if it is off.
 2. Under Keys & Tokens > API Tokens, create a token with only the `deploy`
@@ -528,15 +562,32 @@ docker compose run --rm -T --pull always updater host-setup > updater-setup.sh
 sh updater-setup.sh
 ```
 
-The first command starts the image the tag points to now, which the updater
-takes as installed. The second writes the setup script from the updater's
-image; read it before you run it. The script installs a systemd unit that
-waits for the updater's request, then pulls the new image and runs
-`docker compose up -d`, `migrate` first. While the image is private, it pulls
-with root's `docker login` ([Debian](#debian), step 1).
-`docker compose logs updater` names the tag it watches, and
-`journalctl -u meldgrove-updater-crm.service` shows each installation.
-`sh updater-setup.sh remove` switches it off.
+The first command starts the version in `CRM_VERSION`. The second writes the
+setup script from the updater's image; read it before you run it. The script
+installs a systemd unit that waits for the updater's request. It then writes
+the exact version into `CRM_VERSION` in `.env` (from then on `.env` names
+the version that runs), pulls the image and runs `docker compose up -d
+--wait`, `migrate` first. If the new version does not become healthy, it
+restores `.env` and starts the version before, and the update button shows
+why. While the image is private, it pulls with root's `docker login`
+([Debian](#debian), step 1).
+
+It installs images, not files: when a release changes `compose.yaml`, its
+notes say so; run `git pull` in `/srv/crm`. `docker compose logs updater`
+shows the checks, and `journalctl -u meldgrove-updater-crm.service` each
+installation. `sh updater-setup.sh remove` switches it off.
+
+**Set up with an earlier updater?** The channels and **Install now** need
+the newest `compose.yaml` and the host setup again. In `/srv/crm`:
+
+```sh
+git pull
+docker compose up -d
+docker compose run --rm -T --pull always updater host-setup > updater-setup.sh && sudo sh updater-setup.sh
+```
+
+Until the setup runs again, the updater follows the tag in `CRM_VERSION` as
+before, and the settings say that the channel needs it.
 
 ## Logs
 
@@ -600,6 +651,7 @@ shuts down the web server and the worker cleanly, then exits.
 | Jobs wait and the status page shows a growing wait time                                    | No worker is running. Run a process with `APP_ROLE=all` or `APP_ROLE=worker`.                                                                                                                                           |
 | Single sign-on fails with a redirect error at the provider                                 | The redirect URI registered at the provider must be exactly `<APP_URL>/api/auth/callback/oidc`.                                                                                                                         |
 | The single sign-on button does nothing or shows an error                                   | The CRM can't read the provider's discovery document. Check `OIDC_ISSUER` and the logs for a discovery error.                                                                                                           |
+| The update button says "No update service"                                                 | The CRM can't reach the `updater` service at `UPDATER_URL`. Check `docker compose ps updater` and its log; `compose.yaml` from an older release has no `updater` 0.2 (run `git pull`).                                  |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |
 | Everyone was signed out and two-factor codes are refused                                   | `AUTH_SECRET` changed. Put back the previous value.                                                                                                                                                                     |
 | Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and rotate the webhook secrets.                                                                                                        |

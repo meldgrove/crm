@@ -171,3 +171,11 @@ worker are healthy: waiting and failed jobs, schedules, recent errors,
 failed emails and webhook deliveries, and the server configuration (without
 secrets). Check it when emails don't go out or mailings don't start. See
 [Administration](administration.md#status-page).
+
+## Updates
+
+Administrators see an update button in the header, next to the
+notifications. A dot on it means an update is available: click it for the
+changes and the release notes, and **Install now** to install it right away.
+Otherwise updates install by themselves, if the server is set up for it. See
+[Administration](administration.md#updates).
