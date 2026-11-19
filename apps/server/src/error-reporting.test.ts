@@ -7,7 +7,7 @@ import { gunzipSync } from "node:zlib";
 import * as Sentry from "@sentry/node";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "./config";
-import { logger } from "./logger";
+import { errorForLog, logger } from "./logger";
 import { createApp } from "./http/app";
 import { auth } from "./auth/auth";
 import {
@@ -91,6 +91,20 @@ afterAll(async () => {
 });
 
 describe("error reports", () => {
+  it("keeps stack frames when an error is formatted before a subclass sets its name", () => {
+    class LookupError extends Error {
+      constructor() {
+        super(`Query failed\n    at ${PRIVATE}`);
+        void this.stack;
+        this.name = "LookupError";
+      }
+    }
+    const error = errorForLog(new LookupError());
+    expect(error.stack).toContain("LookupError: Error details omitted");
+    expect(error.stack).toContain("error-reporting.test.ts");
+    expect(error.stack).not.toContain(PRIVATE);
+  });
+
   it("report a failed request with its route and stack, without request data", async () => {
     using log = vi.spyOn(logger, "error");
     const response = await createApp().request(`/-/fail/${PRIVATE}?email=${PRIVATE}`, {
