@@ -38,13 +38,14 @@ test.describe("account settings", () => {
     await expect(me.getByRole("main")).toContainText("2026-03-05");
     await expect(me.getByRole("main")).toContainText("14:30");
 
-    // Day-first in Tokyo time (UTC+9) and dark appearance.
+    // Day-first in Tokyo time (UTC+9), and the dark appearance, which applies and saves at once.
     await openSettings(me, "Preferences");
+    await me.getByRole("radio", { name: "Dark" }).click();
+    await expect(me.locator("html")).toHaveClass(/dark/);
     await pick(me, "Date format", /^Day\/month\/year/);
     await me.getByRole("combobox", { name: "Time zone" }).click();
     await me.getByPlaceholder("Search time zones…").fill("Tokyo");
     await me.getByRole("option", { name: /Tokyo/ }).click();
-    await me.getByRole("radio", { name: "Dark" }).click();
     await me.getByRole("button", { name: "Save preferences" }).click();
     await expect(me.getByText("Preferences saved")).toBeVisible();
     await expect(me.locator("html")).toHaveClass(/dark/);

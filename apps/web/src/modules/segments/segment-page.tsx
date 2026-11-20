@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { SegmentDetail } from "@crm/shared/api/segments";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
 import { Badge } from "@meldgrove/ui/badge";

@@ -12,7 +12,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import type { EmailPreview, EmailTemplate } from "@crm/shared/api/email-templates";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";

@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { AboutCard, AppearanceCard, KeyboardShortcutsCard } from "@meldgrove/ui/settings-cards";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
+import { REPOSITORY_URL } from "@/lib/repository";
+import { useSavedTheme } from "./api";
 import { accountMessages, securityMessages } from "./messages";
 import { ProfileForm } from "./components/profile-form";
 import { PreferencesForm } from "./components/preferences-form";
@@ -53,6 +56,22 @@ function SecurityTab() {
   );
 }
 
+/** Language and formats, then appearance and shortcuts, which apply at once; and what the CRM is. */
+function PreferencesTab() {
+  const t = useT(accountMessages);
+  const [theme, setTheme] = useSavedTheme();
+  return (
+    <div className="grid gap-6">
+      <Section title={t("preferences")}>
+        <PreferencesForm />
+      </Section>
+      <AppearanceCard value={theme} onChange={setTheme} />
+      <KeyboardShortcutsCard />
+      <AboutCard appName="CRM" repositoryUrl={REPOSITORY_URL} />
+    </div>
+  );
+}
+
 /** Account settings of the signed-in person (every role). */
 export function AccountPage(props: { tab: AccountTab }) {
   const t = useT(accountMessages);
@@ -81,9 +100,7 @@ export function AccountPage(props: { tab: AccountTab }) {
           </Section>
         </TabsContent>
         <TabsContent value="preferences" className="mt-4">
-          <Section title={t("preferences")}>
-            <PreferencesForm />
-          </Section>
+          <PreferencesTab />
         </TabsContent>
         <TabsContent value="security" className="mt-4">
           <SecurityTab />

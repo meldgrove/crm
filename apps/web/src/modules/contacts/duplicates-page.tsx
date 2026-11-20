@@ -6,7 +6,7 @@ import type { DuplicateCandidate } from "@crm/shared/api/contacts";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent } from "@meldgrove/ui/card";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";

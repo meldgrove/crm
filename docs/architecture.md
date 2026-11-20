@@ -308,8 +308,10 @@ The staff app is a React single-page app (`apps/web`). Each module under
 `src/modules/<name>/` exports its routes, pages, components, API calls and
 its English and German messages. Data is fetched from the REST API with
 typed queries; mutations invalidate the affected queries. Components, the
-theme and the update button come from `@meldgrove/ui` (shadcn/ui
-components shared by the Meldgrove apps); shared record components (list page, filter builder, column
+theme, the update button and the app frame (sidebar, header with
+breadcrumbs, search, shortcuts, sign-in layout) come from `@meldgrove/ui`
+(shared by the Meldgrove apps); the CRM passes its navigation
+(`src/app/navigation.ts`) and its search. Shared record components (list page, filter builder, column
 settings, inline editing, sharing dialog, record preview) live in
 `src/components/records/`.
 

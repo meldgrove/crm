@@ -2,7 +2,7 @@ import { Fragment, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ScrollText } from "lucide-react";
 import { AUDIT_CATEGORIES, type AuditCategory, type AuditEntry } from "@crm/shared/api/audit";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";

@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@meldgrove/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
-import { Page } from "@/components/layout/page";
+import { Page } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";

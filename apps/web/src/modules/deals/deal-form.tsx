@@ -14,7 +14,7 @@ import { Input } from "@meldgrove/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { FieldInput } from "@/components/records/field-input";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";

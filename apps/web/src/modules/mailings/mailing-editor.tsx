@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Save, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Mailing, MailingAudiencePreview, MailingPatch } from "@crm/shared/api/mailings";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { Spinner } from "@meldgrove/ui/spinner";

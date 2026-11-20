@@ -36,41 +36,61 @@ you to set it up before you continue.
 
 ## Your account
 
-The menu with your name at the bottom of the sidebar opens **Account
-settings** and **Sign out**. Account settings has three tabs:
+The menu with your name at the bottom of the sidebar has **Appearance**
+(light, dark or your device's setting), **Settings**, **Keyboard shortcuts**
+and **Sign out**. Settings opens your account settings, which have three
+tabs:
 
 - **Profile**: your name. An administrator changes your email address.
-- **Preferences**: language (English or German), date and number formats,
-  time zone and appearance (light, dark or your device's setting). They only
-  change what you see; exports, emails and the API keep standard formats.
+- **Preferences**: language (English or German), date and number formats
+  and time zone, saved with **Save preferences**. They only change what you
+  see; exports, emails and the API keep standard formats. Below them:
+  **Appearance**, the same choice as in the menu, which applies at once;
+  **Keyboard shortcuts**, where you can turn off the shortcuts with single
+  letters; and **About**.
 - **Security**: change your password, set up two-factor authentication,
   add passkeys, and see where you are signed in (**Sign out everywhere** ends
   every session, this one included).
+
+Your appearance is saved with your account, so it follows you to other
+browsers.
 
 Details: [Users and access](users-and-access.md#two-factor-authentication).
 
 ## Finding your way around
 
-The sidebar has three groups:
+The sidebar has the search at the top, then three groups:
 
-- **Workspace**: Home, Contacts, Organizations, Deals, Meetings, Events and
-  Forms.
+- **Workspace**: Overview, Contacts, Organizations, Deals, Meetings, Events
+  and Forms.
 - **Outreach**: Segments, Mailings and Emails.
 - **Administration**: only for administrators.
 
-**Home** shows quick actions (new contact, deal, meeting, event), your open
-deals, the pipeline, upcoming meetings and events, recent activity and the
-records you own. In a new, empty CRM it suggests first steps.
+**Ctrl+B** (**⌘B** on a Mac) hides or shows the sidebar. On a phone, the
+button at the top left opens it. The top of each page shows where you are,
+for example **Contacts › Ada Example**; the links lead back.
 
-The **bell** shows notifications: records assigned to you, new form
-responses, and mailings that were sent or failed.
+**Overview** shows quick actions (new contact, deal, meeting, event), your
+open deals, the pipeline, upcoming meetings and events, recent activity and
+the records you own. In a new, empty CRM it suggests first steps.
+
+The **bell** at the top right shows notifications: records assigned to you,
+new form responses, and mailings that were sent or failed.
+
+### Keyboard shortcuts
+
+Press **G**, then a letter, to open a page: **O** Overview, **C** Contacts,
+**D** Deals, **E** Events, **M** Mailings. **Ctrl+/** lists every shortcut.
+Shortcuts with single letters do nothing while you type in a field, and you
+can turn them off in your settings (Preferences).
 
 ### Search
 
-Press **Ctrl+K** (**⌘K** on a Mac), or choose **Search…**, to search
-everything at once: contacts, organizations, deals, events, meetings and
-segments you can see, plus the pages of the app. Type at least 2
-characters; use the arrow keys and Enter to open a result.
+Press **Ctrl+K** (**⌘K** on a Mac) or **/**, or choose **Search** at the top
+of the sidebar, to search everything at once: contacts, organizations,
+deals, events, meetings and segments you can see, plus the pages of the app.
+Records show from 2 characters on; use the arrow keys and Enter to open a
+result.
 
 Search ignores case and accents and understands German spellings: "muller"
 finds Müller and Mueller. Every word you type must appear; contact names

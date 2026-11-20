@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Users } from "lucide-react";
 import type { AuthConfig } from "@crm/shared/api/setup";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
+import { SignInPage } from "@meldgrove/ui/sign-in-page";
 import { api } from "@/lib/api";
+import { REPOSITORY_URL } from "@/lib/repository";
+import { useT } from "@/i18n";
+import { authMessages } from "./messages";
 
 export const authConfigQuery = {
   queryKey: ["auth-config"] as const,
@@ -14,29 +18,31 @@ export function useAuthConfig() {
   return useQuery(authConfigQuery).data;
 }
 
-/** Signed-out pages: a centered card (the root route provides the browser's language). */
+/**
+ * Signed-out pages (sign-in, two-factor, setup, password, invitation): the
+ * Meldgrove sign-in layout, with what the CRM is for beside the form. The
+ * root route provides the browser's language. `organization` adds "With the
+ * account of …" when there is no description.
+ */
 export function AuthLayout(props: {
   title: ReactNode;
   description?: ReactNode;
+  organization?: string;
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const t = useT(authMessages);
   return (
-    <main className="bg-muted/40 flex min-h-svh items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-xl">
-              <h1>{props.title}</h1>
-            </CardTitle>
-            {props.description ? <CardDescription>{props.description}</CardDescription> : null}
-          </CardHeader>
-          <CardContent>{props.children}</CardContent>
-        </Card>
-        {props.footer ? (
-          <div className="text-muted-foreground text-center text-sm">{props.footer}</div>
-        ) : null}
-      </div>
-    </main>
+    <SignInPage
+      app={{ name: "CRM", icon: <Users /> }}
+      tagline={t("tagline")}
+      organization={props.organization}
+      repositoryUrl={REPOSITORY_URL}
+      title={props.title}
+      description={props.description}
+    >
+      {props.children}
+      {props.footer ? <div className="text-muted-foreground text-center text-sm">{props.footer}</div> : null}
+    </SignInPage>
   );
 }

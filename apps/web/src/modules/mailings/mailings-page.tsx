@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MailPlus, Plus } from "lucide-react";
 import { MAILING_STATUSES, type MailingStatus, type MailingSummary } from "@crm/shared/api/mailings";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Button } from "@meldgrove/ui/button";
 import { Progress } from "@meldgrove/ui/progress";

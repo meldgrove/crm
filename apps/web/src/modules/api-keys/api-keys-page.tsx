@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, KeyRound, MoreHorizontal, Pencil, Plus, ShieldOff } from "lucide-react";
 import { toast } from "sonner";
 import type { ApiKey, ApiKeyStatus } from "@crm/shared/api/api-keys";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Badge } from "@meldgrove/ui/badge";

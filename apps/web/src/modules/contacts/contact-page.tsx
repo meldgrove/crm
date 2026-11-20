@@ -10,7 +10,7 @@ import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
-import { Page } from "@/components/layout/page";
+import { Page } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";

@@ -88,8 +88,8 @@ test.describe("phone layout (390 px)", () => {
     await expectNoPageOverflow(page);
 
     // The navigation opens as a sheet.
-    await page.getByRole("button", { name: "Toggle Sidebar" }).first().click();
-    await page.getByRole("link", { name: "Meetings" }).click();
+    await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Meetings" }).click();
     await expect(page).toHaveURL(/\/meetings$/);
     await expect(page.getByRole("heading", { level: 1, name: "Meetings" })).toBeVisible();
     await expectNoPageOverflow(page);

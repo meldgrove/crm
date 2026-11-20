@@ -25,7 +25,7 @@ import {
 } from "@meldgrove/ui/dropdown-menu";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
-import { Page } from "@/components/layout/page";
+import { Page } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { ShareDialog } from "@/components/records/share-dialog";

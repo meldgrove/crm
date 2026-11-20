@@ -87,16 +87,14 @@ describe("PreferencesForm", () => {
     expect(screen.getByTestId("locale-example")).toHaveTextContent("vor 3 Tagen");
   });
 
-  it("saves every preference and updates the signed-in person", async () => {
+  it("saves language, formats and time zone and updates the signed-in person", async () => {
     const user = userEvent.setup();
-    const saved: Me = {
-      ...ME,
-      preferences: { ...ME.preferences, theme: "dark", dateFormat: "day-first" },
-    };
+    const saved: Me = { ...ME, preferences: { ...ME.preferences, dateFormat: "day-first" } };
     fetchMock.mockResolvedValue(new Response(JSON.stringify(saved), { status: 200 }));
     const client = setup();
 
-    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    // Appearance has its own card, which saves at once: this form leaves it alone.
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Date format" }));
     await user.click(await screen.findByRole("option", { name: /Day\/month\/year/ }));
     await user.click(screen.getByRole("button", { name: "Save preferences" }));
@@ -105,10 +103,13 @@ describe("PreferencesForm", () => {
     const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
     expect(url).toBe("/api/v1/me");
     expect(init.method).toBe("PATCH");
+    const { theme: _theme, ...formPreferences } = ME.preferences;
     expect(JSON.parse(String(init.body))).toEqual({
-      preferences: { ...ME.preferences, theme: "dark", dateFormat: "day-first" },
+      preferences: { ...formPreferences, dateFormat: "day-first" },
     });
-    await waitFor(() => expect(client.getQueryData<Me>(meQuery.queryKey)?.preferences.theme).toBe("dark"));
+    await waitFor(() =>
+      expect(client.getQueryData<Me>(meQuery.queryKey)?.preferences.dateFormat).toBe("day-first"),
+    );
   });
 
   it("shows a field error from the server and keeps the input", async () => {
@@ -126,9 +127,10 @@ describe("PreferencesForm", () => {
       ),
     );
     setup();
-    await user.click(screen.getByRole("radio", { name: "Light" }));
+    await user.click(screen.getByRole("combobox", { name: "Number format" }));
+    await user.click(await screen.findByRole("option", { name: "1.234.567,89" }));
     await user.click(screen.getByRole("button", { name: "Save preferences" }));
     expect(await screen.findByText("Choose a time zone from the list")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Light" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("number-example")).toHaveTextContent("1.234.567,89");
   });
 });
