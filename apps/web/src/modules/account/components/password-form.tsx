@@ -22,6 +22,8 @@ export function PasswordForm() {
   const [signOutOthers, setSignOutOthers] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Counts saved changes; a new count remounts the fields, so a shown field is hidden again.
+  const [saved, setSaved] = useState(0);
   const mismatch = confirm.length > 0 && confirm !== next;
 
   const submit = async (event: FormEvent) => {
@@ -41,6 +43,7 @@ export function PasswordForm() {
       setCurrent("");
       setNext("");
       setConfirm("");
+      setSaved((count) => count + 1);
       await refreshMe();
       await client.invalidateQueries({ queryKey: accountKeys.sessions });
     } catch (cause) {
@@ -56,6 +59,7 @@ export function PasswordForm() {
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="password-current">{t("currentPassword")}</FieldLabel>
           <SecretInput
+            key={saved}
             id="password-current"
             autoComplete="current-password"
             value={current}
@@ -66,6 +70,7 @@ export function PasswordForm() {
         <Field>
           <FieldLabel htmlFor="password-new">{t("newPassword")}</FieldLabel>
           <SecretInput
+            key={saved}
             id="password-new"
             autoComplete="new-password"
             value={next}
@@ -77,6 +82,7 @@ export function PasswordForm() {
         <Field data-invalid={mismatch}>
           <FieldLabel htmlFor="password-confirm">{t("confirmPassword")}</FieldLabel>
           <SecretInput
+            key={saved}
             id="password-confirm"
             autoComplete="new-password"
             value={confirm}
