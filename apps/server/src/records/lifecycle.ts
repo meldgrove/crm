@@ -104,6 +104,16 @@ export async function assertOwnerAndTeam(
   ownerId: string | null | undefined,
   teamId: string | null | undefined,
 ) {
+  const fields = await ownerAndTeamProblems(db, ownerId, teamId);
+  if (Object.keys(fields).length > 0) throw validationError(fields);
+}
+
+/** What `assertOwnerAndTeam` would refuse, keyed `ownerId` and `teamId`. */
+export async function ownerAndTeamProblems(
+  db: DbOrTx,
+  ownerId: string | null | undefined,
+  teamId: string | null | undefined,
+): Promise<Record<string, string[]>> {
   const fields: Record<string, string[]> = {};
   if (ownerId) {
     const [owner] = await db
@@ -119,7 +129,7 @@ export async function assertOwnerAndTeam(
       .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
     if (!team) fields.teamId = ["Choose a team that is not archived"];
   }
-  if (Object.keys(fields).length > 0) throw validationError(fields);
+  return fields;
 }
 
 // ── Delete ───────────────────────────────────────────────────────────────

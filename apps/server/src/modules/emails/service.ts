@@ -13,6 +13,7 @@ import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
 import { contacts, emailAccounts, emailContacts, emails, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
+import { readableContact } from "../../access/contacts";
 import { requireAccess, visibleWhere } from "../../access/records";
 import { getSetting } from "../../core/settings";
 import { hasRemoteImages, sanitizeEmailHtml } from "../../core/sanitize";
@@ -90,13 +91,13 @@ async function resolveRecipient(
     return { email: contact.email, name: contactName(contact) || null, contactId: contact.id, role };
   }
   const email = recipient.email.trim().toLowerCase();
-  // Link the address to a contact only when the principal can read it.
+  // Link the address to a contact only when the principal can read it (API keys: with contacts:read).
   const [contact] = await ctx.db
     .select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName })
     .from(contacts)
     .where(
       and(
-        visibleWhere(ctx, "contact", "read"),
+        readableContact(ctx.principal),
         or(eq(contacts.email, email), sql`${email} = any(${contacts.additionalEmails})`),
       ),
     )
@@ -135,8 +136,10 @@ async function chooseAccount(ctx: ServiceContext, accountId: string | null | und
  * Queues an email to contacts or addresses (member or higher; read access to
  * every contact). Merge fields are filled in for a single recipient; the
  * organization's signature is appended. Once sent, the message is stored in
- * the email log and on each linked contact's timeline. Suppressed addresses
- * still receive one-to-one mail; the result names them.
+ * the email log and on each linked contact's timeline. An address is linked
+ * to a contact the principal can read; API keys without `contacts:read` link
+ * none. Suppressed addresses still receive one-to-one mail; the result names
+ * them.
  */
 export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<SendEmailResult> {
   requireRole(ctx, "member");

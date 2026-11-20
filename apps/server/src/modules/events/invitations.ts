@@ -15,7 +15,7 @@ import {
 import { actorOf } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
-import { requireAccess } from "../../access/records";
+import { requireAccess, visibleWhere } from "../../access/records";
 import { AppError, conflict, fieldError, notFound } from "../../http/errors";
 import { enqueue } from "../../jobs/queue";
 import { filterCondition } from "../../records/listing";
@@ -23,7 +23,7 @@ import { backgroundContext, creatorColumns, loadCreator } from "./creator";
 import { isPast, loadEventRow, lockEvent } from "./model";
 import { newRegistrationId } from "./registrations";
 import { insertSchedule } from "./schedules";
-import { eventForRead, eventForWrite, readableContact } from "./service";
+import { eventForRead, eventForWrite } from "./service";
 
 /**
  * Inviting a segment. The request saves an invitation run (and its email
@@ -222,7 +222,9 @@ export async function processInvitation(invitationId: string, db: Db = getDb()):
   try {
     eligible = and(
       await segmentMembers(ctx, invitation.segmentId),
-      readableContact(ctx.principal),
+      // Every contact of the segment the creator can read: an invitation shows
+      // no contact data, so API keys don't need contacts:read here.
+      visibleWhere(ctx, "contact", "read"),
       isNotNull(contacts.email),
     )!;
   } catch (error) {

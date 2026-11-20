@@ -27,6 +27,9 @@ A person's access to a record is the highest of:
 - API keys belong to no team: they see records shared with them or with
   everyone, and the records they created (a key gets manage access to what it
   creates). They need the endpoint's scope too (`contacts:read`, …).
+- Contacts linked to other records (deal contacts, meeting participants,
+  event registrations) are shown and matched only for keys that also hold
+  `contacts:read`; see [Contacts inside other records](api.md#scopes).
 
 ## Lists
 
@@ -297,7 +300,8 @@ Within a rank, closer names come first.
 - `POST /contacts/merge` merges `sourceId` into `targetId` (manage access on
   both). The target keeps its values except the fields listed in
   `takeFromSource` (e.g. `["firstName", "custom.region"]`); its empty fields
-  are filled from the source. Tags and email addresses are combined (the
+  are filled from the source. An inactive owner or an archived team of the
+  source is not taken; listed in `takeFromSource`, it fails the merge with 422. Tags and email addresses are combined (the
   source's address becomes an additional one unless taken). Organization
   links, deals, meetings, event registrations, segments, emails, timeline,
   form submissions and mailing recipients move to the target; where the

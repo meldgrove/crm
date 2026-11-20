@@ -121,6 +121,8 @@ router.openapi(
     path: "/contacts/merge",
     tags,
     summary: "Merge a duplicate contact into another",
+    description:
+      "The target keeps its values except the fields in `takeFromSource`; its empty fields are filled from the source. An inactive owner or archived team of the source is not taken (422 when asked for).",
     security: authenticated,
     request: { body: jsonBody(contactMergeSchema) },
     responses: { 200: json(contactSchema), ...errors, ...conflictResponse },

@@ -23,6 +23,7 @@ import { audit } from "../../core/audit";
 import { emitEvent } from "../../core/events";
 import { searchCondition } from "../../core/search-text";
 import { requireAccess, visibleWhere } from "../../access/records";
+import { readableContact, seesContacts } from "../../access/contacts";
 import { AppError, conflict, forbidden, notFound } from "../../http/errors";
 import { decidePlace, promoteWaitlisted } from "./capacity";
 import { manageToken, tokenHash } from "./links";
@@ -39,7 +40,7 @@ import {
   type RegistrationRow,
 } from "./model";
 import { answerText, mergeAnswers, type Answers } from "./questions";
-import { READ_SCOPE, loadQuestions, readableContact, requireWriter } from "./service";
+import { READ_SCOPE, loadQuestions, requireWriter } from "./service";
 import { STATUS_LABELS } from "./format";
 
 /**
@@ -127,6 +128,7 @@ export async function contactRegistrations(
   contactId: string,
 ): Promise<{ items: ContactRegistration[] }> {
   requireScope(ctx, READ_SCOPE);
+  requireScope(ctx, "contacts:read");
   await requireAccess(ctx, "contact", contactId, "read");
   const rows = await ctx.db
     .select({
@@ -155,13 +157,13 @@ export async function contactRegistrations(
   };
 }
 
-/** A registration the principal may see: its event at `level`, its contact readable. 404 otherwise. */
+/** A registration the principal may see: its event at `level`, its contact readable (`seesContacts`). 404 otherwise. */
 async function locateRegistration(ctx: ServiceContext, db: DbOrTx, id: string, level: "read" | "write") {
   const [row] = await db
     .select({ eventId: eventRegistrations.eventId, contactId: eventRegistrations.contactId })
     .from(eventRegistrations)
     .where(eq(eventRegistrations.id, id));
-  if (!row) throw notFound();
+  if (!row || !seesContacts(ctx.principal)) throw notFound();
   try {
     await requireAccess(ctx, "event", row.eventId, "read", db);
     await requireAccess(ctx, "contact", row.contactId, "read", db);
@@ -379,6 +381,7 @@ export async function createRegistration(
   input: RegistrationCreate,
 ): Promise<Registration> {
   requireWriter(ctx);
+  requireScope(ctx, "contacts:read");
   const actorNow = actorOf(ctx.principal);
   const id = await ctx.db.transaction(async (tx) => {
     await requireAccess(ctx, "event", eventId, "write", tx);

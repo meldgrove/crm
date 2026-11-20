@@ -139,7 +139,8 @@ type RelatedRow = {
 /**
  * `GET /deals/related?contactId=…|organizationId=…`: the deals linked to a
  * contact (through deal contacts) or to an organization that the principal
- * can read. The contact or organization must be readable too (404).
+ * can read. The contact or organization must be readable too (404); API
+ * keys need `contacts:read` for a contact.
  */
 export async function relatedDeals(ctx: ServiceContext, query: RelatedDealsQuery): Promise<RelatedDeals> {
   requireScope(ctx, "deals:read");
@@ -152,6 +153,7 @@ export async function relatedDeals(ctx: ServiceContext, query: RelatedDealsQuery
   let link: SQL;
   let role: SQL;
   if (query.contactId) {
+    requireScope(ctx, "contacts:read");
     await requireAccess(ctx, "contact", query.contactId, "read");
     link = sql`exists (select 1 from deal_contacts l where l.deal_id = ${deals.id} and l.contact_id = ${query.contactId}::uuid)`;
     role = sql`(select l.role from deal_contacts l where l.deal_id = ${deals.id} and l.contact_id = ${query.contactId}::uuid)`;

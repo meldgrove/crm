@@ -61,7 +61,14 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   writes call `requireAccess(ctx, type, id, level)`, which answers 404 for
   invisible records. Viewers are read-only. API keys need the matching scope
   (`requireScope`); administration endpoints use `requireAdmin`/`requireUser`
-  (never API keys). Field-level restrictions: `assertFieldsWritable`.
+  (never API keys). Field-level restrictions: `assertFieldsWritable`. A
+  shareable item an API key creates gets `grantCreatorAccess` (keys own
+  nothing, so the key keeps manage access through a grant).
+  Contacts shown inside other records (registrations, deal contacts,
+  participants, submissions) use `readableContact`/`seesContacts`
+  (`access/contacts.ts`; `readableBy` applies it), so API keys see them only
+  with `contacts:read`; requests that name a contact also call
+  `requireScope(ctx, "contacts:read")`.
 - **Writes** run in one transaction (`ctx.db.transaction(async (tx) => …)`)
   that also writes the audit entry (`audit`), timeline entries
   (`addActivity`), webhook events (`emitEvent`), queued emails
@@ -221,7 +228,8 @@ Adding a record type (e.g. organizations):
    ones), `ensureTags` for tags, `assertFieldsWritable` with the catalog keys
    of the changed fields (`custom.<key>` for custom ones), then
    `refreshSearchText`, `audit`, `emitEvent`, `notifyOwnerChange`. Owner and
-   team changes need manage access. `modules/contacts/service.ts` is the
+   team changes need manage access. Other paths that create or change a
+   record (copy, merge) run the same checks. `modules/contacts/service.ts` is the
    reference.
 4. Global search (`modules/search/service.ts`), sharing, saved views, tags and
    custom field administration already cover all record types.

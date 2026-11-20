@@ -29,7 +29,7 @@ import {
   users,
 } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
-import { filterAccessible, requireAccess, visibleWhere } from "../../access/records";
+import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { levelFor, type Grant } from "../../access/rule";
 import { audit, diff } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
@@ -416,16 +416,7 @@ export async function createSegment(ctx: ServiceContext, input: SegmentCreate): 
         teamId: input.teamId ?? null,
       })
       .returning();
-    if (ctx.principal.kind === "api_key") {
-      // An API key owns nothing; it keeps manage access to what it created.
-      await tx.insert(objectGrants).values({
-        entityType: "segment",
-        entityId: row!.id,
-        principalType: "api_key",
-        principalId: ctx.principal.id,
-        level: "manage",
-      });
-    }
+    await grantCreatorAccess(tx, ctx, "segment", row!.id);
     let added = 0;
     if (input.type === "static" && input.contactIds?.length) {
       added = (await addMembers(tx, ctx, row!.id, input.contactIds)).changed;
@@ -603,15 +594,7 @@ export async function snapshotSegment(
         teamId: source.teamId,
       })
       .returning();
-    if (ctx.principal.kind === "api_key") {
-      await tx.insert(objectGrants).values({
-        entityType: "segment",
-        entityId: row!.id,
-        principalType: "api_key",
-        principalId: ctx.principal.id,
-        level: "manage",
-      });
-    }
+    await grantCreatorAccess(tx, ctx, "segment", row!.id);
     const addedBy = ctx.principal.kind === "user" ? ctx.principal.id : null;
     const copied = await evaluating(() =>
       tx.execute(sql`

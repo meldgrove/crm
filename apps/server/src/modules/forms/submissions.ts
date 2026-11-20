@@ -21,6 +21,7 @@ import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
 import { filterAccessible, requireAccess, visibleWhere } from "../../access/records";
+import { seesContacts } from "../../access/contacts";
 import { forbidden, notFound, validationError } from "../../http/errors";
 import { config } from "../../config";
 import { contactName } from "../contacts/service";
@@ -35,11 +36,11 @@ import { READ_SCOPE, WRITE_SCOPE, loadFormRow, type FormRow } from "./service";
 
 type SubmissionRow = typeof formSubmissions.$inferSelect;
 
-/** Contacts the principal may see, by id: their names. API keys also need `contacts:read`. */
+/** Contacts the principal may see, by id: their names (`seesContacts`). */
 async function readableContacts(ctx: ServiceContext, ids: (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
   if (wanted.length === 0) return new Map();
-  if (ctx.principal.kind === "api_key" && !ctx.principal.scopes.includes("contacts:read")) return new Map();
+  if (!seesContacts(ctx.principal)) return new Map();
   const visible = [...(await filterAccessible(ctx, "contact", wanted, "read"))];
   if (visible.length === 0) return new Map();
   const rows = await ctx.db

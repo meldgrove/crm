@@ -8,6 +8,7 @@ import {
   eventInvitations,
   eventRegistrations,
   mailings,
+  objectGrants,
   segments,
   users,
 } from "../../db/schema";
@@ -258,7 +259,7 @@ describe("event email schedules", () => {
   });
 
   it("cancels and deletes pending schedules; waits for invitation runs", async () => {
-    const { user, cookie } = await session();
+    const { user, cookie } = await session({ role: "manager" });
     const event = await createEvent(cookie);
     const created = await request("POST", `/api/v1/events/${event.id}/emails`, {
       cookie,
@@ -301,7 +302,7 @@ describe("event email schedules", () => {
   });
 
   it("answers writes without running queries in parallel on the transaction's connection", async () => {
-    const { user, cookie } = await session();
+    const { user, cookie } = await session({ role: "manager" });
     const event = await createEvent(cookie);
     const [segment] = await getDb()
       .insert(segments)
@@ -368,5 +369,123 @@ describe("event email schedules", () => {
     await due();
     expect(started[0]!.principalId).toBe(key.principal.id);
     expect(await getDb().select().from(eventRegistrations)).toHaveLength(0);
+  });
+
+  it("emails a segment only with the permission to send mailings (managers)", async () => {
+    const member = await session();
+    const manager = await session({ role: "manager" });
+    const event = await createEvent(manager.cookie);
+    // The member may change the event.
+    await getDb().insert(objectGrants).values({
+      entityType: "event",
+      entityId: event.id,
+      principalType: "user",
+      principalId: member.user.id,
+      level: "write",
+    });
+    const [segment] = await getDb().insert(segments).values({ name: "Everyone", type: "static" }).returning();
+    for (const user of [member.user, manager.user]) {
+      await getDb().insert(objectGrants).values({
+        entityType: "segment",
+        entityId: segment!.id,
+        principalType: "user",
+        principalId: user.id,
+        level: "read",
+      });
+    }
+    const email = { kind: "invitation", subject: "Come", bodyHtml: "<p>Hi</p>", scheduledAt: inDays(1) };
+    const toSegment = { ...email, segmentId: segment!.id };
+
+    // A member with write access to the event can email its registrations, not a segment.
+    const refused = await request("POST", `/api/v1/events/${event.id}/emails`, {
+      cookie: member.cookie,
+      body: toSegment,
+    });
+    expect(refused.status).toBe(403);
+    const toRegistrations = await request("POST", `/api/v1/events/${event.id}/emails`, {
+      cookie: member.cookie,
+      body: { ...email, statuses: ["registered"] },
+    });
+    expect(toRegistrations.status).toBe(200);
+    const switched = await request("PATCH", `/api/v1/event-emails/${toRegistrations.body.id}`, {
+      cookie: member.cookie,
+      body: { segmentId: segment!.id },
+    });
+    expect(switched.status).toBe(403);
+    const invitedWithEmail = await request("POST", `/api/v1/events/${event.id}/invite`, {
+      cookie: member.cookie,
+      body: { segmentId: segment!.id, email: { subject: "Come", bodyHtml: "<p>Hi</p>" } },
+    });
+    expect(invitedWithEmail.status).toBe(403);
+    const invited = await request("POST", `/api/v1/events/${event.id}/invite`, {
+      cookie: member.cookie,
+      body: { segmentId: segment!.id },
+    });
+    expect(invited.status).toBe(200);
+
+    // A manager can; a member can't take the manager's email over by editing it.
+    const scheduled = await request("POST", `/api/v1/events/${event.id}/emails`, {
+      cookie: manager.cookie,
+      body: toSegment,
+    });
+    expect(scheduled.status).toBe(200);
+    const takeover = await request("PATCH", `/api/v1/event-emails/${scheduled.body.id}`, {
+      cookie: member.cookie,
+      body: { subject: "Mine now" },
+    });
+    expect(takeover.status).toBe(403);
+    const cancelled = await request("POST", `/api/v1/event-emails/${toRegistrations.body.id}/cancel`, {
+      cookie: member.cookie,
+    });
+    expect(cancelled.status).toBe(200);
+
+    // A manager who is no longer one when the email is due: it fails with the reason.
+    await getDb()
+      .update(eventEmailSchedules)
+      .set({ scheduledAt: new Date(Date.now() - 1000) })
+      .where(eq(eventEmailSchedules.id, scheduled.body.id));
+    await getDb().update(users).set({ role: "member" }).where(eq(users.id, manager.user.id));
+    await due();
+    expect(started).toHaveLength(0);
+    const [failed] = await getDb()
+      .select()
+      .from(eventEmailSchedules)
+      .where(eq(eventEmailSchedules.id, scheduled.body.id));
+    expect(failed).toMatchObject({
+      status: "failed",
+      lastError: "The person who scheduled this email may no longer send mailings to a segment",
+    });
+
+    // API keys: the manager role and the scopes of sending a mailing.
+    const keyScopes = ["events:read", "events:write", "segments:read"] as const;
+    const asKey = async (role: "member" | "manager", scopes: string[]) => {
+      const key = await createApiKey({ role, scopes: scopes as never });
+      await getDb()
+        .insert(objectGrants)
+        .values([
+          {
+            entityType: "event",
+            entityId: event.id,
+            principalType: "api_key",
+            principalId: key.principal.id,
+            level: "write",
+          },
+          {
+            entityType: "segment",
+            entityId: segment!.id,
+            principalType: "api_key",
+            principalId: key.principal.id,
+            level: "read",
+          },
+        ]);
+      return request("POST", `/api/v1/events/${event.id}/emails`, { token: key.token, body: toSegment });
+    };
+    const memberKey = await asKey("member", [...keyScopes, "mailings:write", "contacts:read"]);
+    expect(memberKey.status).toBe(403);
+    const noMailings = await asKey("manager", [...keyScopes, "contacts:read"]);
+    expect(noMailings.status).toBe(403);
+    expect(noMailings.body.error.message).toContain("mailings:write");
+    const managerKey = await asKey("manager", [...keyScopes, "mailings:write", "contacts:read"]);
+    expect(managerKey.status).toBe(200);
   });
 });

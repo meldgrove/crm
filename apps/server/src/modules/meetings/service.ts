@@ -306,6 +306,7 @@ const STATUS_TITLES = {
 /** `POST /meetings`. */
 export async function createMeeting(ctx: ServiceContext, input: MeetingCreate): Promise<Meeting> {
   requireWriter(ctx);
+  if (input.contactIds?.length) requireScope(ctx, "contacts:read");
   const values = coreValues(input);
   checkTimes(values.startAt, values.endAt);
   if (values.ownerId === undefined && ctx.principal.kind === "user") values.ownerId = ctx.principal.id;
@@ -581,12 +582,13 @@ async function replaceLinks(
   return presentMeeting(ctx.db, ctx.principal, row, level);
 }
 
-/** `PUT /meetings/{id}/participants`. */
+/** `PUT /meetings/{id}/participants` (API keys also need `contacts:read`). */
 export function setParticipants(
   ctx: ServiceContext,
   meetingId: string,
   input: MeetingParticipantsInput,
 ): Promise<Meeting> {
+  requireScope(ctx, "contacts:read");
   return replaceLinks(ctx, meetingId, "participants", input.contactIds, input.version);
 }
 

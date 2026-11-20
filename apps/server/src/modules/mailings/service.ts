@@ -17,19 +17,11 @@ import type {
   MailingTestResult,
 } from "@crm/shared/api/mailings";
 import type { ListResponse } from "@crm/shared/api/common";
-import { API_SCOPES, roleAtLeast, type ApiScope } from "@crm/shared/roles";
+import { API_SCOPES, type ApiScope } from "@crm/shared/roles";
 import { getDb, type DbOrTx } from "../../db/client";
-import {
-  apiKeys,
-  contacts,
-  emailAccounts,
-  mailingRecipients,
-  mailings,
-  objectGrants,
-  teams,
-} from "../../db/schema";
+import { apiKeys, contacts, emailAccounts, mailingRecipients, mailings, teams } from "../../db/schema";
 import { requireRole, requireScope, requireUser, type ServiceContext } from "../../core/context";
-import { requireAccess, visibleWhere } from "../../access/records";
+import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { audit, diff } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
 import { getSettings } from "../../core/settings";
@@ -54,6 +46,7 @@ import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
 import { checkContent, launchMailing } from "./start";
+import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
  * Mailings: drafts (members), sending and scheduling (managers), progress and
@@ -279,16 +272,7 @@ export async function createMailing(ctx: ServiceContext, input: MailingCreate): 
         teamId: input.teamId ?? null,
       })
       .returning();
-    if (ctx.principal.kind === "api_key") {
-      // An API key owns nothing; it keeps manage access to what it created.
-      await tx.insert(objectGrants).values({
-        entityType: "mailing",
-        entityId: row!.id,
-        principalType: "api_key",
-        principalId: ctx.principal.id,
-        level: "manage",
-      });
-    }
+    await grantCreatorAccess(tx, ctx, "mailing", row!.id);
     await audit(tx, ctx, {
       action: "create",
       entityType: "mailing",
@@ -439,9 +423,7 @@ export async function sendMailing(
   id: string,
   input: MailingSendInput,
 ): Promise<Mailing> {
-  requireRole(ctx, "manager");
-  requireScope(ctx, "mailings:write");
-  requireScope(ctx, "contacts:read");
+  requireMailingSender(ctx);
   await requireAccess(ctx, "mailing", id, "write");
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
   if (scheduledAt) {
@@ -592,7 +574,7 @@ async function schedulerOf(row: MailingRow): Promise<Principal | null> {
       };
     }
   }
-  return principal && roleAtLeast(principal.role, "manager") ? principal : null;
+  return principal && maySendMailings(principal) ? principal : null;
 }
 
 /** Starts one due scheduled mailing as the person who scheduled it; failures are recorded on the mailing. */

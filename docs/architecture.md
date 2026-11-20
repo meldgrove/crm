@@ -146,6 +146,14 @@ Services use the wrappers in `access/records.ts`:
   record. An invisible record answers **404**, never 403, so nobody learns
   that it exists.
 
+Contacts inside other records (event registrations, deal contacts, meeting
+participants, form submissions) carry a contact's name and email, so an API
+key sees them only with `contacts:read`, whatever scope the other record
+needs. `access/contacts.ts` holds that rule: `seesContacts(principal)` and
+`readableContact(principal)` (SQL on `contacts`); `readableBy` in
+`records/sql.ts` applies it to contact relations. Requests that name a
+contact call `requireScope(ctx, "contacts:read")`.
+
 Field permissions (`access/fields.ts`) add a second check: some fields can
 be restricted to roles or teams, and `assertFieldsWritable` refuses changes
 to them.

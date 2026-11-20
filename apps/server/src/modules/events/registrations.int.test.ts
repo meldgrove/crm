@@ -328,7 +328,7 @@ describe("inviting a segment", () => {
   beforeEach(resetDatabase);
 
   it("registers the segment's readable contacts as open invitations in the background, then releases the email", async () => {
-    const { user, cookie } = await session();
+    const { user, cookie } = await session({ role: "manager" });
     const event = await createEvent(cookie);
     const [segment] = await getDb()
       .insert(segments)
@@ -435,7 +435,7 @@ describe("inviting a segment", () => {
   });
 
   it("fails a run whose event was deleted and stops its email", async () => {
-    const { user, cookie } = await session();
+    const { user, cookie } = await session({ role: "manager" });
     const event = await createEvent(cookie);
     const [segment] = await getDb()
       .insert(segments)
