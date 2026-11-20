@@ -32,7 +32,7 @@ apps/server/src/
   db/schema/*.ts     Drizzle schema, one file per domain; db/client.ts
   auth/              Better Auth setup, principals, API keys
   access/            the access rule (rule.ts), record access, field permissions
-  core/              audit, activities, webhook events, settings, search text, crypto
+  core/              audit, activities, webhook events, notifications, settings, search text, crypto
   jobs/              enqueue(), task registry (tasks.ts), worker
   http/              app factory, middleware, OpenAPI helpers, errors, rate limits
   modules/<name>/    routes.ts (thin) · service.ts (logic) · tasks.ts · public.tsx · tests
@@ -88,7 +88,7 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   `parsePublicFields` (fields.tsx), `CaptchaField` + `verifySolution`, and
   `publicIntakeGuard` (rate limit + honeypot) — see docs/public-pages.md.
 - **Notifications:** `notify(tx, { userId, type, title, body?, entity? })`
-  from `modules/notifications/notify.ts` inside your transaction (skips
+  from `core/notify.ts` inside your transaction (skips
   inactive people and duplicates within a minute). Record services call
   `notifyOwnerChange(tx, ctx, change)` from the same file whenever they set
   `owner_id` (create, update, bulk `set_owner`), with `change` =
@@ -192,6 +192,15 @@ docs/records.md):
   field kind; `compileFilter`); `export.ts`: `exportRecords` (CSV);
   `custom-values.ts`: `applyCustomValues` (validates and merges submitted
   custom values); `tags.ts`: `ensureTags`; `locks.ts`: definition locks.
+- `lifecycle.ts`: delete, restore and bulk actions of every type
+  (`deleteRecord`, `restoreRecord`, `bulkRecords`, and `markDeleted` for a
+  delete without a webhook), each in one transaction with access check,
+  version, attribution, audit, owner notification and webhook. A module
+  passes its type's `RecordWriter`: table, `lock` (load and lock one row),
+  `representation` (webhook payload), `title`, and hooks for steps only that
+  type has (`afterDelete`, `beforeRestore`, `afterRestore`). Also the shared
+  checks `requireRecordWriter` (write scope, no viewers), `levelOnRecord`
+  (access level on a row, deleted ones too) and `assertOwnerAndTeam`.
 
 Adding a record type (e.g. organizations):
 
@@ -203,7 +212,10 @@ Adding a record type (e.g. organizations):
 2. Routes: `GET /<path>` → `listRecords(ctx(c), type, c.req.valid("query"))`
    with `recordListQuerySchema`/`recordListSchema`; `POST /<path>/export` →
    `exportRecords` (see `modules/contacts/routes.ts`).
-3. Writes in the service, inside the transaction:
+3. Delete, restore and bulk: define the type's `RecordWriter` in its service
+   and call `records/lifecycle.ts` (see `modules/meetings/service.ts` for
+   hooks); `records/lifecycle.int.test.ts` runs every registered type.
+   Create and update in the service, inside the transaction:
    `lockDefinitionsShared(tx, type)`, `loadCustomDefinitions` +
    `applyCustomValues` (create: all required fields; update: only submitted
    ones), `ensureTags` for tags, `assertFieldsWritable` with the catalog keys

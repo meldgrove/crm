@@ -24,15 +24,24 @@ import { addActivity } from "../../core/activities";
 import { emitEvent } from "../../core/events";
 import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
-import { filterAccessible, loadGrants, requireAccess } from "../../access/records";
-import { levelFor, roleAllows } from "../../access/rule";
+import { requireAccess } from "../../access/records";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { readableBy } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
-import { notifyOwnerChange } from "../notifications/notify";
+import {
+  assertOwnerAndTeam,
+  bulkRecords,
+  deleteRecord,
+  levelOnRecord,
+  requireRecordWriter,
+  restoreRecord,
+  type RecordWriter,
+} from "../../records/lifecycle";
+import { organizationType } from "../../records/types/organization";
+import { notifyOwnerChange } from "../../core/notify";
 
 /**
  * Organizations: create, read, change, delete and restore, and bulk
@@ -51,7 +60,6 @@ export type OrganizationRow = typeof organizations.$inferSelect;
 type OrganizationValues = Partial<typeof organizations.$inferInsert>;
 
 export const READ_SCOPE = "organizations:read" as const;
-export const WRITE_SCOPE = "organizations:write" as const;
 
 /** Core text fields people and integrations write directly. */
 const TEXT_FIELDS = [
@@ -163,19 +171,6 @@ export async function loadOrganizationRow(
   return row;
 }
 
-/** The access level on an organization, deleted ones included (for restore and administrators). */
-async function levelOnAny(
-  db: DbOrTx,
-  principal: Principal,
-  row: OrganizationRow,
-): Promise<AccessLevel | null> {
-  return levelFor(principal, {
-    ownerId: row.ownerId,
-    teamId: row.teamId,
-    grants: await loadGrants(db, "organization", row.id),
-  });
-}
-
 /** `GET /organizations/{id}`. Administrators can also read deleted organizations. */
 export async function getOrganization(ctx: ServiceContext, id: string): Promise<Organization> {
   requireScope(ctx, READ_SCOPE);
@@ -188,8 +183,7 @@ export async function getOrganization(ctx: ServiceContext, id: string): Promise<
 
 /** API keys need the write scope; viewers can't change records. */
 export function requireWriter(ctx: ServiceContext) {
-  requireScope(ctx, WRITE_SCOPE);
-  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
+  requireRecordWriter(ctx, "organization");
 }
 
 export const cleanText = (value: string | null | undefined) =>
@@ -228,29 +222,6 @@ function coreValues(input: OrganizationCreate | OrganizationPatch): Organization
   if (input.ownerId !== undefined) values.ownerId = input.ownerId;
   if (input.teamId !== undefined) values.teamId = input.teamId;
   return values;
-}
-
-async function assertOwnerAndTeam(
-  db: DbOrTx,
-  ownerId: string | null | undefined,
-  teamId: string | null | undefined,
-) {
-  const fields: Record<string, string[]> = {};
-  if (ownerId) {
-    const [owner] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, ownerId), eq(users.isActive, true)));
-    if (!owner) fields.ownerId = ["Choose an active user"];
-  }
-  if (teamId) {
-    const [team] = await db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
-    if (!team) fields.teamId = ["Choose a team that is not archived"];
-  }
-  if (Object.keys(fields).length > 0) throw validationError(fields);
 }
 
 const CYCLE_MESSAGE = "The parent can't be this organization or one of the organizations below it";
@@ -355,7 +326,7 @@ export async function createOrganization(
     await emitEvent(tx, "organization.created", await eventRepresentation(tx, created!));
     return created!;
   });
-  const level = await levelOnAny(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "organization", row);
   return presentOrganization(ctx.db, ctx.principal, row, level ?? "read");
 }
 
@@ -414,128 +385,34 @@ export async function updateOrganization(
     return updated!;
   });
   // A new owner or team can change what the principal holds.
-  const after = await levelOnAny(ctx.db, ctx.principal, row);
+  const after = await levelOnRecord(ctx.db, ctx.principal, "organization", row);
   return presentOrganization(ctx.db, ctx.principal, row, after ?? "read");
 }
 
-// ── Delete and restore ───────────────────────────────────────────────────
+// ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
+
+const organizationWriter: RecordWriter<OrganizationRow> = {
+  definition: organizationType,
+  lock: (db, id, options) => loadOrganizationRow(db, id, { ...options, forUpdate: true }),
+  representation: eventRepresentation,
+  title: (row) => row.name,
+};
 
 /** `DELETE /organizations/{id}`: soft delete (manage access); links and children stay. */
-export async function deleteOrganization(ctx: ServiceContext, id: string): Promise<void> {
-  requireWriter(ctx);
-  await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "organization", id, "manage", tx);
-    await deleteWithEvent(tx, ctx, id);
-  });
-}
-
-async function deleteWithEvent(tx: DbOrTx, ctx: ServiceContext, id: string) {
-  const [row] = await tx
-    .update(organizations)
-    .set({
-      deletedAt: new Date(),
-      version: sql`${organizations.version} + 1`,
-      ...updatedByColumns(actorOf(ctx.principal)),
-    })
-    .where(and(eq(organizations.id, id), isNull(organizations.deletedAt)))
-    .returning();
-  if (!row) throw notFound();
-  await audit(tx, ctx, { action: "delete", entityType: "organization", entityId: id });
-  await emitEvent(tx, "organization.deleted", await eventRepresentation(tx, row));
+export function deleteOrganization(ctx: ServiceContext, id: string): Promise<void> {
+  return deleteRecord(ctx, organizationWriter, id);
 }
 
 /** `POST /organizations/{id}/restore`: brings a deleted organization back (manage access). */
 export async function restoreOrganization(ctx: ServiceContext, id: string): Promise<Organization> {
-  requireWriter(ctx);
-  const row = await ctx.db.transaction(async (tx) => {
-    const current = await loadOrganizationRow(tx, id, { includeDeleted: true, forUpdate: true });
-    const level = await levelOnAny(tx, ctx.principal, current);
-    if (!level) throw notFound();
-    if (!levelAtLeast(level, "manage")) throw forbidden();
-    if (!current.deletedAt) return current;
-    const [restored] = await tx
-      .update(organizations)
-      .set({ deletedAt: null, version: current.version + 1, ...updatedByColumns(actorOf(ctx.principal)) })
-      .where(eq(organizations.id, id))
-      .returning();
-    await refreshSearchText(tx, "organization", [id]);
-    await audit(tx, ctx, { action: "restore", entityType: "organization", entityId: id });
-    await emitEvent(tx, "organization.updated", await eventRepresentation(tx, restored!));
-    return restored!;
-  });
+  const row = await restoreRecord(ctx, organizationWriter, id);
   return presentOrganization(ctx.db, ctx.principal, row, "manage");
 }
-
-// ── Bulk ─────────────────────────────────────────────────────────────────
 
 /**
  * `POST /organizations/bulk`: tags need write access, owner, team and delete
  * need manage access. Organizations without that access are skipped.
  */
-export async function bulkOrganizations(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
-  requireWriter(ctx);
-  const ids = [...new Set(input.ids)];
-  const action = input.action;
-  const needs: AccessLevel = action.type === "add_tags" || action.type === "remove_tags" ? "write" : "manage";
-  const fieldKey =
-    action.type === "set_owner"
-      ? "ownerId"
-      : action.type === "set_team"
-        ? "teamId"
-        : action.type === "delete"
-          ? null
-          : "tags";
-  if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, "organization", [fieldKey]);
-  const allowed = await filterAccessible(ctx, "organization", ids, needs);
-  const actorNow = actorOf(ctx.principal);
-  let updated = 0;
-  await ctx.db.transaction(async (tx) => {
-    if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
-    if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
-    const tagNames = action.type === "add_tags" ? await ensureTags(tx, action.tags) : [];
-    for (const id of ids) {
-      if (!allowed.has(id)) continue;
-      if (action.type === "delete") {
-        await deleteWithEvent(tx, ctx, id);
-        updated++;
-        continue;
-      }
-      const current = await loadOrganizationRow(tx, id, { forUpdate: true });
-      const values: OrganizationValues = {};
-      if (action.type === "add_tags") {
-        const lower = new Set(current.tags.map((tag) => tag.toLowerCase()));
-        values.tags = [...current.tags, ...tagNames.filter((tag) => !lower.has(tag.toLowerCase()))];
-      } else if (action.type === "remove_tags") {
-        const remove = new Set(action.tags.map((tag) => tag.trim().toLowerCase()));
-        values.tags = current.tags.filter((tag) => !remove.has(tag.toLowerCase()));
-      } else if (action.type === "set_owner") {
-        values.ownerId = action.ownerId;
-      } else {
-        values.teamId = action.teamId;
-      }
-      const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-      updated++;
-      if (Object.keys(changes).length === 0) continue;
-      const [row] = await tx
-        .update(organizations)
-        .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-        .where(eq(organizations.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        action: "update",
-        entityType: "organization",
-        entityId: id,
-        changes: { ...changes, bulk: true },
-      });
-      await notifyOwnerChange(tx, ctx, {
-        entityType: "organization",
-        entityId: id,
-        title: row!.name,
-        previousOwnerId: current.ownerId,
-        newOwnerId: row!.ownerId,
-      });
-      await emitEvent(tx, "organization.updated", await eventRepresentation(tx, row!));
-    }
-  });
-  return { updated, skipped: ids.filter((id) => !allowed.has(id)) };
+export function bulkOrganizations(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
+  return bulkRecords(ctx, organizationWriter, input);
 }

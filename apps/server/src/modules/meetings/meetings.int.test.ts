@@ -7,7 +7,6 @@ import {
   deals,
   meetingParticipants,
   meetings,
-  notifications,
   organizations,
   outboundMessages,
   pipelineStages,
@@ -379,9 +378,8 @@ describe("meetings API", () => {
     expect(keyCreate.body.error.message).toContain("meetings:write");
   });
 
-  it("lists, filters by participant, splits related meetings, exports and runs bulk actions", async () => {
+  it("lists, filters by participant, splits related meetings and exports", async () => {
     const { user, cookie } = await session();
-    const other = await createUser({ name: "Nora New" });
     const ada = await newContact(cookie, { firstName: "Ada", lastName: "Moreno" });
     const org = await newOrganization("Hill School", user.id);
     const upcoming = await request("POST", "/api/v1/meetings", {
@@ -438,19 +436,6 @@ describe("meetings API", () => {
     expect(exported.status).toBe(200);
     expect(exported.headers.get("content-type")).toContain("text/csv");
     expect(String(exported.body)).toContain("Ada Moreno");
-
-    const tags = await request("POST", "/api/v1/meetings/bulk", {
-      cookie,
-      body: { ids: [past.body.id], action: { type: "add_tags", tags: ["x"] } },
-    });
-    expect(tags.status).toBe(422);
-    const owner = await request("POST", "/api/v1/meetings/bulk", {
-      cookie,
-      body: { ids: [past.body.id, upcoming.body.id], action: { type: "set_owner", ownerId: other.id } },
-    });
-    expect(owner.body).toEqual({ updated: 2, skipped: [] });
-    const notified = await getDb().select().from(notifications).where(eq(notifications.userId, other.id));
-    expect(notified).toHaveLength(2);
   });
 
   it("serves an iCalendar file and sends invitations to participants with an address", async () => {

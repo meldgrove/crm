@@ -14,7 +14,7 @@ import { forbidden, validationError } from "../../http/errors";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
-import { notifyOwnerChange } from "../notifications/notify";
+import { notifyOwnerChange } from "../../core/notify";
 import type { DbOrTx } from "../../db/client";
 import {
   assertEmailsFree,

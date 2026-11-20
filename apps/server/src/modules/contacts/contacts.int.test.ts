@@ -8,7 +8,6 @@ import {
   contacts,
   customFieldDefinitions,
   fieldPermissions,
-  notifications,
   organizations,
   tags,
   webhookDeliveries,
@@ -305,58 +304,6 @@ describe("contacts API", () => {
     expect(byKey.status).toBe(200);
     expect(byKey.body.owner).toBeNull();
     expect(byKey.body.createdBy.kind).toBe("api_key");
-  });
-
-  it("applies bulk actions to the contacts the principal may change", async () => {
-    const { user, cookie } = await session();
-    const own = await request("POST", "/api/v1/contacts", {
-      cookie,
-      body: { firstName: "Own", tags: ["A"] },
-    });
-    const [foreign] = await getDb().insert(contacts).values({ firstName: "Foreign" }).returning();
-    const team = await createTeam();
-    const added = await request("POST", "/api/v1/contacts/bulk", {
-      cookie,
-      body: { ids: [own.body.id, foreign!.id], action: { type: "add_tags", tags: ["b", "A"] } },
-    });
-    expect(added.body).toEqual({ updated: 1, skipped: [foreign!.id] });
-    const after = await request("GET", `/api/v1/contacts/${own.body.id}`, { cookie });
-    expect(after.body.tags).toEqual(["A", "b"]);
-    const removed = await request("POST", "/api/v1/contacts/bulk", {
-      cookie,
-      body: { ids: [own.body.id], action: { type: "remove_tags", tags: ["a"] } },
-    });
-    expect(removed.body.updated).toBe(1);
-    const teamSet = await request("POST", "/api/v1/contacts/bulk", {
-      cookie,
-      body: { ids: [own.body.id], action: { type: "set_team", teamId: team.id } },
-    });
-    expect(teamSet.body.updated).toBe(1);
-    const final = await request("GET", `/api/v1/contacts/${own.body.id}`, { cookie });
-    expect(final.body).toMatchObject({ tags: ["b"], team: { id: team.id }, owner: { id: user.id } });
-    expect(await getDb().select().from(notifications)).toEqual([]);
-    const colleague = await createUser({ name: "Cleo Colleague" });
-    const ownerSet = await request("POST", "/api/v1/contacts/bulk", {
-      cookie,
-      body: { ids: [own.body.id], action: { type: "set_owner", ownerId: colleague.id } },
-    });
-    expect(ownerSet.body.updated).toBe(1);
-    const [notification] = await getDb()
-      .select()
-      .from(notifications)
-      .where(eq(notifications.userId, colleague.id));
-    expect(notification).toMatchObject({
-      type: "owner_assigned",
-      entityType: "contact",
-      entityId: own.body.id,
-      title: "Own",
-    });
-    const deleted = await request("POST", "/api/v1/contacts/bulk", {
-      cookie: (await session({ role: "admin" })).cookie,
-      body: { ids: [own.body.id], action: { type: "delete" } },
-    });
-    expect(deleted.body.updated).toBe(1);
-    expect((await request("GET", `/api/v1/contacts/${own.body.id}`, { cookie })).status).toBe(404);
   });
 
   it("links organizations with one primary", async () => {

@@ -21,7 +21,7 @@ import { config } from "../../config";
 import { logger } from "../../logger";
 import { intakeContact, type IntakeResult } from "../contacts/intake";
 import { eventRepresentation, loadContactRow } from "../contacts/service";
-import { notify } from "../notifications/notify";
+import { notify } from "../../core/notify";
 import { activeFields, answersByLabel, answersSummary } from "./fields";
 import type { FormRow } from "./service";
 

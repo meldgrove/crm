@@ -27,15 +27,25 @@ import { addActivity } from "../../core/activities";
 import { emitEvent } from "../../core/events";
 import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
-import { filterAccessible, loadGrants, requireAccess } from "../../access/records";
-import { levelFor, roleAllows } from "../../access/rule";
+import { requireAccess } from "../../access/records";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { readableBy } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
-import { notifyOwnerChange } from "../notifications/notify";
+import {
+  assertOwnerAndTeam,
+  bulkRecords,
+  deleteRecord,
+  levelOnRecord,
+  markDeleted,
+  requireRecordWriter,
+  restoreRecord,
+  type RecordWriter,
+} from "../../records/lifecycle";
+import { contactType } from "../../records/types/contact";
+import { notifyOwnerChange } from "../../core/notify";
 
 /**
  * Contacts: create, read, change, delete and restore, bulk actions and
@@ -47,7 +57,6 @@ export type ContactRow = typeof contacts.$inferSelect;
 type ContactValues = Partial<typeof contacts.$inferInsert>;
 export type ContactOrganizationPatch = z.infer<typeof contactOrganizationPatchSchema>;
 
-const WRITE_SCOPE = "contacts:write" as const;
 const READ_SCOPE = "contacts:read" as const;
 
 /** Core fields people and integrations write directly. */
@@ -184,19 +193,6 @@ export async function loadContactRow(
   return row;
 }
 
-/** The access level on a contact, deleted ones included (for restore and administrators). */
-async function levelOnAnyContact(
-  db: DbOrTx,
-  principal: Principal,
-  row: ContactRow,
-): Promise<AccessLevel | null> {
-  return levelFor(principal, {
-    ownerId: row.ownerId,
-    teamId: row.teamId,
-    grants: await loadGrants(db, "contact", row.id),
-  });
-}
-
 /** `GET /contacts/{id}`. Administrators can also read deleted contacts. */
 export async function getContact(ctx: ServiceContext, id: string): Promise<Contact> {
   requireScope(ctx, READ_SCOPE);
@@ -207,10 +203,7 @@ export async function getContact(ctx: ServiceContext, id: string): Promise<Conta
 
 // ── Validation ───────────────────────────────────────────────────────────
 
-function requireWriter(ctx: ServiceContext) {
-  requireScope(ctx, WRITE_SCOPE);
-  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
-}
+const requireWriter = (ctx: ServiceContext) => requireRecordWriter(ctx, "contact");
 
 const cleanText = (value: string | null | undefined) =>
   value === undefined ? undefined : value === null || value.trim() === "" ? null : value.trim();
@@ -290,29 +283,6 @@ export async function assertEmailsFree(
   if (Object.keys(fields).length > 0) {
     throw new AppError(409, "conflict", Object.values(fields)[0]![0]!, fields);
   }
-}
-
-async function assertOwnerAndTeam(
-  db: DbOrTx,
-  ownerId: string | null | undefined,
-  teamId: string | null | undefined,
-) {
-  const fields: Record<string, string[]> = {};
-  if (ownerId) {
-    const [owner] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, ownerId), eq(users.isActive, true)));
-    if (!owner) fields.ownerId = ["Choose an active user"];
-  }
-  if (teamId) {
-    const [team] = await db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
-    if (!team) fields.teamId = ["Choose a team that is not archived"];
-  }
-  if (Object.keys(fields).length > 0) throw validationError(fields);
 }
 
 const isEmptyValue = (value: unknown) =>
@@ -403,7 +373,7 @@ export async function createContact(ctx: ServiceContext, input: ContactCreate): 
     await emitEvent(tx, "contact.created", await eventRepresentation(tx, created!));
     return created!;
   });
-  const level = await levelOnAnyContact(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "contact", row);
   return presentContact(ctx.db, ctx.principal, row, level ?? "read");
 }
 
@@ -511,45 +481,34 @@ export async function updateContact(ctx: ServiceContext, id: string, patch: Cont
     return updated!;
   });
   // A new owner or team can change what the principal holds.
-  const after = await levelOnAnyContact(ctx.db, ctx.principal, row);
+  const after = await levelOnRecord(ctx.db, ctx.principal, "contact", row);
   return presentContact(ctx.db, ctx.principal, row, after ?? "read");
 }
 
-// ── Delete and restore ───────────────────────────────────────────────────
+// ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
+
+const contactWriter: RecordWriter<ContactRow> = {
+  definition: contactType,
+  lock: (db, id, options) => loadContactRow(db, id, { ...options, forUpdate: true }),
+  representation: eventRepresentation,
+  title: contactName,
+  // 409 when another contact took its address meanwhile.
+  beforeRestore: (tx, row) => assertEmailsFree(tx, row.email, row.additionalEmails, [row.id]),
+};
 
 /** `DELETE /contacts/{id}`: soft delete (manage access). */
-export async function deleteContact(ctx: ServiceContext, id: string): Promise<void> {
-  requireWriter(ctx);
-  await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "contact", id, "manage", tx);
-    await deleteWithEvent(tx, ctx, id);
-  });
+export function deleteContact(ctx: ServiceContext, id: string): Promise<void> {
+  return deleteRecord(ctx, contactWriter, id);
 }
 
-/** Soft-deletes an active contact with its audit entry; returns the deleted row. */
-export async function softDelete(
+/** Soft-deletes an active contact with its audit entry, without a webhook (merge); returns the deleted row. */
+export function softDelete(
   tx: DbOrTx,
   ctx: ServiceContext,
   id: string,
   extra: Record<string, unknown> = {},
 ): Promise<ContactRow> {
-  const [row] = await tx
-    .update(contacts)
-    .set({
-      deletedAt: new Date(),
-      version: sql`${contacts.version} + 1`,
-      ...updatedByColumns(actorOf(ctx.principal)),
-    })
-    .where(and(eq(contacts.id, id), isNull(contacts.deletedAt)))
-    .returning();
-  if (!row) throw notFound();
-  await audit(tx, ctx, { action: "delete", entityType: "contact", entityId: id, changes: extra });
-  return row;
-}
-
-export async function deleteWithEvent(tx: DbOrTx, ctx: ServiceContext, id: string) {
-  const row = await softDelete(tx, ctx, id);
-  await emitEvent(tx, "contact.deleted", await eventRepresentation(tx, row));
+  return markDeleted(tx, ctx, contactWriter, id, extra);
 }
 
 /**
@@ -557,99 +516,16 @@ export async function deleteWithEvent(tx: DbOrTx, ctx: ServiceContext, id: strin
  * access on the deleted record). 409 when another contact took its address.
  */
 export async function restoreContact(ctx: ServiceContext, id: string): Promise<Contact> {
-  requireWriter(ctx);
-  const row = await ctx.db.transaction(async (tx) => {
-    const current = await loadContactRow(tx, id, { includeDeleted: true, forUpdate: true });
-    const level = await levelOnAnyContact(tx, ctx.principal, current);
-    if (!level) throw notFound();
-    if (!levelAtLeast(level, "manage")) throw forbidden();
-    if (!current.deletedAt) return current;
-    await assertEmailsFree(tx, current.email, current.additionalEmails, [id]);
-    const [restored] = await tx
-      .update(contacts)
-      .set({ deletedAt: null, version: current.version + 1, ...updatedByColumns(actorOf(ctx.principal)) })
-      .where(eq(contacts.id, id))
-      .returning();
-    await refreshSearchText(tx, "contact", [id]);
-    await audit(tx, ctx, { action: "restore", entityType: "contact", entityId: id });
-    await emitEvent(tx, "contact.updated", await eventRepresentation(tx, restored!));
-    return restored!;
-  });
+  const row = await restoreRecord(ctx, contactWriter, id);
   return presentContact(ctx.db, ctx.principal, row, "manage");
 }
-
-// ── Bulk ─────────────────────────────────────────────────────────────────
 
 /**
  * `POST /contacts/bulk`: tags need write access, owner, team and delete need
  * manage access. Contacts without that access are skipped.
  */
-export async function bulkContacts(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
-  requireWriter(ctx);
-  const ids = [...new Set(input.ids)];
-  const action = input.action;
-  const needs: AccessLevel = action.type === "add_tags" || action.type === "remove_tags" ? "write" : "manage";
-  const fieldKey =
-    action.type === "set_owner"
-      ? "ownerId"
-      : action.type === "set_team"
-        ? "teamId"
-        : action.type === "delete"
-          ? null
-          : "tags";
-  if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, "contact", [fieldKey]);
-  const allowed = await filterAccessible(ctx, "contact", ids, needs);
-  const actorNow = actorOf(ctx.principal);
-  let updated = 0;
-  await ctx.db.transaction(async (tx) => {
-    if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
-    if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
-    const tagNames = action.type === "add_tags" ? await ensureTags(tx, action.tags) : [];
-    for (const id of ids) {
-      if (!allowed.has(id)) continue;
-      if (action.type === "delete") {
-        await deleteWithEvent(tx, ctx, id);
-        updated++;
-        continue;
-      }
-      const current = await loadContactRow(tx, id, { forUpdate: true });
-      const values: ContactValues = {};
-      if (action.type === "add_tags") {
-        const lower = new Set(current.tags.map((tag) => tag.toLowerCase()));
-        values.tags = [...current.tags, ...tagNames.filter((tag) => !lower.has(tag.toLowerCase()))];
-      } else if (action.type === "remove_tags") {
-        const remove = new Set(action.tags.map((tag) => tag.trim().toLowerCase()));
-        values.tags = current.tags.filter((tag) => !remove.has(tag.toLowerCase()));
-      } else if (action.type === "set_owner") {
-        values.ownerId = action.ownerId;
-      } else {
-        values.teamId = action.teamId;
-      }
-      const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-      updated++;
-      if (Object.keys(changes).length === 0) continue;
-      const [row] = await tx
-        .update(contacts)
-        .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-        .where(eq(contacts.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        action: "update",
-        entityType: "contact",
-        entityId: id,
-        changes: { ...changes, bulk: true },
-      });
-      await notifyOwnerChange(tx, ctx, {
-        entityType: "contact",
-        entityId: id,
-        title: contactName(row!),
-        previousOwnerId: current.ownerId,
-        newOwnerId: row!.ownerId,
-      });
-      await emitEvent(tx, "contact.updated", await eventRepresentation(tx, row!));
-    }
-  });
-  return { updated, skipped: ids.filter((id) => !allowed.has(id)) };
+export function bulkContacts(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
+  return bulkRecords(ctx, contactWriter, input);
 }
 
 // ── Organization links ───────────────────────────────────────────────────

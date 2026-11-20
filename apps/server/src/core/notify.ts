@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
-import type { DbOrTx } from "../../db/client";
-import { notifications, users } from "../../db/schema";
-import type { ServiceContext } from "../../core/context";
+import type { DbOrTx } from "../db/client";
+import { notifications, users } from "../db/schema";
+import type { ServiceContext } from "./context";
 
 export type NotifyInput = {
   userId: string;

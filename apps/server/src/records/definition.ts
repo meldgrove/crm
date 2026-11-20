@@ -1,5 +1,5 @@
 import type { SQL, SQLWrapper } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { FieldKind } from "@crm/shared/api/records";
 import type { FieldOption } from "@crm/shared/custom-fields";
 import type { RecordType, ShareableType } from "@crm/shared/entities";
@@ -112,7 +112,7 @@ export type CoreFieldDefinition =
 
 export type RecordTypeDefinition = {
   type: RecordType;
-  table: RecordTable & SQLWrapper;
+  table: RecordTable & PgTable;
   /** Singular and plural nouns for messages: "contact", "contacts". */
   noun: { one: string; other: string };
   scopes: { read: ApiScope; write: ApiScope };
