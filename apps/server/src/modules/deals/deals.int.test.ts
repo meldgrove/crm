@@ -563,10 +563,16 @@ describe("deals API", () => {
       body: { pipelineId: pipeline.id, columns: ["title", "stageId", "amount"], sort: "title" },
     });
     expect(csv.status).toBe(200);
+    // Amounts come with their currency, also when the currency column is hidden.
     expect(String(csv.body).trim().split("\r\n")).toEqual([
-      "Title,Stage,Amount",
-      "Bench,Major gifts · Research,50",
-      "Roof,Major gifts · Research,100",
+      "Title,Stage,Amount,Currency",
+      "Bench,Major gifts · Research,50,EUR",
+      "Roof,Major gifts · Research,100,USD",
     ]);
+    const shown = await request("POST", "/api/v1/deals/export", {
+      cookie,
+      body: { pipelineId: pipeline.id, columns: ["currency", "title", "amount"], sort: "title" },
+    });
+    expect(String(shown.body).trim().split("\r\n")[0]).toBe("Title,Currency,Amount");
   });
 });

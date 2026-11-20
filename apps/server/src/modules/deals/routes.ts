@@ -282,6 +282,7 @@ router.openapi(
     path: "/deals/export",
     tags,
     summary: "Export the list as CSV (at most 10,000 rows)",
+    description: "An amount column brings the `Currency` column when `columns` leaves it out.",
     security: authenticated,
     request: { body: jsonBody(dealExportRequestSchema) },
     responses: {

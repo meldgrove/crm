@@ -83,7 +83,8 @@ filters, sorting, columns, saved views, inline editing, bulk actions and CSV
 export (the export also stays in the pipeline). The **Stage** filter lists
 the stages of all pipelines; with more than one pipeline each stage is
 named with its pipeline ("Grants · Proposal"). The amount always shows in
-the deal's currency.
+the deal's currency; an export with an amount column also has the
+**Currency** column.
 
 ## Creating and editing a deal
 

@@ -63,7 +63,8 @@ const BATCH = 1000;
 
 /**
  * `POST /deals/export`: the list as CSV with its search, filters, sort,
- * columns and pipeline. At most EXPORT_ROW_LIMIT rows; audited.
+ * columns and pipeline; amounts bring the currency column when it is
+ * hidden. At most EXPORT_ROW_LIMIT rows; audited.
  */
 export async function exportDeals(
   ctx: ServiceContext,
@@ -87,14 +88,18 @@ export async function exportDeals(
     const message = `This view has ${total} deals; exports are limited to ${EXPORT_ROW_LIMIT}. Narrow the search or filters first.`;
     throw validationError({ _: [message] }, message);
   }
+  // An amount column brings the currency column with it.
+  const exported = withCurrency(list);
   const rows: string[][] = [];
   for (let offset = 0; offset < total; offset += BATCH) {
-    const batch = await selectRows(ctx, withCurrency(list), BATCH, offset);
-    for (const row of batch) rows.push(list.columns.map((field) => formatCell(field, row.values[field.key])));
+    const batch = await selectRows(ctx, exported, BATCH, offset);
+    for (const row of batch) {
+      rows.push(exported.columns.map((field) => formatCell(field, row.values[field.key])));
+    }
     if (batch.length < BATCH) break;
   }
   const csv = Papa.unparse(
-    { fields: list.columns.map((field) => guardFormula(field.label)), data: rows },
+    { fields: exported.columns.map((field) => guardFormula(field.label)), data: rows },
     { newline: "\r\n" },
   );
   await audit(ctx.db, ctx, {
@@ -102,7 +107,7 @@ export async function exportDeals(
     entityType: "deal",
     changes: {
       rowCount: rows.length,
-      columns: list.columns.map((field) => field.key),
+      columns: exported.columns.map((field) => field.key),
       q: request.q ?? null,
       filter: request.filter ?? null,
       pipelineId: request.pipelineId ?? null,
