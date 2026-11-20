@@ -4,6 +4,7 @@ import { getDb } from "../../db/client";
 import {
   activities,
   auditLog,
+  contacts,
   eventEmailSchedules,
   eventInvitations,
   eventRegistrations,
@@ -21,6 +22,7 @@ import {
   webhookPayloads,
   webhookTopics,
 } from "./test-support";
+import { registerPublic } from "./public-service";
 
 async function register(
   cookie: string,
@@ -266,6 +268,31 @@ describe("event registrations (staff)", () => {
         })
       ).status,
     ).toBe(403);
+  });
+
+  it("audits and announces a contact created by a public registration", async () => {
+    await subscribeAll();
+    const { user, cookie } = await session();
+    const event = await createEvent(cookie);
+    await request("POST", `/api/v1/events/${event.id}/publish`, { cookie, body: {} });
+    const input = { firstName: "Grace", lastName: "Hopper", answers: {}, locale: "en" as const };
+    await registerPublic(getDb(), event.id, { ...input, email: "grace@example.org" });
+    const [contact] = await getDb().select().from(contacts).where(eq(contacts.email, "grace@example.org"));
+    expect(contact).toMatchObject({ ownerId: user.id, createdByKind: "public_registration" });
+
+    expect(await webhookPayloads("contact.created")).toMatchObject([
+      { id: contact!.id, email: "grace@example.org", owner: { id: user.id } },
+    ]);
+    const audited = await getDb().select().from(auditLog).where(eq(auditLog.entityId, contact!.id));
+    expect(audited).toMatchObject([
+      { action: "create", entityType: "contact", actorKind: "public_registration" },
+    ]);
+
+    // A known address creates nothing.
+    const other = await createEvent(cookie, { title: "Second fair" });
+    await request("POST", `/api/v1/events/${other.id}/publish`, { cookie, body: {} });
+    await registerPublic(getDb(), other.id, { ...input, email: "grace@example.org" });
+    expect(await webhookPayloads("contact.created")).toHaveLength(1);
   });
 
   it("refuses registration exports above the row limit", async () => {

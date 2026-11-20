@@ -5,8 +5,11 @@ import { contacts } from "../../db/schema";
 import { createdByColumns } from "../../auth/principal";
 import { refreshSearchText } from "../../core/search-text";
 import { addActivity } from "../../core/activities";
+import { auditBy } from "../../core/audit";
+import { emitEvent } from "../../core/events";
 import { emailStatusFor } from "../../email/suppression";
 import { ensureTags } from "../../records/tags";
+import { eventRepresentation, snapshot } from "./service";
 
 export type IntakeInput = {
   email: string;
@@ -21,6 +24,8 @@ export type IntakeInput = {
   tags?: string[];
   /** Mark new contacts as created automatically (to review later). */
   autoCreated?: boolean;
+  /** Custom field values of a newly created contact, already validated. */
+  customFields?: Record<string, unknown>;
 };
 
 export type IntakeResult = { contactId: string; outcome: "created" | "matched" };
@@ -28,8 +33,10 @@ export type IntakeResult = { contactId: string; outcome: "created" | "matched" }
 /**
  * Finds the active contact with this email address (primary or additional),
  * or creates one. A matched contact is never changed: whoever submitted the
- * address has not proven they own it ("unverified match"). Used by public
- * forms, event registrations and email logging, inside their transaction.
+ * address has not proven they own it ("unverified match"). A created
+ * contact gets its timeline entry, audit entry and `contact.created`
+ * webhook. Used by public forms, event registrations and email logging,
+ * inside their transaction.
  */
 export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor): Promise<IntakeResult> {
   const email = input.email.trim().toLowerCase();
@@ -65,9 +72,10 @@ export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor
       tags: await ensureTags(db, input.tags ?? []),
       autoCreated: input.autoCreated ?? false,
       emailStatus: await emailStatusFor(db, email),
+      customFields: input.customFields ?? {},
       ...createdByColumns(actor),
     })
-    .returning({ id: contacts.id });
+    .returning();
   await refreshSearchText(db, "contact", [created!.id]);
   await addActivity(db, {
     entityType: "contact",
@@ -77,5 +85,12 @@ export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor
     metadata: { source: input.source },
     actor,
   });
+  await auditBy(db, actor, {
+    action: "create",
+    entityType: "contact",
+    entityId: created!.id,
+    changes: snapshot(created!),
+  });
+  await emitEvent(db, "contact.created", await eventRepresentation(db, created!));
   return { contactId: created!.id, outcome: "created" };
 }

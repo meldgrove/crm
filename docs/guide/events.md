@@ -171,11 +171,12 @@ in **Administration → Settings**.
 With **Confirm registrations by email** (the default):
 
 1. The visitor registers. A new address becomes a **contact** owned by the
-   event's owner and team. An address that belongs to an existing contact is
+   event's owner and team (in the audit log, with the `contact.created`
+   webhook). An address that belongs to an existing contact is
    linked to that contact, which is **not changed** in any way, and the
    registration is marked as an unverified email match.
 2. The registration is **Awaiting confirmation**: it holds no place, gets no
-   event emails and fires no webhook. The visitor gets an email with a
+   event emails and fires no registration webhook. The visitor gets an email with a
    **Confirm registration** link, valid for 7 days.
 3. Opening the link shows a **Confirm registration** button (opening a link
    alone never changes anything, so mail scanners can't confirm). Confirming

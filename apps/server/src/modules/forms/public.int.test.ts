@@ -4,10 +4,11 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   activities,
+  auditLog,
   contacts,
   customFieldDefinitions,
-  formSubmissions,
   forms,
+  formSubmissions,
   notifications,
   settings,
   users,
@@ -351,6 +352,13 @@ describe("public form pages", () => {
     ]);
     const event = deliveries.find((delivery) => delivery.topic === "form.submission_created")!;
     expect(dataOf(event)).toMatchObject({ contactId: contact!.id, contactOutcome: "created" });
+    const created = deliveries.find((delivery) => delivery.topic === "contact.created")!;
+    expect(dataOf(created)).toMatchObject({ id: contact!.id, customFields: { household: 3 } });
+    const audited = await getDb().select().from(auditLog).where(eq(auditLog.entityId, contact!.id));
+    expect(audited).toMatchObject([
+      { action: "create", entityType: "contact", actorKind: "public_form", actorId: form.id },
+    ]);
+    expect(audited[0]!.changes).toMatchObject({ email: "ada@example.org", customFields: { household: 3 } });
   });
 
   it("links an existing contact without changing it and answers the same way", async () => {

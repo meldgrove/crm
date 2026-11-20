@@ -289,7 +289,7 @@ const isEmptyValue = (value: unknown) =>
   value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
 /** Audit and webhook snapshot of the stored fields. */
-function snapshot(row: ContactRow): Record<string, unknown> {
+export function snapshot(row: ContactRow): Record<string, unknown> {
   const { searchText: _searchText, ...rest } = row;
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => !isEmptyValue(value)));
 }

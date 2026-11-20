@@ -1,7 +1,8 @@
 import type { DbOrTx } from "../db/client";
 import { auditLog } from "../db/schema";
 import { actorOf } from "../auth/principal";
-import type { ServiceContext } from "./context";
+import type { Actor } from "@crm/shared/attribution";
+import type { RequestInfo, ServiceContext } from "./context";
 
 export type AuditEntry = {
   action: string;
@@ -15,7 +16,11 @@ export type AuditEntry = {
 
 /** Writes one audit entry in the caller's transaction. */
 export async function audit(db: DbOrTx, ctx: ServiceContext, entry: AuditEntry) {
-  const actor = actorOf(ctx.principal);
+  await auditBy(db, actorOf(ctx.principal), entry, ctx.request);
+}
+
+/** `audit` for work without a principal (public pages, email logging), by the record's actor. */
+export async function auditBy(db: DbOrTx, actor: Actor, entry: AuditEntry, request?: RequestInfo) {
   await db.insert(auditLog).values({
     category: entry.category ?? "record",
     action: entry.action,
@@ -26,8 +31,8 @@ export async function audit(db: DbOrTx, ctx: ServiceContext, entry: AuditEntry) 
     actorId: actor.id,
     actorLabel: actor.label,
     subjectUserId: entry.subjectUserId ?? null,
-    ipAddress: ctx.request?.ip ?? null,
-    userAgent: ctx.request?.userAgent?.slice(0, 500) ?? null,
+    ipAddress: request?.ip ?? null,
+    userAgent: request?.userAgent?.slice(0, 500) ?? null,
   });
 }
 
