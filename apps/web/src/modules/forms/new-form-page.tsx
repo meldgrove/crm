@@ -21,7 +21,7 @@ import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { useMe } from "@/hooks/use-me";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";

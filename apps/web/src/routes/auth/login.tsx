@@ -70,7 +70,7 @@ function LoginPage() {
     });
 
   return (
-    <AuthLayout title={config ? t("signInTo", { name: config.organizationName }) : t("signIn")}>
+    <AuthLayout title={t("signIn")} organization={config?.organizationName}>
       <FieldGroup>
         {config?.sso.enabled ? (
           <Button type="button" variant="outline" onClick={() => void sso()}>

@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { Spinner } from "@meldgrove/ui/spinner";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { DateTimeInput } from "@/components/records/field-input";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";

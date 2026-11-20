@@ -4,7 +4,7 @@ import { Archive, ArchiveRestore, ArrowLeft, Trash2, UserPlus, X } from "lucide-
 import { toast } from "sonner";
 import { TEAM_ROLES, type TeamRole } from "@crm/shared/roles";
 import type { TeamDetail } from "@crm/shared/api/teams";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";

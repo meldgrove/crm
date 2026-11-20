@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Send } from "lucide-react";
 import { WEBHOOK_DELIVERY_STATUSES, type WebhookDeliveryStatus } from "@crm/shared/api/webhooks";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Badge } from "@meldgrove/ui/badge";

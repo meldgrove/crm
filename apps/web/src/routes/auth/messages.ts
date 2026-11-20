@@ -2,8 +2,8 @@ import { defineMessages } from "@/i18n";
 
 export const authMessages = defineMessages({
   en: {
+    tagline: "Keep in touch with the people and organizations you work with.",
     signIn: "Sign in",
-    signInTo: "Sign in to {name}",
     email: "Email",
     password: "Password",
     forgotPassword: "Forgot your password?",
@@ -42,8 +42,8 @@ export const authMessages = defineMessages({
     resetInvalid: "This link is invalid or has expired. Request a new one.",
   },
   de: {
+    tagline: "Bleib in Kontakt mit den Menschen und Organisationen, mit denen du arbeitest.",
     signIn: "Anmelden",
-    signInTo: "Bei {name} anmelden",
     email: "E-Mail",
     password: "Passwort",
     forgotPassword: "Passwort vergessen?",

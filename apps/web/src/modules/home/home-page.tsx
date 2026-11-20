@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { ACTIVITY_TYPES, type ActivityType } from "@crm/shared/api/activities";
 import type { Dashboard } from "@crm/shared/api/dashboard";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";

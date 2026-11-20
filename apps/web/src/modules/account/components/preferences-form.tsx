@@ -3,18 +3,15 @@ import { toast } from "sonner";
 import {
   DATE_FORMATS,
   NUMBER_FORMATS,
-  THEMES,
   type DateFormat,
   type NumberFormat,
   type ResolvedPreferences,
-  type Theme,
 } from "@crm/shared/preferences";
 import { LOCALES, type Locale } from "@crm/shared/locales";
 import { createFormatter } from "@crm/shared/format";
 import { Button } from "@meldgrove/ui/button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useMe } from "@/hooks/use-me";
@@ -28,45 +25,27 @@ const DATE_LABEL: Record<DateFormat, "dateIso" | "dateDayFirst" | "dateMonthFirs
   "day-first": "dateDayFirst",
   "month-first": "dateMonthFirst",
 };
-const THEME_LABEL: Record<Theme, "themeSystem" | "themeLight" | "themeDark"> = {
-  system: "themeSystem",
-  light: "themeLight",
-  dark: "themeDark",
-};
 
 /** A fixed moment for examples: 31 December, 2:30 pm UTC. */
 const SAMPLE = new Date(Date.UTC(new Date().getUTCFullYear(), 11, 31, 14, 30));
 
-/** A tiny window in the chosen appearance (System shows both halves). */
-function ThemeSample(props: { theme: Theme; label: string }) {
-  const half = (dark: boolean) => (
-    <span className={dark ? "flex-1 bg-zinc-900 p-1" : "flex-1 bg-white p-1"}>
-      <span className={dark ? "block h-1 w-5 rounded bg-zinc-500" : "block h-1 w-5 rounded bg-zinc-300"} />
-    </span>
-  );
-  return (
-    <span
-      role="img"
-      aria-label={props.label}
-      className="flex h-8 w-14 shrink-0 overflow-hidden rounded-md border"
-    >
-      {props.theme === "dark" ? half(true) : half(false)}
-      {props.theme === "system" ? half(true) : null}
-    </span>
-  );
-}
+/** What this form saves. Appearance has its own card, which saves a choice at once. */
+type FormPreferences = Omit<ResolvedPreferences, "theme">;
 
-/** Language, date and number formats, time zone and theme, each with an example. */
+/** Language, date and number formats and time zone, each with an example. */
 export function PreferencesForm(props: { now?: Date }) {
   const t = useT(accountMessages);
   const me = useMe();
   const update = useUpdateMe();
-  const [values, setValues] = useState<ResolvedPreferences>(me.preferences);
+  const [values, setValues] = useState<FormPreferences>(() => {
+    const { locale, timeZone, dateFormat, numberFormat } = me.preferences;
+    return { locale, timeZone, dateFormat, numberFormat };
+  });
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const sample = props.now ?? SAMPLE;
   const format = useMemo(() => createFormatter(values), [values]);
-  const dirty = (Object.keys(values) as (keyof ResolvedPreferences)[]).some(
+  const dirty = (Object.keys(values) as (keyof FormPreferences)[]).some(
     (key) => values[key] !== me.preferences[key],
   );
 
@@ -177,26 +156,6 @@ export function PreferencesForm(props: { now?: Date }) {
             {t("example", { value: format.time(props.now ?? new Date()) })}
           </FieldDescription>
           {timeZoneError ? <FieldError>{timeZoneError}</FieldError> : null}
-        </Field>
-        <Field>
-          <FieldLabel id="pref-theme-label">{t("theme")}</FieldLabel>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            aria-labelledby="pref-theme-label"
-            value={values.theme}
-            onValueChange={(theme) => theme && setValues({ ...values, theme: theme as Theme })}
-          >
-            {THEMES.map((theme) => (
-              <ToggleGroupItem key={theme} value={theme} className="px-4">
-                {t(THEME_LABEL[theme])}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <div className="flex items-center gap-3">
-            <ThemeSample theme={values.theme} label={t("preview")} />
-            <FieldDescription>{t("themeHint")}</FieldDescription>
-          </div>
         </Field>
         {error && !timeZoneError ? <FieldError>{error}</FieldError> : null}
         <div className="flex flex-wrap gap-2">

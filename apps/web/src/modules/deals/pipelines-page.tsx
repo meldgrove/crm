@@ -21,7 +21,7 @@ import { Label } from "@meldgrove/ui/label";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useFormatter } from "@/hooks/use-me";

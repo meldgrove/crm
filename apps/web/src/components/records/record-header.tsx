@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@meldgrove/ui/dropdown-menu";
-import { Page } from "@/components/layout/page";
+import { Page } from "@meldgrove/ui/page";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from "@meldgrove/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { FilterPopover } from "@/components/records/filter-builder";
 import { useDebounced, useFieldCatalog } from "@/components/records/hooks";

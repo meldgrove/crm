@@ -1,67 +1,73 @@
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ChevronsUpDown, LogOut, UserCog } from "lucide-react";
-import { roleAtLeast } from "@crm/shared/roles";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
-} from "@meldgrove/ui/sidebar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@meldgrove/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@meldgrove/ui/avatar";
-import { Separator } from "@meldgrove/ui/separator";
-import { TooltipProvider } from "@meldgrove/ui/tooltip";
+import { Users } from "lucide-react";
+import { roleAtLeast, type Role } from "@crm/shared/roles";
+import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
 import { UIProvider } from "@meldgrove/ui/i18n";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/query";
-import { LocaleContext, defineMessages, useT } from "@/i18n";
-import { NAVIGATION, navMessages } from "@/app/navigation";
-import { CommandMenu } from "@/modules/search/command-menu";
-import { NotificationBell } from "@/modules/notifications/notification-bell";
-import { AdminUpdateButton, AdminUpdates } from "@/modules/updates/updates";
+import { LocaleContext, useT } from "@/i18n";
+import { breadcrumbsFor, NAVIGATION, navMessages, recordOf } from "@/app/navigation";
+import { useRecordName } from "@/app/record-names";
+import { recordMessages } from "@/components/records/messages";
+import { roleMessages } from "@/modules/admin/messages";
+import { useSavedTheme } from "@/modules/account/api";
+import { accountMessages } from "@/modules/account/messages";
 import { TwoFactorRequirement } from "@/modules/account/two-factor-requirement";
+import { NotificationBell } from "@/modules/notifications/notification-bell";
+import { findRecords } from "@/modules/search/find";
+import { AdminUpdateButton, AdminUpdates } from "@/modules/updates/updates";
 
-const messages = defineMessages({
-  en: { account: "Account settings", signOut: "Sign out", skip: "Skip to content" },
-  de: { account: "Kontoeinstellungen", signOut: "Abmelden", skip: "Zum Inhalt springen" },
-});
+/** The person's settings: the Preferences tab holds appearance and keyboard shortcuts. */
+const SETTINGS_PATH = "/settings";
+const SETTINGS_HREF = `${SETTINGS_PATH}?tab=preferences`;
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
-}
+/**
+ * TanStack Router's link for the frame: every other prop goes on to the <a>.
+ * Exact, so that the router marks only the page itself as current, not the
+ * breadcrumb of its parent; the frame marks the sidebar item.
+ */
+const AppLink: FrameLink = ({ href, ...props }) => (
+  <Link to={href} activeOptions={{ exact: true }} {...props} />
+);
 
-function AppSidebar() {
+/** @meldgrove/ui's AppFrame with the CRM's navigation, search and header buttons. */
+function Frame() {
   const me = useMe();
   const t = useT(navMessages);
-  const m = useT(messages);
+  const tAccount = useT(accountMessages);
+  const tRecord = useT(recordMessages);
+  const tRole = useT(roleMessages);
+  const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isActive = (to: string) =>
-    to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
+  const [theme, setTheme] = useSavedTheme();
+
+  // Each group and item from its role up; the server checks access too.
+  const visible = (entry: { minRole?: Role }) => !entry.minRole || roleAtLeast(me.user.role, entry.minRole);
+  const groups = NAVIGATION.filter(visible).map((group) => ({
+    ...group,
+    items: group.items.filter(visible),
+  }));
+  const nav: NavGroup[] = groups.map((group) => ({
+    label: t(group.key),
+    items: group.items.map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
+  }));
+  const crumbItems = groups.flatMap((group) =>
+    group.items.map((item) => ({
+      label: t(item.key),
+      href: item.to,
+      newLabel: item.newKey ? t(item.newKey) : undefined,
+    })),
+  );
+  const recordName = useRecordName(recordOf(pathname, crumbItems), t("noSubject"));
+  const breadcrumbs = breadcrumbsFor(pathname, {
+    items: crumbItems,
+    label: t,
+    settings: { href: SETTINGS_PATH, label: tAccount("title") },
+    recordName,
+  });
 
   const signOut = async () => {
     await authClient.signOut();
@@ -70,93 +76,40 @@ function AppSidebar() {
   };
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
-              <Link to="/">
-                <div className="bg-primary text-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg text-sm font-bold">
-                  {initials(me.organization.name) || "C"}
-                </div>
-                <span className="truncate font-semibold">{me.organization.name}</span>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        {NAVIGATION.filter((group) => !group.minRole || roleAtLeast(me.user.role, group.minRole)).map(
-          (group) => (
-            <SidebarGroup key={group.key}>
-              <SidebarGroupLabel>{t(group.key)}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items
-                    .filter((item) => !item.minRole || roleAtLeast(me.user.role, item.minRole))
-                    .map((item) => (
-                      <SidebarMenuItem key={item.key}>
-                        <SidebarMenuButton asChild isActive={isActive(item.to)} tooltip={t(item.key)}>
-                          <Link to={item.to}>
-                            <item.icon />
-                            <span>{t(item.key)}</span>
-                          </Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ),
-        )}
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg">
-                  <Avatar className="size-8 rounded-lg">
-                    <AvatarFallback className="rounded-lg">{initials(me.user.name)}</AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{me.user.name}</span>
-                    <span className="text-muted-foreground truncate text-xs">{me.user.email}</span>
-                  </div>
-                  <ChevronsUpDown className="ml-auto size-4" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-56">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="text-sm font-medium">{me.user.name}</div>
-                  <div className="text-muted-foreground text-xs">{me.user.email}</div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/settings">
-                    <UserCog />
-                    {m("account")}
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => void signOut()}>
-                  <LogOut />
-                  {m("signOut")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+    <AppFrame
+      app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
+      nav={nav}
+      pathname={pathname}
+      link={AppLink}
+      navigate={(href) => void router.navigate({ href })}
+      user={{ name: me.user.name, email: me.user.email, detail: tRole(me.user.role), image: me.user.image }}
+      theme={theme}
+      onThemeChange={setTheme}
+      settingsHref={SETTINGS_HREF}
+      onSignOut={() => void signOut()}
+      breadcrumbs={breadcrumbs}
+      headerEnd={
+        <>
+          <AdminUpdateButton />
+          <NotificationBell />
+        </>
+      }
+      // Every role searches: the server leaves out what the person may not see.
+      search={{ find: (query, signal) => findRecords(query, signal, (type) => tRecord(`entity_${type}`)) }}
+    >
+      <Outlet />
+      <TwoFactorRequirement />
+    </AppFrame>
   );
 }
 
-/** The signed-in application frame: sidebar, header with search, and the page. */
+/**
+ * The signed-in application: the frame in the person's language (their
+ * stored preference, for the frame's own texts too) and theme.
+ */
 export function AppLayout() {
   const me = useMe();
   const { setTheme } = useTheme();
-  const m = useT(messages);
   useEffect(() => setTheme(me.preferences.theme), [me.preferences.theme, setTheme]);
   useEffect(() => {
     document.documentElement.lang = me.preferences.locale;
@@ -167,32 +120,7 @@ export function AppLayout() {
     <LocaleContext.Provider value={me.preferences.locale}>
       <UIProvider locale={me.preferences.locale}>
         <AdminUpdates>
-          <TooltipProvider delayDuration={300}>
-            <SidebarProvider>
-              <a
-                href="#main"
-                className="bg-background sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-              >
-                {m("skip")}
-              </a>
-              <AppSidebar />
-              <SidebarInset className="min-w-0">
-                <header className="bg-background/95 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur">
-                  <SidebarTrigger className="-ml-1" />
-                  <Separator orientation="vertical" className="mr-2 h-4" />
-                  <div className="flex flex-1 justify-center">
-                    <CommandMenu />
-                  </div>
-                  <AdminUpdateButton />
-                  <NotificationBell />
-                </header>
-                <main id="main" className="flex-1">
-                  <Outlet />
-                </main>
-                <TwoFactorRequirement />
-              </SidebarInset>
-            </SidebarProvider>
-          </TooltipProvider>
+          <Frame />
         </AdminUpdates>
       </UIProvider>
     </LocaleContext.Provider>

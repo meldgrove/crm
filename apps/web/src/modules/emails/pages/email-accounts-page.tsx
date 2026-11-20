@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { CircleAlert, Mail, MoreHorizontal, Plus, Search, ShieldOff } from "lucide-react";
 import type { EmailAccount, InboundSecret } from "@crm/shared/api/email-accounts";
 import { SUPPRESSION_REASONS, type Suppression, type SuppressionReason } from "@crm/shared/api/email";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Badge } from "@meldgrove/ui/badge";

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ExternalLink, KeyRound, Webhook } from "lucide-react";
 import { scopesByResource } from "@crm/shared/api/api-keys";
 import { WEBHOOK_HEADERS } from "@crm/shared/webhooks";
-import { Page, PageHeader } from "@/components/layout/page";
+import { Page, PageHeader } from "@meldgrove/ui/page";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@meldgrove/ui/input-group";
