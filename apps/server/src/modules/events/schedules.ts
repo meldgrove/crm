@@ -24,6 +24,7 @@ import { AppError, conflict, fieldError, notFound, validationError } from "../..
 import { validateMergeFields } from "../../email/merge";
 import { logger } from "../../logger";
 import { startMailing } from "../mailings/start";
+import { maySendMailings, requireMailingSender } from "../mailings/permissions";
 import { backgroundContext, creatorColumns, loadCreator } from "./creator";
 import { recipientMergeData } from "./merge-fields";
 import { loadEventRow, type EventRow } from "./model";
@@ -32,8 +33,11 @@ import { eventForRead, eventForWrite, requireWriter } from "./service";
 /**
  * Event email schedules: invitations, reminders and follow-ups prepared as a
  * mailing at a set time. Each runs with the access of whoever created it:
- * only contacts they can read receive it. Status: pending → processing →
- * prepared (with its mailing) | failed (with the reason) | cancelled.
+ * only contacts they can read receive it. Emails to registrations need write
+ * access to the event; emails to a segment also need the permission to send
+ * mailings (managers), when they are saved and when they run. Status:
+ * pending → processing → prepared (with its mailing) | failed (with the
+ * reason) | cancelled.
  */
 
 type ScheduleRow = typeof eventEmailSchedules.$inferSelect;
@@ -156,6 +160,14 @@ async function checkReadable(
   }
 }
 
+/**
+ * An email to a segment is a mailing to its contacts: it needs the
+ * permission to send mailings (managers), not only write access to the event.
+ */
+function requireSegmentSender(ctx: ServiceContext) {
+  requireMailingSender(ctx, "Only managers can email a segment");
+}
+
 /** Registration statuses, or a segment: exactly one. */
 async function cleanAudience(
   ctx: ServiceContext,
@@ -166,7 +178,10 @@ async function cleanAudience(
   const unique = [...new Set(statuses ?? [])];
   if (segmentId && unique.length > 0) throw fieldError("statuses", "Choose statuses or a segment, not both");
   if (!segmentId && unique.length === 0) throw fieldError("statuses", "Choose who receives this email");
-  if (segmentId) await checkReadable(ctx, db, "segment", segmentId, "segmentId");
+  if (segmentId) {
+    requireSegmentSender(ctx);
+    await checkReadable(ctx, db, "segment", segmentId, "segmentId");
+  }
   return { audience: segmentId ? {} : { statuses: unique }, segmentId: segmentId ?? null };
 }
 
@@ -250,6 +265,8 @@ export async function updateSchedule(
   return ctx.db.transaction(async (tx) => {
     const { event, row } = await scheduleForWrite(ctx, tx, id);
     if (row.status !== "pending" && row.status !== "failed") throw notEditable(row);
+    // Saving makes the email run with this principal's access.
+    if (row.segmentId) requireSegmentSender(ctx);
     const values: Partial<typeof eventEmailSchedules.$inferInsert> = {};
     if (patch.kind !== undefined) values.kind = patch.kind;
     if (patch.subject !== undefined || patch.bodyHtml !== undefined) {
@@ -401,6 +418,11 @@ export async function runSchedule(db: Db, id: string): Promise<void> {
       }
       if (!schedule.segmentId && !(schedule.audience.statuses ?? []).length) {
         throw new ScheduleFailure("The email has no recipients chosen");
+      }
+      if (schedule.segmentId && !maySendMailings(creator.principal)) {
+        throw new ScheduleFailure(
+          "The person who scheduled this email may no longer send mailings to a segment",
+        );
       }
       const result = await startMailing(tx, ctx, {
         name: `${event.title}: ${KIND_NAMES[schedule.kind]}`,

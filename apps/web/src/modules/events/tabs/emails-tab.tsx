@@ -32,6 +32,7 @@ import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordPicker } from "@/components/records/pickers";
+import { useHasRole } from "@/hooks/use-me";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
@@ -68,6 +69,8 @@ function ScheduleDialog({
   const invalidate = useInvalidateEvents();
   const mergeFields = useEventMergeFields();
   const templates = useTemplates({ pageSize: 200 });
+  // An email to a segment is a mailing: only people who send mailings (managers) choose one.
+  const canEmailSegment = useHasRole("manager");
   const [kind, setKind] = useState<EmailScheduleKind>(schedule?.kind ?? "reminder");
   const [audience, setAudience] = useState<"statuses" | "segment">(
     schedule?.segment ? "segment" : "statuses",
@@ -200,11 +203,13 @@ function ScheduleDialog({
                     ))}
                   </div>
                 ) : null}
-                <Field orientation="horizontal">
-                  <RadioGroupItem id="audience-segment" value="segment" />
-                  <FieldLabel htmlFor="audience-segment">{t("audienceSegment")}</FieldLabel>
-                </Field>
-                {audience === "segment" ? (
+                {canEmailSegment ? (
+                  <Field orientation="horizontal">
+                    <RadioGroupItem id="audience-segment" value="segment" />
+                    <FieldLabel htmlFor="audience-segment">{t("audienceSegment")}</FieldLabel>
+                  </Field>
+                ) : null}
+                {canEmailSegment && audience === "segment" ? (
                   <div className="ml-6">
                     <RecordPicker
                       id="email-segment"
@@ -282,6 +287,7 @@ export function EmailsTab({ event, canWrite }: { event: Event; canWrite: boolean
   const tc = useT(common);
   const locale = useLocale();
   const invalidate = useInvalidateEvents();
+  const canEmailSegment = useHasRole("manager");
   const schedules = useQuery(emailsQuery(event.id));
   const [editing, setEditing] = useState<EmailSchedule | "new" | null>(null);
   const [removing, setRemoving] = useState<EmailSchedule | null>(null);
@@ -355,15 +361,17 @@ export function EmailsTab({ event, canWrite }: { event: Event; canWrite: boolean
                       <div className="flex shrink-0 flex-wrap gap-1">
                         {editable ? (
                           <>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setEditing(schedule)}
-                            >
-                              <Pencil />
-                              {tc("edit")}
-                            </Button>
+                            {!schedule.segment || canEmailSegment ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditing(schedule)}
+                              >
+                                <Pencil />
+                                {tc("edit")}
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="outline"

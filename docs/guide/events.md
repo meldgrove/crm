@@ -125,8 +125,8 @@ registrations** section.
 
 **Registrations → Invite a segment** invites everyone in a segment:
 
-1. Choose the segment. Optionally write the invitation email (a draft with a
-   link to accept or decline is filled in) and when to send it.
+1. Choose the segment. Managers can also write the invitation email (a draft
+   with a link to accept or decline is filled in) and choose when to send it.
 2. In the background, every contact of the segment that you can see and that
    has an email address gets an **open invitation**: status **Awaiting
    confirmation**, shown as **Invited**, with no answer yet. Contacts who
@@ -227,7 +227,9 @@ phone at the door:
 The **Emails** tab schedules invitations, reminders and follow-ups:
 
 - **Recipients**: registrations with chosen statuses (never unconfirmed
-  ones), or a segment.
+  ones), or a segment. An email to a segment is a mailing to its contacts:
+  only people who may send mailings (the **manager** role) choose a segment
+  or change such an email.
 - **Send at**: in the event's time zone.
 - **Template**: optional; choosing one fills an empty subject and message.
 - **Merge fields**: the usual contact and sender fields plus `{{event.title}}`,
@@ -241,8 +243,9 @@ The **Emails** tab schedules invitations, reminders and follow-ups:
 At its time, an email becomes a **mailing** (status **Prepared**, with a
 **View mailing** link) that delivers like any other mailing: only contacts the
 person who scheduled it can see, with an address that is not suppressed. It
-runs with that person's access: when they were deactivated, or lost access to
-the event, its template or segment, it **fails** with the reason. Editing a
+runs with that person's access: when they were deactivated, lost access to
+the event, its template or segment, or (for a segment) may no longer send
+mailings, it **fails** with the reason. Editing a
 failed email schedules it again (it then runs with your access). **Cancel
 email** stops a scheduled one; a prepared mailing can't be called back here.
 Deleting an event stops all its scheduled emails.
@@ -260,7 +263,9 @@ contacts you can see; places taken counts everyone.
 - Viewers see events they can read but change nothing.
 - Changing registrations, sessions, questions and emails needs write access
   to the event; a registration also needs read access to its contact
-  (otherwise it doesn't exist for you).
+  (otherwise it doesn't exist for you). Emails to a segment, including the
+  email of a segment invitation, also need the permission to send mailings:
+  the manager role, and for API keys `mailings:write` and `contacts:read`.
 - API keys need `events:read` / `events:write`; inviting a segment also needs
   `segments:read`. Email schedules and invitations created with an API key
   run with that key's access.

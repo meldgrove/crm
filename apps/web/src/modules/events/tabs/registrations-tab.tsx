@@ -171,8 +171,10 @@ function InviteDialog({ event, onClose }: { event: Event; onClose: () => void })
   const tc = useT(common);
   const invalidate = useInvalidateEvents();
   const mergeFields = useEventMergeFields();
+  // The invitation email goes to the segment: only people who send mailings (managers) add it.
+  const canEmailSegment = useHasRole("manager");
   const [segment, setSegment] = useState<Ref | null>(null);
-  const [sendEmail, setSendEmail] = useState(true);
+  const [sendEmail, setSendEmail] = useState(canEmailSegment);
   const [subject, setSubject] = useState(t("defaultInvitationSubject"));
   const [body, setBody] = useState(t("defaultInvitationBody"));
   const [sendAt, setSendAt] = useState("");
@@ -227,17 +229,19 @@ function InviteDialog({ event, onClose }: { event: Event; onClose: () => void })
               <RecordPicker id="invite-segment" entityType="segment" value={segment} onChange={setSegment} />
               {errors.segmentId ? <FieldError>{errors.segmentId}</FieldError> : null}
             </Field>
-            <Field orientation="horizontal">
-              <Checkbox
-                id="invite-email"
-                checked={sendEmail}
-                onCheckedChange={(checked) => setSendEmail(checked === true)}
-              />
-              <div className="flex flex-col gap-0.5">
-                <FieldLabel htmlFor="invite-email">{t("sendInvitation")}</FieldLabel>
-                <p className="text-muted-foreground text-sm">{t("sendInvitationHint")}</p>
-              </div>
-            </Field>
+            {canEmailSegment ? (
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="invite-email"
+                  checked={sendEmail}
+                  onCheckedChange={(checked) => setSendEmail(checked === true)}
+                />
+                <div className="flex flex-col gap-0.5">
+                  <FieldLabel htmlFor="invite-email">{t("sendInvitation")}</FieldLabel>
+                  <p className="text-muted-foreground text-sm">{t("sendInvitationHint")}</p>
+                </div>
+              </Field>
+            ) : null}
             {sendEmail ? (
               <>
                 <Field data-invalid={!!errors.subject}>

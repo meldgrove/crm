@@ -17,7 +17,7 @@ import type {
   MailingTestResult,
 } from "@crm/shared/api/mailings";
 import type { ListResponse } from "@crm/shared/api/common";
-import { API_SCOPES, roleAtLeast, type ApiScope } from "@crm/shared/roles";
+import { API_SCOPES, type ApiScope } from "@crm/shared/roles";
 import { getDb, type DbOrTx } from "../../db/client";
 import {
   apiKeys,
@@ -54,6 +54,7 @@ import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
 import { checkContent, launchMailing } from "./start";
+import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
  * Mailings: drafts (members), sending and scheduling (managers), progress and
@@ -439,9 +440,7 @@ export async function sendMailing(
   id: string,
   input: MailingSendInput,
 ): Promise<Mailing> {
-  requireRole(ctx, "manager");
-  requireScope(ctx, "mailings:write");
-  requireScope(ctx, "contacts:read");
+  requireMailingSender(ctx);
   await requireAccess(ctx, "mailing", id, "write");
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
   if (scheduledAt) {
@@ -592,7 +591,7 @@ async function schedulerOf(row: MailingRow): Promise<Principal | null> {
       };
     }
   }
-  return principal && roleAtLeast(principal.role, "manager") ? principal : null;
+  return principal && maySendMailings(principal) ? principal : null;
 }
 
 /** Starts one due scheduled mailing as the person who scheduled it; failures are recorded on the mailing. */

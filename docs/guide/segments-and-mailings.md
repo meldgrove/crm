@@ -52,7 +52,8 @@ conditions to use it again.
 ## Writing a mailing
 
 **Mailings → New mailing** opens three steps. People with the **member** role
-or higher write mailings; sending and scheduling needs the **manager** role.
+or higher write mailings; sending and scheduling needs the **manager** role,
+and so do event emails to a segment.
 
 ### 1. Content
 

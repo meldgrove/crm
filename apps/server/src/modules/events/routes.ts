@@ -566,7 +566,7 @@ router.openapi(
     tags: registrationTags,
     summary: "Invite a segment (runs in the background)",
     description:
-      "Registers the segment's contacts you can read (with an email address) as open invitations: `pending` with `invitedAt` and no RSVP. Existing registrations stay. With `email`, the invitation is sent once everyone is registered. Needs the `segments:read` scope too.",
+      "Registers the segment's contacts you can read (with an email address) as open invitations: `pending` with `invitedAt` and no RSVP. Existing registrations stay. With `email`, the invitation is sent once everyone is registered; the email needs the permission to send mailings: the manager role (API keys: also `mailings:write` and `contacts:read`). Needs the `segments:read` scope too.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(inviteSchema) },
     responses: { 200: json(invitationSchema), ...errors, ...conflictResponse },
@@ -609,7 +609,7 @@ router.openapi(
     tags: emailTags,
     summary: "Schedule an email to registrations (by status) or a segment",
     description:
-      "At `scheduledAt` it becomes a mailing to the audience's contacts that you can read. Merge fields: `event.*`, `registration.*` and the usual ones.",
+      "At `scheduledAt` it becomes a mailing to the audience's contacts that you can read. Registrations need write access to the event; a segment also needs the permission to send mailings: the manager role (API keys: also `mailings:write` and `contacts:read`), when it is saved and when it runs. Merge fields: `event.*`, `registration.*` and the usual ones.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(emailScheduleCreateSchema) },
     responses: { 200: json(emailScheduleSchema), ...errors },
@@ -623,6 +623,8 @@ router.openapi(
     path: "/event-emails/{id}",
     tags: emailTags,
     summary: "Change a pending or failed email (a failed one is scheduled again)",
+    description:
+      "The email then runs with your access. An email to a segment needs the permission to send mailings: the manager role (API keys: also `mailings:write` and `contacts:read`).",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(emailSchedulePatchSchema) },
     responses: { 200: json(emailScheduleSchema), ...errors, ...conflictResponse },

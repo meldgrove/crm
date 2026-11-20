@@ -71,11 +71,11 @@ available during enrollment. API keys keep working under their own scopes.
 
 The role caps what a key may do with the records it can access.
 
-| Role    | May                                                                                                                                             |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| viewer  | Read records it may see. Never changes anything, even with write scopes.                                                                        |
-| member  | Create records, and change records shared with it for writing. Records shared with it for managing it may also share, delete and restore.       |
-| manager | Like a member, and also send, schedule, cancel and retry mailings, and give the templates, forms, segments and mailings it creates to any team. |
+| Role    | May                                                                                                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| viewer  | Read records it may see. Never changes anything, even with write scopes.                                                                                                            |
+| member  | Create records, and change records shared with it for writing. Records shared with it for managing it may also share, delete and restore.                                           |
+| manager | Like a member, and also send, schedule, cancel and retry mailings, schedule event emails to a segment, and give the templates, forms, segments and mailings it creates to any team. |
 
 Keys belong to no team, so the access a key has comes from what is shared
 with it (or with everyone); the role only caps it. A record a key creates is
