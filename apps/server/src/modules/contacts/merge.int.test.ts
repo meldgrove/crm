@@ -16,6 +16,8 @@ import {
   pipelines,
   segmentMembers,
   segments,
+  teams,
+  users,
   webhookDeliveries,
   webhookSubscriptions,
 } from "../../db/schema";
@@ -197,6 +199,41 @@ describe("contact merge", () => {
       body: { sourceId: mine.id, targetId: mine.id },
     });
     expect(same.status).toBe(422);
+  });
+
+  it("takes only an active owner and a team that is not archived", async () => {
+    const { user, cookie } = await session({ role: "admin" });
+    const former = await createUser({ name: "Former Owner" });
+    await getDb().update(users).set({ isActive: false }).where(eq(users.id, former.id));
+    const [team] = await getDb()
+      .insert(teams)
+      .values({ name: "Old team", archivedAt: new Date() })
+      .returning();
+    const pair = async (target: Partial<typeof contacts.$inferInsert>) =>
+      getDb()
+        .insert(contacts)
+        .values([
+          { firstName: "Kim", ...target },
+          { firstName: "Kim", lastName: "Lee", ownerId: former.id, teamId: team!.id },
+        ])
+        .returning();
+    const merge = (body: Record<string, unknown>) =>
+      request("POST", "/api/v1/contacts/merge", { cookie, body });
+
+    // Filling the target's empty owner and team skips ones that can't be chosen any more.
+    const [target, source] = await pair({});
+    const filled = await merge({ sourceId: source!.id, targetId: target!.id });
+    expect(filled.status).toBe(200);
+    expect(filled.body).toMatchObject({ lastName: "Lee", owner: null, team: null });
+
+    // Asking for them is refused.
+    const [owned, other] = await pair({ ownerId: user.id });
+    for (const key of ["ownerId", "teamId"]) {
+      const refused = await merge({ sourceId: other!.id, targetId: owned!.id, takeFromSource: [key] });
+      expect(refused.status).toBe(422);
+      expect(refused.body.error.message).toMatch(/^Can't merge: Choose an? /);
+      expect(Object.keys(refused.body.error.fields)).toEqual([key]);
+    }
   });
 });
 

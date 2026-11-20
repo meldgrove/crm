@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { activities, auditLog, eventEmailSchedules } from "../../db/schema";
+import {
+  activities,
+  auditLog,
+  customFieldDefinitions,
+  eventEmailSchedules,
+  teams,
+  users,
+} from "../../db/schema";
 import { createApiKey, createTeam, request, resetDatabase } from "../../test/helpers";
 import { createEvent, inDays, session, subscribeAll, webhookTopics } from "./test-support";
 
@@ -210,6 +217,99 @@ describe("events API", () => {
     });
     expect(copy.body.sessions[0]).toMatchObject({ title: "Welcome", startAt: "2027-04-01T09:30:00.000Z" });
     expect(copy.body.registrationFields[0]).toMatchObject({ key: "dietary_needs", label: "Dietary needs" });
+  });
+
+  it("checks a copy's owner, team and custom values as on create", async () => {
+    const team = await createTeam("Volunteers");
+    const { user, cookie } = await session({ teams: [{ id: team.id }] });
+    await getDb()
+      .insert(customFieldDefinitions)
+      .values([
+        { entityType: "event", key: "budget", label: "Budget", type: "number" },
+        {
+          entityType: "event",
+          key: "series",
+          label: "Series",
+          type: "select",
+          options: [
+            { value: "spring", label: "Spring", color: "green", archived: false },
+            { value: "autumn", label: "Autumn", color: "amber", archived: false },
+          ],
+        },
+        { entityType: "event", key: "legacy", label: "Legacy", type: "text" },
+      ]);
+    const event = await createEvent(cookie, {
+      teamId: team.id,
+      customFields: { budget: 500, series: "spring", legacy: "kept" },
+    });
+    const clone = (token?: string) =>
+      request("POST", `/api/v1/events/${event.id}/clone`, token ? { token, body: {} } : { cookie, body: {} });
+
+    // Values the event holds of an archived field or option are copied.
+    await getDb()
+      .update(customFieldDefinitions)
+      .set({ isArchived: true })
+      .where(eq(customFieldDefinitions.key, "legacy"));
+    await getDb()
+      .update(customFieldDefinitions)
+      .set({
+        options: [
+          { value: "spring", label: "Spring", color: "green", archived: true },
+          { value: "autumn", label: "Autumn", color: "amber", archived: false },
+        ],
+      })
+      .where(eq(customFieldDefinitions.key, "series"));
+    const copy = await clone();
+    expect(copy.status).toBe(200);
+    expect(copy.body.customFields).toEqual({ budget: 500, series: "spring", legacy: "kept" });
+
+    // A field that became required, or a value that no longer passes its rules, stops the copy.
+    await getDb()
+      .update(customFieldDefinitions)
+      .set({ validation: { max: 100 } })
+      .where(eq(customFieldDefinitions.key, "budget"));
+    const invalid = await clone();
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error).toMatchObject({
+      message: "Can't copy the event: Budget: At most 100",
+      fields: { "customFields.budget": ["At most 100"] },
+    });
+    await getDb().insert(customFieldDefinitions).values({
+      entityType: "event",
+      key: "venue_code",
+      label: "Venue code",
+      type: "text",
+      isRequired: true,
+    });
+    await getDb()
+      .update(customFieldDefinitions)
+      .set({ validation: {} })
+      .where(eq(customFieldDefinitions.key, "budget"));
+    const missing = await clone();
+    expect(missing.status).toBe(422);
+    expect(missing.body.error).toMatchObject({
+      message: "Can't copy the event: Venue code is required",
+      fields: { "customFields.venue_code": ["Venue code is required"] },
+    });
+    await getDb().delete(customFieldDefinitions).where(eq(customFieldDefinitions.key, "venue_code"));
+
+    // An archived team is not copied onto a new event.
+    await getDb().update(teams).set({ archivedAt: new Date() }).where(eq(teams.id, team.id));
+    const archived = await clone();
+    expect(archived.status).toBe(422);
+    expect(archived.body.error).toMatchObject({
+      message: "Can't copy the event: Choose a team that is not archived",
+      fields: { teamId: ["Choose a team that is not archived"] },
+    });
+    await getDb().update(teams).set({ archivedAt: null }).where(eq(teams.id, team.id));
+
+    // An API key's copy keeps the owner, who must still be active.
+    const { token } = await createApiKey({ role: "admin", scopes: ["events:read", "events:write"] });
+    expect((await clone(token)).body.owner).toMatchObject({ id: user.id });
+    await getDb().update(users).set({ isActive: false }).where(eq(users.id, user.id));
+    const inactive = await clone(token);
+    expect(inactive.status).toBe(422);
+    expect(inactive.body.error.fields).toEqual({ ownerId: ["Choose an active user"] });
   });
 
   it("manages sessions and questions with permanent keys and ordering", async () => {

@@ -12,6 +12,7 @@ import { requireAccess } from "../../access/records";
 import { roleAllows } from "../../access/rule";
 import { forbidden, validationError } from "../../http/errors";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
+import { ownerAndTeamProblems } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
 import { notifyOwnerChange } from "../../core/notify";
@@ -128,6 +129,16 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       if (taken.has(key) || (isEmpty(target[key as MergeableField]) && !isEmpty(fromSource))) {
         values[key] = fromSource;
       }
+    }
+    // The source's owner and team must still be choosable: asked for, or else they are not taken.
+    const problems = await ownerAndTeamProblems(
+      tx,
+      values.ownerId !== target.ownerId ? (values.ownerId as string | null | undefined) : undefined,
+      values.teamId !== target.teamId ? (values.teamId as string | null | undefined) : undefined,
+    );
+    for (const [key, messages] of Object.entries(problems)) {
+      if (taken.has(key)) throw validationError({ [key]: messages }, `Can't merge: ${messages[0]}`);
+      delete values[key];
     }
     const firstName = "firstName" in values ? values.firstName : target.firstName;
     const lastName = "lastName" in values ? values.lastName : target.lastName;

@@ -53,9 +53,13 @@ emailed automatically: schedule a follow-up to the statuses you want.
 
 **Duplicate** (in the ⋯ menu) copies an event with its sessions and
 questions as a new draft that you own. Registrations, emails and sharing are
-not copied. Through the API you can move the copy to a new start
-(`POST /events/{id}/clone` with `startAt`); sessions and the deadline move
-with it.
+not copied. The copy is checked like a new event: its team must not be
+archived and its custom fields must meet their current rules (required
+fields, limits); values of archived fields and options are kept. When a
+check fails, change the event first. Through the API you can move the copy
+to a new start (`POST /events/{id}/clone` with `startAt`); sessions and the
+deadline move with it. An API key's copy keeps the event's owner, who must
+still be active.
 
 ## Sessions
 

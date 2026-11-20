@@ -660,10 +660,17 @@ export async function cloneEvent(ctx: ServiceContext, id: string, input: EventCl
     const title = input.title?.trim() || `${source.title} (copy)`;
     const ownerId = ctx.principal.kind === "user" ? ctx.principal.id : source.ownerId;
     await lockDefinitionsShared(tx, "event");
+    // The copy is checked as a new event; the source's values count as held, so archived ones stay.
+    const definitions = await loadCustomDefinitions(tx, "event");
+    const custom = await asCopy(
+      () => applyCustomValues(definitions, source.customFields, source.customFields, "create"),
+      new Map(definitions.map((definition) => [`customFields.${definition.key}`, definition.label])),
+    );
     await assertFieldsWritable(tx, ctx.principal, "event", [
-      ...Object.keys(source.customFields).map((key) => `custom.${key}`),
+      ...Object.keys(custom.values).map((key) => `custom.${key}`),
       ...(source.tags.length ? ["tags"] : []),
     ]);
+    await asCopy(() => assertOwnerAndTeam(tx, ownerId, source.teamId));
     await lockSlugs(tx);
     const {
       id: _id,
@@ -686,6 +693,7 @@ export async function cloneEvent(ctx: ServiceContext, id: string, input: EventCl
         endAt: moved(source.endAt),
         registrationDeadline: moved(source.registrationDeadline),
         ownerId,
+        customFields: custom.values,
         ...createdByColumns(actorNow),
       })
       .returning();
@@ -727,6 +735,27 @@ export async function cloneEvent(ctx: ServiceContext, id: string, input: EventCl
   });
   const level = await levelOnRecord(ctx.db, ctx.principal, "event", row);
   return presentEvent(ctx.db, ctx.principal, row, level ?? "read");
+}
+
+/**
+ * Runs a check of a copy. The caller sent none of the fields it names, so
+ * the message says what is wrong and where (`labels`: field key → label).
+ */
+async function asCopy<T>(check: () => T | Promise<T>, labels = new Map<string, string>()): Promise<T> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof AppError && error.status === 422 && error.fields) {
+      const [key, messages] = Object.entries(error.fields)[0] ?? [];
+      const message = messages?.[0];
+      if (key && message) {
+        const label = labels.get(key);
+        const named = label && !message.startsWith(label) ? `${label}: ${message}` : message;
+        throw validationError(error.fields, `Can't copy the event: ${named}`);
+      }
+    }
+    throw error;
+  }
 }
 
 /** The event row for an access-checked operation on its parts (sessions, questions, …). */

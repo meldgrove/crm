@@ -215,6 +215,8 @@ router.openapi(
     path: "/events/{id}/clone",
     tags,
     summary: "Copy an event as a new draft (sessions and questions included)",
+    description:
+      "The copy is checked as a new event: an archived team, an inactive owner (copies by API keys keep the owner) or custom values that miss the fields' current rules answer 422. Values of archived fields and options are kept.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(eventCloneSchema) },
     responses: { 200: json(eventSchema), ...errors },

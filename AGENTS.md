@@ -226,7 +226,8 @@ Adding a record type (e.g. organizations):
    ones), `ensureTags` for tags, `assertFieldsWritable` with the catalog keys
    of the changed fields (`custom.<key>` for custom ones), then
    `refreshSearchText`, `audit`, `emitEvent`, `notifyOwnerChange`. Owner and
-   team changes need manage access. `modules/contacts/service.ts` is the
+   team changes need manage access. Other paths that create or change a
+   record (copy, merge) run the same checks. `modules/contacts/service.ts` is the
    reference.
 4. Global search (`modules/search/service.ts`), sharing, saved views, tags and
    custom field administration already cover all record types.
