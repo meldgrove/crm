@@ -458,7 +458,8 @@ router.openapi(
     path: "/events/{id}/registrations/export",
     tags: registrationTags,
     summary: "Export registrations as CSV, one column per question",
-    description: "Only registrations of contacts you can read (API keys: with `contacts:read`).",
+    description:
+      "The registrations of the list's search and filters, at most 10,000; a larger set answers 422. Only registrations of contacts you can read (API keys: with `contacts:read`). Viewers can't export.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(registrationExportSchema) },
     responses: { 200: csvResponse, ...errors },

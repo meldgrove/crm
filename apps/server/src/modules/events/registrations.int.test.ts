@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   activities,
@@ -266,6 +266,27 @@ describe("event registrations (staff)", () => {
         })
       ).status,
     ).toBe(403);
+  });
+
+  it("refuses registration exports above the row limit", async () => {
+    const { user, cookie } = await session({ role: "admin" });
+    const event = await createEvent(cookie);
+    await getDb().execute(sql`
+      with people as (
+        insert into contacts (first_name, owner_id)
+        select 'P' || n, ${user.id}::uuid from generate_series(1, 10001) n
+        returning id
+      )
+      insert into event_registrations (event_id, contact_id) select ${event.id}::uuid, id from people`);
+    const exported = (body: Record<string, unknown>) =>
+      request("POST", `/api/v1/events/${event.id}/registrations/export`, { cookie, body });
+    const refused = await exported({});
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.message).toBe(
+      "This view has 10001 registrations; exports are limited to 10000. Narrow the search or filter first.",
+    );
+    expect(await getDb().select().from(auditLog).where(eq(auditLog.action, "export"))).toEqual([]);
+    expect((await exported({ status: "waitlisted" })).status).toBe(200);
   });
 
   it("deletes registrations (webhook marks them deleted) and lists a contact's registrations", async () => {

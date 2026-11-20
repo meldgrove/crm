@@ -119,7 +119,8 @@ address that belongs to an existing contact, without proving it is theirs.
   Setting **Registered** needs a free place; raise the capacity first if the
   event is full.
 - **Export CSV** downloads the list as it is filtered, with one column per
-  question. Exports are recorded in the audit log; viewers can't export.
+  question, up to 10,000 rows. Exports are recorded in the audit log;
+  viewers can't export.
 
 Every registration, confirmation, cancellation and check-in appears on the
 contact's timeline, linked to the event. Contact pages show an **Event
