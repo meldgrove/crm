@@ -435,9 +435,10 @@ export async function deleteStage(ctx: ServiceContext, id: string): Promise<Pipe
       )
       .orderBy(asc(pipelineStages.displayOrder), asc(pipelineStages.id))
       .limit(1);
+    // Deleted deals move to an open stage, where a deal has no close date.
     await tx
       .update(deals)
-      .set({ stageId: fallback!.id })
+      .set({ stageId: fallback!.id, closedAt: null })
       .where(and(eq(deals.stageId, id), isNotNull(deals.deletedAt)));
     await tx.delete(pipelineStages).where(eq(pipelineStages.id, id));
     await audit(tx, ctx, {

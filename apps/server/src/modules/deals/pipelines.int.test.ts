@@ -216,6 +216,26 @@ describe("pipelines API", () => {
     expect(left).toHaveLength(0);
   });
 
+  it("reopens a deleted won deal when its stage is deleted", async () => {
+    const { cookie } = await session({ role: "admin" });
+    const pipeline = await pipelineFixture("Major gifts");
+    const deal = await request("POST", "/api/v1/deals", {
+      cookie,
+      body: { title: "Library roof", pipelineId: pipeline.id, stageId: pipeline.stage("Won") },
+    });
+    expect(deal.body.closedAt).not.toBeNull();
+    await request("DELETE", `/api/v1/deals/${deal.body.id}`, { cookie });
+    expect((await request("DELETE", `/api/v1/stages/${pipeline.stage("Won")}`, { cookie })).status).toBe(200);
+
+    const restored = await request("POST", `/api/v1/deals/${deal.body.id}/restore`, { cookie });
+    expect(restored.body).toMatchObject({ stage: { name: "Research", kind: "open" }, closedAt: null });
+    const edited = await request("PATCH", `/api/v1/deals/${deal.body.id}`, {
+      cookie,
+      body: { version: restored.body.version, title: "Library roof repair" },
+    });
+    expect(edited.status).toBe(200);
+  });
+
   it("takes no new deals in an inactive pipeline but keeps its deals movable", async () => {
     const admin = await createUser({ role: "admin" });
     const pipeline = await pipelineFixture("Old campaign", undefined, admin);

@@ -38,7 +38,8 @@ Rules that keep deals consistent:
 - A pipeline always keeps at least one open stage.
 - A stage that still holds deals can't be deleted and can't change its kind;
   move its deals to another stage first. The page shows how many deals each
-  stage holds.
+  stage holds. Deleted deals in a deleted stage move to the first open
+  stage (without a close date), so they can still be restored.
 - A pipeline with deals can't be deleted (deleted deals that can still be
   restored count too) — deactivate it instead.
 - Stage history keeps the name of a deleted stage.
