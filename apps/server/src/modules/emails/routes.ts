@@ -34,7 +34,7 @@ router.openapi(
     tags,
     summary: "Send an email to contacts or addresses",
     description:
-      "Queues one message (member or higher, read access to every contact). Merge fields are filled in when there is a single recipient; the organization's signature is appended. Once sent it appears in the email log and on the contacts' timelines. Suppressed addresses still receive one-to-one mail; `recipients[].suppressed` names them.",
+      "Queues one message (member or higher, read access to every contact). Merge fields are filled in when there is a single recipient; the organization's signature is appended. Once sent it appears in the email log and on the contacts' timelines. An address is linked to a contact you can read; API keys without `contacts:read` link none. Suppressed addresses still receive one-to-one mail; `recipients[].suppressed` names them.",
     security: authenticated,
     request: { body: jsonBody(sendEmailSchema) },
     responses: { 200: json(sendEmailResultSchema), ...errors },

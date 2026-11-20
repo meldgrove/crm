@@ -75,9 +75,11 @@ stored as read (`\Seen`).
 
 People with the member role or higher write email from the **Emails** page or
 from a contact (**Send email**). They need read access to every contact they
-write to; addresses without a contact work too. The dialog offers a template,
-the sender account (when there is a choice), a rich-text editor with merge
-fields, and a preview.
+write to; addresses without a contact work too. An address that belongs to
+a contact the writer can read is linked to it and fills in its merge fields;
+an API key links addresses only with `contacts:read`. The dialog offers a
+template, the sender account (when there is a choice), a rich-text editor
+with merge fields, and a preview.
 
 - The organization's email signature (**Administration → Settings**) is added at the end.
 - Merge fields about the recipient (`contact.*`, `organization.*`,

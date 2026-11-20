@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import type { ApiScope } from "@crm/shared/roles";
 import { getDb } from "../../db/client";
 import { activities, emailContacts, emails, outboundMessages, settings } from "../../db/schema";
 import { clearTransportCache } from "../../email/transport";
@@ -169,6 +170,32 @@ describe("one-to-one email", () => {
     // An address that belongs to a contact the sender can't read is not linked.
     const result = await sendEmail(contextFor(outsider), { ...input, to: [{ email: contact.email! }] });
     expect(result.recipients[0]!.contactId).toBeNull();
+  });
+
+  it("matches addresses to contacts for API keys only with contacts:read", async () => {
+    await insertAccount();
+    const address = uniqueAddress("ada");
+    const contact = await insertContact({ email: address, firstName: "Ada", lastName: "Lovelace" });
+    const send = async (scopes: ApiScope[]) => {
+      const { token } = await createApiKey({ role: "admin", scopes });
+      return request("POST", "/api/v1/emails/send", {
+        token,
+        body: { to: [{ email: address }], subject: "Hi {{contact.name}}", bodyHtml: "<p>x</p>" },
+      });
+    };
+
+    const blind = await send(["mailings:write"]);
+    expect(blind.status).toBe(200);
+    expect(blind.body.recipients).toEqual([
+      { email: address, name: null, contactId: null, role: "to", suppressed: null },
+    ]);
+    await runJobs(["email.send-outbound"]);
+    const [mail] = await mailTo(address);
+    expect(mail!.Subject).not.toContain("Ada");
+    expect(await getDb().select().from(emailContacts)).toEqual([]);
+
+    const seeing = await send(["mailings:write", "contacts:read"]);
+    expect(seeing.body.recipients).toMatchObject([{ name: "Ada Lovelace", contactId: contact.id }]);
   });
 
   it("keeps to the account's send rate across messages", async () => {
