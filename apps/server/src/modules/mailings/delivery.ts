@@ -13,7 +13,7 @@ import { newMessageId } from "../../email/outbox";
 import { mailErrorMessage } from "../../email/errors";
 import { reserveSendSlot, retryAt } from "../../email/throttle";
 import { resolveSender, sendMessage, type Sender } from "../../email/transport";
-import { notify } from "../notifications/notify";
+import { notify } from "../../core/notify";
 import { suppressionsOf } from "./audience";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";

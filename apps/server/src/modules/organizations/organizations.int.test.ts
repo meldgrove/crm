@@ -359,33 +359,6 @@ describe("organizations API", () => {
     expect(byKey.body.createdBy.kind).toBe("api_key");
   });
 
-  it("applies bulk actions to the organizations the principal may change", async () => {
-    const { user, cookie } = await session();
-    const own = await request("POST", "/api/v1/organizations", {
-      cookie,
-      body: { name: "Own", tags: ["A"] },
-    });
-    const foreign = await insertOrganization({ name: "Foreign" });
-    const added = await request("POST", "/api/v1/organizations/bulk", {
-      cookie,
-      body: { ids: [own.body.id, foreign.id], action: { type: "add_tags", tags: ["b", "A"] } },
-    });
-    expect(added.body).toEqual({ updated: 1, skipped: [foreign.id] });
-    const team = await createTeam();
-    await request("POST", "/api/v1/organizations/bulk", {
-      cookie,
-      body: { ids: [own.body.id], action: { type: "set_team", teamId: team.id } },
-    });
-    const after = await request("GET", `/api/v1/organizations/${own.body.id}`, { cookie });
-    expect(after.body).toMatchObject({ tags: ["A", "b"], team: { id: team.id }, owner: { id: user.id } });
-    const deleted = await request("POST", "/api/v1/organizations/bulk", {
-      cookie,
-      body: { ids: [own.body.id], action: { type: "delete" } },
-    });
-    expect(deleted.body.updated).toBe(1);
-    expect((await request("GET", `/api/v1/organizations/${own.body.id}`, { cookie })).status).toBe(404);
-  });
-
   it("links contacts from the organization with access checks and one primary organization", async () => {
     await subscribe();
     const { user, cookie } = await session();

@@ -25,7 +25,7 @@ import { conflict, fieldError, forbidden, notFound, validationError } from "../.
 import { loadCustomDefinitions } from "../../records/fields";
 import { cleanTagNames } from "../../records/tags";
 import { config } from "../../config";
-import { notifyOwnerChange } from "../notifications/notify";
+import { notifyOwnerChange } from "../../core/notify";
 import {
   activeFields,
   mergeFields,

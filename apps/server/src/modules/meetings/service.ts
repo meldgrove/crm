@@ -30,17 +30,20 @@ import { emitEvent } from "../../core/events";
 import { refreshSearchText } from "../../core/search-text";
 import { sanitizeRichText } from "../../core/sanitize";
 import { assertFieldsWritable } from "../../access/fields";
-import {
-  filterAccessible,
-  loadGrants,
-  requireAccess,
-  SHAREABLE_TABLES,
-  visibleWhere,
-} from "../../access/records";
-import { levelFor, roleAllows } from "../../access/rule";
-import { conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
+import { requireAccess, SHAREABLE_TABLES, visibleWhere } from "../../access/records";
+import { conflict, fieldError, forbidden, notFound } from "../../http/errors";
 import { readableBy } from "../../records/sql";
-import { notifyOwnerChange } from "../notifications/notify";
+import {
+  assertOwnerAndTeam,
+  bulkRecords,
+  deleteRecord,
+  levelOnRecord,
+  requireRecordWriter,
+  restoreRecord,
+  type RecordWriter,
+} from "../../records/lifecycle";
+import { meetingType } from "../../records/types/meeting";
+import { notifyOwnerChange } from "../../core/notify";
 import { syncMeetingActivities } from "./activities";
 
 /**
@@ -53,7 +56,6 @@ import { syncMeetingActivities } from "./activities";
 export type MeetingRow = typeof meetings.$inferSelect;
 type MeetingValues = Partial<typeof meetings.$inferInsert>;
 
-const WRITE_SCOPE = "meetings:write" as const;
 const READ_SCOPE = "meetings:read" as const;
 
 // ── Representation ───────────────────────────────────────────────────────
@@ -171,15 +173,6 @@ export async function loadMeetingRow(
   return row;
 }
 
-/** The access level on a meeting, deleted ones included (for restore and administrators). */
-async function levelOnAnyMeeting(db: DbOrTx, principal: Principal, row: MeetingRow) {
-  return levelFor(principal, {
-    ownerId: row.ownerId,
-    teamId: row.teamId,
-    grants: await loadGrants(db, "meeting", row.id),
-  });
-}
-
 /** `GET /meetings/{id}`. Administrators can also read deleted meetings. */
 export async function getMeeting(ctx: ServiceContext, id: string): Promise<Meeting> {
   requireScope(ctx, READ_SCOPE);
@@ -191,8 +184,7 @@ export async function getMeeting(ctx: ServiceContext, id: string): Promise<Meeti
 // ── Validation ───────────────────────────────────────────────────────────
 
 export function requireWriter(ctx: ServiceContext) {
-  requireScope(ctx, WRITE_SCOPE);
-  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
+  requireRecordWriter(ctx, "meeting");
 }
 
 const cleanText = (value: string | null | undefined) =>
@@ -250,29 +242,6 @@ function coreValues(input: MeetingCreate | MeetingPatch): MeetingValues {
   if (input.ownerId !== undefined) values.ownerId = input.ownerId;
   if (input.teamId !== undefined) values.teamId = input.teamId;
   return values;
-}
-
-async function assertOwnerAndTeam(
-  db: DbOrTx,
-  ownerId: string | null | undefined,
-  teamId: string | null | undefined,
-) {
-  const fields: Record<string, string[]> = {};
-  if (ownerId) {
-    const [owner] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, ownerId), eq(users.isActive, true)));
-    if (!owner) fields.ownerId = ["Choose an active user"];
-  }
-  if (teamId) {
-    const [team] = await db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
-    if (!team) fields.teamId = ["Choose a team that is not archived"];
-  }
-  if (Object.keys(fields).length > 0) throw validationError(fields);
 }
 
 /** Ids among `ids` the principal can read, read in the caller's transaction. */
@@ -403,7 +372,7 @@ export async function createMeeting(ctx: ServiceContext, input: MeetingCreate): 
     await emitEvent(tx, "meeting.created", await eventRepresentation(tx, meeting));
     return meeting;
   });
-  const level = await levelOnAnyMeeting(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "meeting", row);
   return presentMeeting(ctx.db, ctx.principal, row, level ?? "read");
 }
 
@@ -459,113 +428,39 @@ export async function updateMeeting(ctx: ServiceContext, id: string, patch: Meet
     return meeting;
   });
   // A new owner or team can change what the principal holds.
-  const after = await levelOnAnyMeeting(ctx.db, ctx.principal, row);
+  const after = await levelOnRecord(ctx.db, ctx.principal, "meeting", row);
   return presentMeeting(ctx.db, ctx.principal, row, after ?? "read");
 }
 
-// ── Delete and restore ───────────────────────────────────────────────────
+// ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
 
-async function deleteWithEvent(tx: DbOrTx, ctx: ServiceContext, id: string) {
-  const actorNow = actorOf(ctx.principal);
-  const [row] = await tx
-    .update(meetings)
-    .set({ deletedAt: new Date(), version: sql`${meetings.version} + 1`, ...updatedByColumns(actorNow) })
-    .where(and(eq(meetings.id, id), isNull(meetings.deletedAt)))
-    .returning();
-  if (!row) throw notFound();
-  await syncMeetingActivities(tx, row, actorNow);
-  await audit(tx, ctx, { action: "delete", entityType: "meeting", entityId: id });
-  await emitEvent(tx, "meeting.deleted", await eventRepresentation(tx, row));
-}
+const meetingWriter: RecordWriter<MeetingRow> = {
+  definition: meetingType,
+  lock: (db, id, options) => loadMeetingRow(db, id, { ...options, forUpdate: true }),
+  representation: eventRepresentation,
+  title: (row) => row.title,
+  // Its timeline entries on linked records go with it and come back with it.
+  afterDelete: (tx, row, actor) => syncMeetingActivities(tx, row, actor),
+  afterRestore: (tx, row, actor) => syncMeetingActivities(tx, row, actor),
+};
 
 /** `DELETE /meetings/{id}`: soft delete (manage access); its timeline entries on linked records go too. */
-export async function deleteMeeting(ctx: ServiceContext, id: string): Promise<void> {
-  requireWriter(ctx);
-  await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "meeting", id, "manage", tx);
-    await deleteWithEvent(tx, ctx, id);
-  });
+export function deleteMeeting(ctx: ServiceContext, id: string): Promise<void> {
+  return deleteRecord(ctx, meetingWriter, id);
 }
 
 /** `POST /meetings/{id}/restore`: brings a deleted meeting back (manage access on the deleted record). */
 export async function restoreMeeting(ctx: ServiceContext, id: string): Promise<Meeting> {
-  requireWriter(ctx);
-  const actorNow = actorOf(ctx.principal);
-  const row = await ctx.db.transaction(async (tx) => {
-    const current = await loadMeetingRow(tx, id, { includeDeleted: true, forUpdate: true });
-    const level = await levelOnAnyMeeting(tx, ctx.principal, current);
-    if (!level) throw notFound();
-    if (!levelAtLeast(level, "manage")) throw forbidden();
-    if (!current.deletedAt) return current;
-    const [restored] = await tx
-      .update(meetings)
-      .set({ deletedAt: null, version: current.version + 1, ...updatedByColumns(actorNow) })
-      .where(eq(meetings.id, id))
-      .returning();
-    await refreshSearchText(tx, "meeting", [id]);
-    await syncMeetingActivities(tx, restored!, actorNow);
-    await audit(tx, ctx, { action: "restore", entityType: "meeting", entityId: id });
-    await emitEvent(tx, "meeting.updated", await eventRepresentation(tx, restored!));
-    return restored!;
-  });
+  const row = await restoreRecord(ctx, meetingWriter, id);
   return presentMeeting(ctx.db, ctx.principal, row, "manage");
 }
-
-// ── Bulk ─────────────────────────────────────────────────────────────────
 
 /**
  * `POST /meetings/bulk`: owner, team and delete need manage access;
  * meetings without it are skipped. Meetings have no tags.
  */
-export async function bulkMeetings(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
-  requireWriter(ctx);
-  const action = input.action;
-  if (action.type === "add_tags" || action.type === "remove_tags") {
-    throw fieldError("action", "Meetings have no tags");
-  }
-  const ids = unique(input.ids);
-  const fieldKey = action.type === "set_owner" ? "ownerId" : action.type === "set_team" ? "teamId" : null;
-  if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, "meeting", [fieldKey]);
-  const allowed = await filterAccessible(ctx, "meeting", ids, "manage");
-  const actorNow = actorOf(ctx.principal);
-  let updated = 0;
-  await ctx.db.transaction(async (tx) => {
-    if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
-    if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
-    for (const id of ids) {
-      if (!allowed.has(id)) continue;
-      updated++;
-      if (action.type === "delete") {
-        await deleteWithEvent(tx, ctx, id);
-        continue;
-      }
-      const current = await loadMeetingRow(tx, id, { forUpdate: true });
-      const values: MeetingValues =
-        action.type === "set_owner" ? { ownerId: action.ownerId } : { teamId: action.teamId };
-      const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-      if (Object.keys(changes).length === 0) continue;
-      const [row] = await tx
-        .update(meetings)
-        .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-        .where(eq(meetings.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        action: "update",
-        entityType: "meeting",
-        entityId: id,
-        changes: { ...changes, bulk: true },
-      });
-      await notifyOwnerChange(tx, ctx, {
-        entityType: "meeting",
-        entityId: id,
-        title: row!.title,
-        previousOwnerId: current.ownerId,
-        newOwnerId: row!.ownerId,
-      });
-      await emitEvent(tx, "meeting.updated", await eventRepresentation(tx, row!));
-    }
-  });
-  return { updated, skipped: ids.filter((id) => !allowed.has(id)) };
+export function bulkMeetings(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
+  return bulkRecords(ctx, meetingWriter, input);
 }
 
 // ── Participants and organizations ───────────────────────────────────────

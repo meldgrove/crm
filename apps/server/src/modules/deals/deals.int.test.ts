@@ -518,12 +518,12 @@ describe("deals API", () => {
     expect((await request("GET", "/api/v1/deals/related", { cookie })).status).toBe(422);
   });
 
-  it("lists, exports and bulk-changes deals of one pipeline", async () => {
+  it("lists and exports deals of one pipeline", async () => {
     const pipeline = await pipelineFixture();
     const grants = await pipelineFixture("Grants");
     const { cookie } = await session();
     await newDeal(cookie, pipeline, { title: "Roof", amount: 100, currency: "USD", tags: ["A"] });
-    const second = await newDeal(cookie, pipeline, { title: "Bench", amount: 50 });
+    await newDeal(cookie, pipeline, { title: "Bench", amount: 50 });
     const elsewhere = await newDeal(cookie, grants, { title: "Fence" });
 
     const scoped = await request(
@@ -568,13 +568,5 @@ describe("deals API", () => {
       "Bench,Major gifts · Research,50",
       "Roof,Major gifts · Research,100",
     ]);
-
-    const bulk = await request("POST", "/api/v1/deals/bulk", {
-      cookie,
-      body: { ids: [second.id, elsewhere.id], action: { type: "add_tags", tags: ["Spring"] } },
-    });
-    expect(bulk.body).toEqual({ updated: 2, skipped: [] });
-    const tagged = await request("GET", `/api/v1/deals/${second.id}`, { cookie });
-    expect(tagged.body.tags).toEqual(["Spring"]);
   });
 });

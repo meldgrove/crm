@@ -43,15 +43,25 @@ import { getSettings } from "../../core/settings";
 import { sanitizeRichText } from "../../core/sanitize";
 import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
-import { filterAccessible, loadGrants, requireAccess } from "../../access/records";
-import { accessWhere, levelFor, roleAllows } from "../../access/rule";
-import { AppError, conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
+import { requireAccess } from "../../access/records";
+import { accessWhere } from "../../access/rule";
+import { AppError, conflict, fieldError, forbidden, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { isValidTimeZone } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
-import { notifyOwnerChange } from "../notifications/notify";
+import {
+  assertOwnerAndTeam,
+  bulkRecords,
+  deleteRecord,
+  levelOnRecord,
+  requireRecordWriter,
+  restoreRecord,
+  type RecordWriter,
+} from "../../records/lifecycle";
+import { eventType } from "../../records/types/event";
+import { notifyOwnerChange } from "../../core/notify";
 import { promoteWaitlisted } from "./capacity";
 import { eventPublicUrl } from "./links";
 import {
@@ -73,7 +83,6 @@ import {
 type EventValues = Partial<typeof events.$inferInsert>;
 
 export const READ_SCOPE = "events:read" as const;
-export const WRITE_SCOPE = "events:write" as const;
 
 // ── Representation ───────────────────────────────────────────────────────
 
@@ -211,14 +220,6 @@ export function eventRepresentation(db: DbOrTx, row: EventRow): Promise<Event> {
   return presentEvent(db, systemPrincipal(), row, "manage");
 }
 
-async function levelOnAnyEvent(db: DbOrTx, principal: Principal, row: EventRow): Promise<AccessLevel | null> {
-  return levelFor(principal, {
-    ownerId: row.ownerId,
-    teamId: row.teamId,
-    grants: await loadGrants(db, "event", row.id),
-  });
-}
-
 /** `GET /events/{id}`. Administrators can also read deleted events. */
 export async function getEvent(ctx: ServiceContext, id: string): Promise<Event> {
   requireScope(ctx, READ_SCOPE);
@@ -230,8 +231,7 @@ export async function getEvent(ctx: ServiceContext, id: string): Promise<Event> 
 // ── Validation ───────────────────────────────────────────────────────────
 
 export function requireWriter(ctx: ServiceContext) {
-  requireScope(ctx, WRITE_SCOPE);
-  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
+  requireRecordWriter(ctx, "event");
 }
 
 const cleanText = (value: string | null | undefined) =>
@@ -333,29 +333,6 @@ async function assertSlugFree(db: DbOrTx, slug: string, exceptId?: string) {
       slug: ["Another event uses this address"],
     });
   }
-}
-
-async function assertOwnerAndTeam(
-  db: DbOrTx,
-  ownerId: string | null | undefined,
-  teamId: string | null | undefined,
-) {
-  const fields: Record<string, string[]> = {};
-  if (ownerId) {
-    const [owner] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, ownerId), eq(users.isActive, true)));
-    if (!owner) fields.ownerId = ["Choose an active user"];
-  }
-  if (teamId) {
-    const [team] = await db
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
-    if (!team) fields.teamId = ["Choose a team that is not archived"];
-  }
-  if (Object.keys(fields).length > 0) throw validationError(fields);
 }
 
 const isEmptyValue = (value: unknown) =>
@@ -470,7 +447,7 @@ export async function createEvent(ctx: ServiceContext, input: EventCreate): Prom
       return created!;
     }),
   );
-  const level = await levelOnAnyEvent(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "event", row);
   return presentEvent(ctx.db, ctx.principal, row, level ?? "read");
 }
 
@@ -542,7 +519,7 @@ export async function updateEvent(ctx: ServiceContext, id: string, patch: EventP
       return updated!;
     }),
   );
-  const after = await levelOnAnyEvent(ctx.db, ctx.principal, row);
+  const after = await levelOnRecord(ctx.db, ctx.principal, "event", row);
   return presentEvent(ctx.db, ctx.principal, row, after ?? "read");
 }
 
@@ -636,35 +613,30 @@ export async function setEventStatus(
     await emitEvent(tx, "event.updated", await eventRepresentation(tx, updated!));
     return updated!;
   });
-  const level = await levelOnAnyEvent(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "event", row);
   return presentEvent(ctx.db, ctx.principal, row, level ?? "read");
 }
 
-// ── Delete and restore ───────────────────────────────────────────────────
+// ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
 
-async function softDelete(tx: DbOrTx, ctx: ServiceContext, id: string) {
-  const [row] = await tx
-    .update(events)
-    .set({
-      deletedAt: new Date(),
-      version: sql`${events.version} + 1`,
-      ...updatedByColumns(actorOf(ctx.principal)),
-    })
-    .where(and(eq(events.id, id), isNull(events.deletedAt)))
-    .returning();
-  if (!row) throw notFound();
-  await stopPendingMail(tx, id, "The event was deleted");
-  await audit(tx, ctx, { action: "delete", entityType: "event", entityId: id });
-  await emitEvent(tx, "event.deleted", await eventRepresentation(tx, row));
-}
+const eventWriter: RecordWriter<EventRow> = {
+  definition: eventType,
+  // `no key update`, as everywhere for events: registrations can still be inserted.
+  lock: (db, id, options) => loadEventRow(db, id, { ...options, lock: true }),
+  representation: eventRepresentation,
+  title: (row) => row.title,
+  afterDelete: (tx, row) => stopPendingMail(tx, row.id, "The event was deleted"),
+  // When another event took its address meanwhile, the restored one gets a free variant.
+  beforeRestore: async (tx, row) => {
+    await lockSlugs(tx);
+    const slug = (await slugTaken(tx, row.slug, row.id)) ? await freeSlug(tx, row.slug, row.id) : row.slug;
+    return { values: { slug }, changes: slug !== row.slug ? { slug: [row.slug, slug] } : {} };
+  },
+};
 
 /** `DELETE /events/{id}`: soft delete (manage access). Pending emails and invitations stop. */
-export async function deleteEvent(ctx: ServiceContext, id: string): Promise<void> {
-  requireWriter(ctx);
-  await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "event", id, "manage", tx);
-    await softDelete(tx, ctx, id);
-  });
+export function deleteEvent(ctx: ServiceContext, id: string): Promise<void> {
+  return deleteRecord(ctx, eventWriter, id);
 }
 
 /**
@@ -672,112 +644,16 @@ export async function deleteEvent(ctx: ServiceContext, id: string): Promise<void
  * another event took its address meanwhile, the restored one gets a free variant.
  */
 export async function restoreEvent(ctx: ServiceContext, id: string): Promise<Event> {
-  requireWriter(ctx);
-  const row = await ctx.db.transaction(async (tx) => {
-    const current = await loadEventRow(tx, id, { includeDeleted: true, lock: true });
-    const level = await levelOnAnyEvent(tx, ctx.principal, current);
-    if (!level) throw notFound();
-    if (!levelAtLeast(level, "manage")) throw forbidden();
-    if (!current.deletedAt) return current;
-    await lockSlugs(tx);
-    const slug = (await slugTaken(tx, current.slug, id))
-      ? await freeSlug(tx, current.slug, id)
-      : current.slug;
-    const [restored] = await tx
-      .update(events)
-      .set({
-        deletedAt: null,
-        slug,
-        version: current.version + 1,
-        ...updatedByColumns(actorOf(ctx.principal)),
-      })
-      .where(eq(events.id, id))
-      .returning();
-    await refreshSearchText(tx, "event", [id]);
-    await audit(tx, ctx, {
-      action: "restore",
-      entityType: "event",
-      entityId: id,
-      changes: slug !== current.slug ? { slug: [current.slug, slug] } : {},
-    });
-    await emitEvent(tx, "event.updated", await eventRepresentation(tx, restored!));
-    return restored!;
-  });
+  const row = await restoreRecord(ctx, eventWriter, id);
   return presentEvent(ctx.db, ctx.principal, row, "manage");
 }
-
-// ── Bulk ─────────────────────────────────────────────────────────────────
 
 /**
  * `POST /events/bulk`: tags need write access, owner, team and delete need
  * manage access. Events without that access are skipped.
  */
-export async function bulkEvents(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
-  requireWriter(ctx);
-  const ids = [...new Set(input.ids)];
-  const action = input.action;
-  const needs: AccessLevel = action.type === "add_tags" || action.type === "remove_tags" ? "write" : "manage";
-  const fieldKey =
-    action.type === "set_owner"
-      ? "ownerId"
-      : action.type === "set_team"
-        ? "teamId"
-        : action.type === "delete"
-          ? null
-          : "tags";
-  if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, "event", [fieldKey]);
-  const allowed = await filterAccessible(ctx, "event", ids, needs);
-  const actorNow = actorOf(ctx.principal);
-  let updated = 0;
-  await ctx.db.transaction(async (tx) => {
-    if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
-    if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
-    const tagNames = action.type === "add_tags" ? await ensureTags(tx, action.tags) : [];
-    for (const id of ids) {
-      if (!allowed.has(id)) continue;
-      if (action.type === "delete") {
-        await softDelete(tx, ctx, id);
-        updated++;
-        continue;
-      }
-      const current = await lockEvent(tx, id);
-      const values: EventValues = {};
-      if (action.type === "add_tags") {
-        const lower = new Set(current.tags.map((tag) => tag.toLowerCase()));
-        values.tags = [...current.tags, ...tagNames.filter((tag) => !lower.has(tag.toLowerCase()))];
-      } else if (action.type === "remove_tags") {
-        const remove = new Set(action.tags.map((tag) => tag.trim().toLowerCase()));
-        values.tags = current.tags.filter((tag) => !remove.has(tag.toLowerCase()));
-      } else if (action.type === "set_owner") {
-        values.ownerId = action.ownerId;
-      } else {
-        values.teamId = action.teamId;
-      }
-      const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-      updated++;
-      if (Object.keys(changes).length === 0) continue;
-      const [row] = await tx
-        .update(events)
-        .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-        .where(eq(events.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        action: "update",
-        entityType: "event",
-        entityId: id,
-        changes: { ...changes, bulk: true },
-      });
-      await notifyOwnerChange(tx, ctx, {
-        entityType: "event",
-        entityId: id,
-        title: row!.title,
-        previousOwnerId: current.ownerId,
-        newOwnerId: row!.ownerId,
-      });
-      await emitEvent(tx, "event.updated", await eventRepresentation(tx, row!));
-    }
-  });
-  return { updated, skipped: ids.filter((id) => !allowed.has(id)) };
+export function bulkEvents(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
+  return bulkRecords(ctx, eventWriter, input);
 }
 
 // ── Copy ─────────────────────────────────────────────────────────────────
@@ -863,7 +739,7 @@ export async function cloneEvent(ctx: ServiceContext, id: string, input: EventCl
     await emitEvent(tx, "event.created", await eventRepresentation(tx, created!));
     return created!;
   });
-  const level = await levelOnAnyEvent(ctx.db, ctx.principal, row);
+  const level = await levelOnRecord(ctx.db, ctx.principal, "event", row);
   return presentEvent(ctx.db, ctx.principal, row, level ?? "read");
 }
 

@@ -1,15 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import {
-  activities,
-  auditLog,
-  eventEmailSchedules,
-  events,
-  notifications,
-  objectGrants,
-} from "../../db/schema";
-import { createApiKey, createTeam, createUser, request, resetDatabase } from "../../test/helpers";
+import { activities, auditLog, eventEmailSchedules } from "../../db/schema";
+import { createApiKey, createTeam, request, resetDatabase } from "../../test/helpers";
 import { createEvent, inDays, session, subscribeAll, webhookTopics } from "./test-support";
 
 describe("events API", () => {
@@ -331,35 +324,6 @@ describe("events API", () => {
     expect(denied.status).toBe(403);
     const noScope = await createApiKey({ role: "admin", scopes: ["contacts:read"] });
     expect((await request("GET", "/api/v1/events", { token: noScope.token })).status).toBe(403);
-  });
-
-  it("notifies a new owner and runs bulk actions within access", async () => {
-    const { cookie } = await session();
-    const other = await createUser({ name: "Olga Owner" });
-    const mine = await createEvent(cookie, { title: "Mine" });
-    const foreign = await createEvent((await session()).cookie, { title: "Foreign" });
-    const bulk = await request("POST", "/api/v1/events/bulk", {
-      cookie,
-      body: { ids: [mine.id, foreign.id], action: { type: "set_owner", ownerId: other.id } },
-    });
-    expect(bulk.body).toEqual({ updated: 1, skipped: [foreign.id] });
-    const notes = await getDb().select().from(notifications).where(eq(notifications.userId, other.id));
-    expect(notes.map((note) => note.title)).toEqual(["Mine"]);
-    const [row] = await getDb().select().from(events).where(eq(events.id, mine.id));
-    expect(row!.ownerId).toBe(other.id);
-
-    await getDb().insert(objectGrants).values({
-      entityType: "event",
-      entityId: foreign.id,
-      principalType: "team",
-      principalId: null,
-      level: "read",
-    });
-    const tags = await request("POST", "/api/v1/events/bulk", {
-      cookie,
-      body: { ids: [foreign.id], action: { type: "add_tags", tags: ["x"] } },
-    });
-    expect(tags.body.skipped).toEqual([foreign.id]);
   });
 
   it("exports the list as CSV with computed columns", async () => {

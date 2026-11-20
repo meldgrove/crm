@@ -1,0 +1,298 @@
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
+import type { BulkAction, BulkResult } from "@crm/shared/api/records";
+import type { Actor } from "@crm/shared/attribution";
+import type { RecordType } from "@crm/shared/entities";
+import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
+import type { DbOrTx } from "../db/client";
+import { teams, users } from "../db/schema";
+import { actorOf, updatedByColumns, type Principal } from "../auth/principal";
+import { assertFieldsWritable } from "../access/fields";
+import { filterAccessible, loadGrants, requireAccess } from "../access/records";
+import { levelFor, roleAllows } from "../access/rule";
+import { requireScope, type ServiceContext } from "../core/context";
+import { audit, diff } from "../core/audit";
+import { emitEvent } from "../core/events";
+import { notifyOwnerChange } from "../core/notify";
+import { refreshSearchText } from "../core/search-text";
+import { fieldError, forbidden, notFound, validationError } from "../http/errors";
+import type { RecordTypeDefinition } from "./definition";
+import { TYPE_SCOPES } from "./scopes";
+import { ensureTags } from "./tags";
+
+/**
+ * The lifecycle of core records: delete, restore and bulk actions for every
+ * record type, each in one transaction with its access check, version bump,
+ * attribution, audit entry, owner notification and webhook event.
+ *
+ * A record module describes its type with a `RecordWriter` and passes it in;
+ * the writer's hooks carry the rules only one type has (an event's address,
+ * a meeting's timeline entries, a contact's email addresses).
+ */
+
+/** The columns the lifecycle reads on every record row. */
+export type LifecycleRow = {
+  id: string;
+  ownerId: string | null;
+  teamId: string | null;
+  version: number;
+  deletedAt: Date | null;
+};
+
+export type RecordWriter<Row extends LifecycleRow> = {
+  definition: RecordTypeDefinition;
+  /** The row, locked for the rest of the transaction; 404 when missing or deleted (unless `includeDeleted`). */
+  lock: (db: DbOrTx, id: string, options?: { includeDeleted?: boolean }) => Promise<Row>;
+  /** The record as webhooks carry it. */
+  representation: (db: DbOrTx, row: Row) => Promise<Record<string, unknown>>;
+  /** The record's name or title, for owner notifications. */
+  title: (row: Row) => string;
+  /** After the row is marked deleted, before its audit entry. */
+  afterDelete?: (tx: DbOrTx, row: Row, actor: Actor) => Promise<void>;
+  /** Before a deleted row comes back: checks, more columns to set, and changes for the audit entry. */
+  beforeRestore?: (
+    tx: DbOrTx,
+    row: Row,
+  ) => Promise<{ values?: Record<string, unknown>; changes?: Record<string, unknown> } | void>;
+  /** After the restored row and its search text are written, before its audit entry. */
+  afterRestore?: (tx: DbOrTx, row: Row, actor: Actor) => Promise<void>;
+};
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Changes the row with the columns in `values` and returns it. */
+async function writeRow<Row extends LifecycleRow>(
+  tx: DbOrTx,
+  writer: RecordWriter<Row>,
+  values: Record<string, unknown>,
+  where: SQL | undefined,
+): Promise<Row | undefined> {
+  const { table } = writer.definition;
+  const rows = await tx
+    .update(table)
+    .set(values as PgUpdateSetSource<typeof table>)
+    .where(where)
+    .returning();
+  return rows[0] as Row | undefined;
+}
+
+// ── Shared checks ────────────────────────────────────────────────────────
+
+/** API keys need the type's write scope; viewers can't change records. */
+export function requireRecordWriter(ctx: ServiceContext, type: RecordType) {
+  requireScope(ctx, TYPE_SCOPES[type].write);
+  if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
+}
+
+/** The access level on a record, deleted ones included (for restore and administrators). */
+export async function levelOnRecord(
+  db: DbOrTx,
+  principal: Principal,
+  type: RecordType,
+  row: Pick<LifecycleRow, "id" | "ownerId" | "teamId">,
+): Promise<AccessLevel | null> {
+  return levelFor(principal, {
+    ownerId: row.ownerId,
+    teamId: row.teamId,
+    grants: await loadGrants(db, type, row.id),
+  });
+}
+
+/** A new owner must be an active user, a new team one that is not archived. */
+export async function assertOwnerAndTeam(
+  db: DbOrTx,
+  ownerId: string | null | undefined,
+  teamId: string | null | undefined,
+) {
+  const fields: Record<string, string[]> = {};
+  if (ownerId) {
+    const [owner] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, ownerId), eq(users.isActive, true)));
+    if (!owner) fields.ownerId = ["Choose an active user"];
+  }
+  if (teamId) {
+    const [team] = await db
+      .select({ id: teams.id })
+      .from(teams)
+      .where(and(eq(teams.id, teamId), isNull(teams.archivedAt)));
+    if (!team) fields.teamId = ["Choose a team that is not archived"];
+  }
+  if (Object.keys(fields).length > 0) throw validationError(fields);
+}
+
+// ── Delete ───────────────────────────────────────────────────────────────
+
+/**
+ * Marks an active record deleted and writes its audit entry (`changes`, e.g.
+ * what it was merged into); 404 when it is not active. Sends no webhook:
+ * callers send `<type>.deleted` or their own event. Returns the deleted row.
+ */
+export async function markDeleted<Row extends LifecycleRow>(
+  tx: DbOrTx,
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  id: string,
+  changes?: Record<string, unknown>,
+): Promise<Row> {
+  const { table } = writer.definition;
+  const actor = actorOf(ctx.principal);
+  const row = await writeRow(
+    tx,
+    writer,
+    { deletedAt: new Date(), version: sql`${table.version} + 1`, ...updatedByColumns(actor) },
+    and(eq(table.id, id), isNull(table.deletedAt)),
+  );
+  if (!row) throw notFound();
+  await writer.afterDelete?.(tx, row, actor);
+  await audit(tx, ctx, { action: "delete", entityType: writer.definition.type, entityId: id, changes });
+  return row;
+}
+
+async function deleteWithEvent<Row extends LifecycleRow>(
+  tx: DbOrTx,
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  id: string,
+) {
+  const row = await markDeleted(tx, ctx, writer, id);
+  await emitEvent(tx, `${writer.definition.type}.deleted`, await writer.representation(tx, row));
+}
+
+/** `DELETE /<records>/{id}`: soft delete (manage access). */
+export async function deleteRecord<Row extends LifecycleRow>(
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  id: string,
+): Promise<void> {
+  const { type } = writer.definition;
+  requireRecordWriter(ctx, type);
+  await ctx.db.transaction(async (tx) => {
+    await requireAccess(ctx, type, id, "manage", tx);
+    await deleteWithEvent(tx, ctx, writer, id);
+  });
+}
+
+// ── Restore ──────────────────────────────────────────────────────────────
+
+/**
+ * `POST /<records>/{id}/restore`: brings a deleted record back (manage access
+ * on the deleted record). Returns the row; a record that is not deleted is
+ * returned unchanged.
+ */
+export async function restoreRecord<Row extends LifecycleRow>(
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  id: string,
+): Promise<Row> {
+  const { type } = writer.definition;
+  requireRecordWriter(ctx, type);
+  return ctx.db.transaction(async (tx) => {
+    const current = await writer.lock(tx, id, { includeDeleted: true });
+    const level = await levelOnRecord(tx, ctx.principal, type, current);
+    if (!level) throw notFound();
+    if (!levelAtLeast(level, "manage")) throw forbidden();
+    if (!current.deletedAt) return current;
+    const extra = (await writer.beforeRestore?.(tx, current)) ?? {};
+    const actor = actorOf(ctx.principal);
+    const restored = await writeRow(
+      tx,
+      writer,
+      { deletedAt: null, ...extra.values, version: current.version + 1, ...updatedByColumns(actor) },
+      eq(writer.definition.table.id, id),
+    );
+    await refreshSearchText(tx, type, [id]);
+    await writer.afterRestore?.(tx, restored!, actor);
+    await audit(tx, ctx, { action: "restore", entityType: type, entityId: id, changes: extra.changes });
+    await emitEvent(tx, `${type}.updated`, await writer.representation(tx, restored!));
+    return restored!;
+  });
+}
+
+// ── Bulk ─────────────────────────────────────────────────────────────────
+
+/**
+ * `POST /<records>/bulk`: tags need write access, owner, team and delete need
+ * manage access. Records without that access are skipped. Types without a
+ * `tags` field refuse tag actions.
+ */
+export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }>(
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  input: BulkAction,
+): Promise<BulkResult> {
+  const { definition } = writer;
+  const { type, table } = definition;
+  requireRecordWriter(ctx, type);
+  const action = input.action;
+  const tagAction = action.type === "add_tags" || action.type === "remove_tags";
+  if (tagAction && !definition.fields.some((field) => field.key === "tags")) {
+    throw fieldError("action", `${capitalized(definition.noun.other)} have no tags`);
+  }
+  const ids = [...new Set(input.ids)];
+  const needs: AccessLevel = tagAction ? "write" : "manage";
+  const fieldKey =
+    action.type === "set_owner"
+      ? "ownerId"
+      : action.type === "set_team"
+        ? "teamId"
+        : action.type === "delete"
+          ? null
+          : "tags";
+  if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, type, [fieldKey]);
+  const allowed = await filterAccessible(ctx, type, ids, needs);
+  const actor = actorOf(ctx.principal);
+  let updated = 0;
+  await ctx.db.transaction(async (tx) => {
+    if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
+    if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
+    const tagNames = action.type === "add_tags" ? await ensureTags(tx, action.tags) : [];
+    for (const id of ids) {
+      if (!allowed.has(id)) continue;
+      if (action.type === "delete") {
+        await deleteWithEvent(tx, ctx, writer, id);
+        updated++;
+        continue;
+      }
+      const current = await writer.lock(tx, id);
+      const values: Record<string, unknown> = {};
+      if (action.type === "add_tags") {
+        const tags = current.tags ?? [];
+        const lower = new Set(tags.map((tag) => tag.toLowerCase()));
+        values.tags = [...tags, ...tagNames.filter((tag) => !lower.has(tag.toLowerCase()))];
+      } else if (action.type === "remove_tags") {
+        const remove = new Set(action.tags.map((tag) => tag.trim().toLowerCase()));
+        values.tags = (current.tags ?? []).filter((tag) => !remove.has(tag.toLowerCase()));
+      } else if (action.type === "set_owner") {
+        values.ownerId = action.ownerId;
+      } else {
+        values.teamId = action.teamId;
+      }
+      const changes = diff(current as unknown as Record<string, unknown>, values);
+      updated++;
+      if (Object.keys(changes).length === 0) continue;
+      const row = (await writeRow(
+        tx,
+        writer,
+        { ...values, version: current.version + 1, ...updatedByColumns(actor) },
+        eq(table.id, id),
+      ))!;
+      await audit(tx, ctx, {
+        action: "update",
+        entityType: type,
+        entityId: id,
+        changes: { ...changes, bulk: true },
+      });
+      await notifyOwnerChange(tx, ctx, {
+        entityType: type,
+        entityId: id,
+        title: writer.title(row),
+        previousOwnerId: current.ownerId,
+        newOwnerId: row.ownerId,
+      });
+      await emitEvent(tx, `${type}.updated`, await writer.representation(tx, row));
+    }
+  });
+  return { updated, skipped: ids.filter((id) => !allowed.has(id)) };
+}

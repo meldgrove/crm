@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { notifications, users } from "../../db/schema";
 import { contextFor, createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
-import { notify, notifyOwnerChange } from "./notify";
+import { notify, notifyOwnerChange } from "../../core/notify";
 import { listNotifications, markRead, unreadCount } from "./service";
 
 const entity = (id = crypto.randomUUID()) => ({ type: "contact", id });
