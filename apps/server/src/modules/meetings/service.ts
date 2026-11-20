@@ -383,9 +383,10 @@ export async function createMeeting(ctx: ServiceContext, input: MeetingCreate): 
 export async function updateMeeting(ctx: ServiceContext, id: string, patch: MeetingPatch): Promise<Meeting> {
   requireWriter(ctx);
   const actorNow = actorOf(ctx.principal);
-  const values = coreValues(patch);
   const row = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "meeting", id, "write", tx);
+    // Input is checked only after access, so a meeting the caller can't see stays a 404.
+    const values = coreValues(patch);
     const current = await loadMeetingRow(tx, id, { forUpdate: true });
     if (patch.version !== undefined && patch.version !== current.version) throw staleVersion();
     const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
