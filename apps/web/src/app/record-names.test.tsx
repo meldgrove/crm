@@ -14,7 +14,7 @@ function setup(record: { itemHref: string; id: string } | null) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  const hook = renderHook(() => useRecordName(record), { wrapper });
+  const hook = renderHook(() => useRecordName(record, "(no subject)"), { wrapper });
   return { client, hook };
 }
 
@@ -35,6 +35,12 @@ describe("useRecordName", () => {
     const team = setup({ itemHref: "/admin/teams", id: ID });
     act(() => team.client.setQueryData(adminKeys.team(ID), { id: ID, name: "Volunteers" }));
     expect(team.hook.result.current).toBe("Volunteers");
+  });
+
+  it("names an email without a subject", () => {
+    const { client, hook } = setup({ itemHref: "/emails", id: ID });
+    act(() => client.setQueryData(emailKeys.detail(ID, false), { id: ID, subject: null }));
+    expect(hook.result.current).toBe("(no subject)");
   });
 
   it("has no name without a record", () => {

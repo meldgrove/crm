@@ -9,6 +9,11 @@ import { useSavedTheme, useUpdateMe } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const failure = () =>
+  new Response(JSON.stringify({ error: { code: "internal_error", message: "Try again later" } }), {
+    status: 500,
+  });
+
 function setup() {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(meQuery.queryKey, testMe());
@@ -42,6 +47,29 @@ describe("useSavedTheme", () => {
     act(() => release());
     await waitFor(() => expect(sent).toEqual(["dark", "system"]));
     await waitFor(() => expect(hook.result.current.theme[0]).toBe("system"));
+  });
+
+  it("goes back to the saved appearance when the newest choice fails, also after quick choices", async () => {
+    const calls = stubApi({ "PATCH /me": () => failure() });
+    const { client, hook, theme } = setup();
+    act(() => hook.result.current.theme[1]("dark"));
+    act(() => hook.result.current.theme[1]("system"));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(theme()).toBe("light");
+  });
+
+  it("goes back to the last saved choice when a later one fails", async () => {
+    const calls = stubApi({
+      "PATCH /me": (call) =>
+        (call.body as { preferences: { theme: string } }).preferences.theme === "dark" ? testMe() : failure(),
+    });
+    const { client, hook, theme } = setup();
+    act(() => hook.result.current.theme[1]("dark"));
+    act(() => hook.result.current.theme[1]("system"));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(theme()).toBe("dark");
   });
 });
 

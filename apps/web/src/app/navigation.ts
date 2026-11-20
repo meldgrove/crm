@@ -41,6 +41,7 @@ export const navMessages = defineMessages({
     templates: "Templates",
     edit: "Edit",
     checkIn: "Check-in",
+    noSubject: "(no subject)",
   },
   de: {
     workspace: "Arbeitsbereich",
@@ -80,6 +81,7 @@ export const navMessages = defineMessages({
     templates: "Vorlagen",
     edit: "Bearbeiten",
     checkIn: "Check-in",
+    noSubject: "(kein Betreff)",
   },
 });
 

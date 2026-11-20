@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
 import type { Theme } from "@crm/shared/preferences";
@@ -31,14 +31,22 @@ export function useUpdateMe() {
   });
 }
 
+/** Per query client: the appearance the server has, where a failed choice goes back to. */
+const savedThemes = new WeakMap<QueryClient, Theme>();
+
 /**
  * The person's appearance, saved with their other preferences (`PATCH /me`),
  * for the user menu and the Appearance card. A choice applies at once and is
- * saved in the background; one that fails to save is undone with a message.
+ * saved in the background; when the newest one fails to save, the saved one
+ * comes back, with a message.
  */
 export function useSavedTheme(): [Theme, (theme: Theme) => void] {
   const me = useMe();
   const client = useQueryClient();
+  // Counts the save that asks, too.
+  const newest = () => client.isMutating({ mutationKey: THEME_MUTATION }) <= 1;
+  const show = (theme: Theme) =>
+    client.setQueryData<Me>(meQuery.queryKey, (current) => current && withTheme(current, theme));
   const save = useMutation({
     mutationKey: THEME_MUTATION,
     // One after the other, so the last choice is the one the server keeps.
@@ -46,27 +54,26 @@ export function useSavedTheme(): [Theme, (theme: Theme) => void] {
     mutationFn: (theme: Theme) => api.patch<Me>("/me", { preferences: { theme } }),
     onMutate: async (theme) => {
       await client.cancelQueries({ queryKey: meQuery.queryKey });
-      const previous = client.getQueryData<Me>(meQuery.queryKey)?.preferences.theme;
-      client.setQueryData<Me>(meQuery.queryKey, (current) => current && withTheme(current, theme));
-      return { previous };
+      show(theme);
     },
     onSuccess: (_me, theme) => {
+      savedThemes.set(client, theme);
       // The last choice saved: keep it, also if the person was reloaded meanwhile.
-      if (client.isMutating({ mutationKey: THEME_MUTATION }) <= 1) {
-        client.setQueryData<Me>(meQuery.queryKey, (current) => current && withTheme(current, theme));
-      }
+      if (newest()) show(theme);
     },
-    onError: (error, theme, context) => {
-      // Undo it unless the person chose another one meanwhile.
-      client.setQueryData<Me>(meQuery.queryKey, (current) =>
-        current && context?.previous && current.preferences.theme === theme
-          ? withTheme(current, context.previous)
-          : current,
-      );
+    onError: (error) => {
+      const saved = savedThemes.get(client);
+      if (newest() && saved) show(saved);
       toast.error(errorMessage(error));
     },
   });
-  return [me.preferences.theme, (theme) => save.mutate(theme)];
+  const choose = (theme: Theme) => {
+    // No other choice on its way: the one shown is the one the server has.
+    const shown = client.getQueryData<Me>(meQuery.queryKey)?.preferences.theme;
+    if (shown && client.isMutating({ mutationKey: THEME_MUTATION }) === 0) savedThemes.set(client, shown);
+    save.mutate(theme);
+  };
+  return [me.preferences.theme, choose];
 }
 
 export function useSessions() {

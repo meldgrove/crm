@@ -61,7 +61,7 @@ function Frame() {
       newLabel: item.newKey ? t(item.newKey) : undefined,
     })),
   );
-  const recordName = useRecordName(recordOf(pathname, crumbItems));
+  const recordName = useRecordName(recordOf(pathname, crumbItems), t("noSubject"));
   const breadcrumbs = breadcrumbsFor(pathname, {
     items: crumbItems,
     label: t,

@@ -35,9 +35,13 @@ export function nameOf(data: unknown): string | undefined {
 
 /**
  * The name of the record a page shows, for its breadcrumbs, from the data
- * the page loaded: nothing more is fetched. Undefined until it is there.
+ * the page loaded: nothing more is fetched. Undefined until it is there;
+ * `untitled` for one without a name (an email without a subject).
  */
-export function useRecordName(record: { itemHref: string; id: string } | null): string | undefined {
+export function useRecordName(
+  record: { itemHref: string; id: string } | null,
+  untitled: string,
+): string | undefined {
   const client = useQueryClient();
   const subscribe = useCallback(
     (listener: () => void) => client.getQueryCache().subscribe(listener),
@@ -46,10 +50,8 @@ export function useRecordName(record: { itemHref: string; id: string } | null): 
   const key = record ? RECORD_QUERIES[record.itemHref]?.(record.id) : undefined;
   return useSyncExternalStore(subscribe, () => {
     if (!key) return undefined;
-    for (const [, data] of client.getQueriesData({ queryKey: key })) {
-      const name = nameOf(data);
-      if (name) return name;
-    }
-    return undefined;
+    const loaded = client.getQueriesData({ queryKey: key }).filter(([, data]) => data !== undefined);
+    if (loaded.length === 0) return undefined;
+    return loaded.map(([, data]) => nameOf(data)).find(Boolean) ?? untitled;
   });
 }
