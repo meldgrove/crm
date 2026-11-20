@@ -1,14 +1,8 @@
 import { asc, and, eq } from "drizzle-orm";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
-import {
-  emailAccounts,
-  mailingRecipients,
-  mailings,
-  objectGrants,
-  users,
-  type MailingAudience,
-} from "../../db/schema";
+import { emailAccounts, mailingRecipients, mailings, users, type MailingAudience } from "../../db/schema";
+import { grantCreatorAccess } from "../../access/records";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
@@ -88,15 +82,7 @@ export async function startMailing(
       trackClicks: input.trackClicks ?? false,
     })
     .returning();
-  if (ctx.principal.kind === "api_key") {
-    await db.insert(objectGrants).values({
-      entityType: "mailing",
-      entityId: row!.id,
-      principalType: "api_key",
-      principalId: ctx.principal.id,
-      level: "manage",
-    });
-  }
+  await grantCreatorAccess(db, ctx, "mailing", row!.id);
   await audit(db, ctx, {
     action: "create",
     entityType: "mailing",

@@ -61,7 +61,9 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   writes call `requireAccess(ctx, type, id, level)`, which answers 404 for
   invisible records. Viewers are read-only. API keys need the matching scope
   (`requireScope`); administration endpoints use `requireAdmin`/`requireUser`
-  (never API keys). Field-level restrictions: `assertFieldsWritable`.
+  (never API keys). Field-level restrictions: `assertFieldsWritable`. A
+  shareable item an API key creates gets `grantCreatorAccess` (keys own
+  nothing, so the key keeps manage access through a grant).
   Contacts shown inside other records (registrations, deal contacts,
   participants, submissions) use `readableContact`/`seesContacts`
   (`access/contacts.ts`; `readableBy` applies it), so API keys see them only

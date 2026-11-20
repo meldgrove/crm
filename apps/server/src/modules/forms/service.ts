@@ -19,7 +19,7 @@ import { formSubmissions, forms, objectGrants, teams, users } from "../../db/sch
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
-import { requireAccess, visibleWhere } from "../../access/records";
+import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { levelFor, roleAllows, type Grant } from "../../access/rule";
 import { conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
 import { loadCustomDefinitions } from "../../records/fields";
@@ -364,16 +364,7 @@ async function insertForm(
     .insert(forms)
     .values({ ...values, slug })
     .returning();
-  if (ctx.principal.kind === "api_key") {
-    // An API key owns nothing; it keeps manage access to what it created.
-    await tx.insert(objectGrants).values({
-      entityType: "form",
-      entityId: row!.id,
-      principalType: "api_key",
-      principalId: ctx.principal.id,
-      level: "manage",
-    });
-  }
+  await grantCreatorAccess(tx, ctx, "form", row!.id);
   await audit(tx, ctx, { action: "create", entityType: "form", entityId: row!.id, changes: snapshot(row!) });
   await notifyOwnerChange(tx, ctx, {
     entityType: "form",

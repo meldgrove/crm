@@ -11,7 +11,7 @@ import type { ListResponse } from "@crm/shared/api/common";
 import type { DbOrTx } from "../../db/client";
 import { emailTemplates, objectGrants, teams, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
-import { requireAccess, visibleWhere } from "../../access/records";
+import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { levelFor, type Grant } from "../../access/rule";
 import { audit, diff } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
@@ -179,16 +179,7 @@ export async function createTemplate(
         teamId: input.teamId ?? null,
       })
       .returning();
-    if (ctx.principal.kind === "api_key") {
-      // An API key owns nothing; it keeps manage access to what it created.
-      await tx.insert(objectGrants).values({
-        entityType: "email_template",
-        entityId: row!.id,
-        principalType: "api_key",
-        principalId: ctx.principal.id,
-        level: "manage",
-      });
-    }
+    await grantCreatorAccess(tx, ctx, "email_template", row!.id);
     await audit(tx, ctx, {
       action: "create",
       entityType: "email_template",
