@@ -7,6 +7,7 @@ import { pickLocale } from "@crm/shared/locales";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import {
   Field,
   FieldDescription,
@@ -87,9 +88,8 @@ function AcceptForm(props: { token: string; info: InvitationInfo }) {
         </Field>
         <Field data-invalid={Boolean(fields.password)}>
           <FieldLabel htmlFor="invite-password">{t("password")}</FieldLabel>
-          <Input
+          <SecretInput
             id="invite-password"
-            type="password"
             autoComplete="new-password"
             value={password}
             aria-invalid={Boolean(fields.password)}
@@ -101,9 +101,8 @@ function AcceptForm(props: { token: string; info: InvitationInfo }) {
         </Field>
         <Field data-invalid={mismatch || Boolean(fields.confirm)}>
           <FieldLabel htmlFor="invite-confirm">{t("confirm")}</FieldLabel>
-          <Input
+          <SecretInput
             id="invite-confirm"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             aria-invalid={mismatch || Boolean(fields.confirm)}

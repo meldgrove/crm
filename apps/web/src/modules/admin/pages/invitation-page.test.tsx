@@ -89,6 +89,7 @@ describe("InvitationPage", () => {
     expect(name).toHaveValue("Kim Example");
     await user.clear(name);
     await user.type(name, "Kim E.");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
     await user.type(screen.getByLabelText("Password"), "a-long-password");
     await user.type(screen.getByLabelText("Repeat password"), "a-long-passwore");
     expect(screen.getByText("The passwords don't match.")).toBeInTheDocument();

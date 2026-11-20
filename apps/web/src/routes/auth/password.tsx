@@ -3,6 +3,7 @@ import { createRoute, Link } from "@tanstack/react-router";
 import { z } from "zod";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { authClient } from "@/lib/auth-client";
@@ -88,9 +89,8 @@ function ResetPasswordPage() {
           <FieldGroup>
             <Field data-invalid={Boolean(error)}>
               <FieldLabel htmlFor="password">{t("newPassword")}</FieldLabel>
-              <Input
+              <SecretInput
                 id="password"
-                type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}

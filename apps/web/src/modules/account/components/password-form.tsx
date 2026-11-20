@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@meldgrove/ui/button";
 import { Checkbox } from "@meldgrove/ui/checkbox";
-import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
@@ -55,9 +55,8 @@ export function PasswordForm() {
       <FieldGroup>
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="password-current">{t("currentPassword")}</FieldLabel>
-          <Input
+          <SecretInput
             id="password-current"
-            type="password"
             autoComplete="current-password"
             value={current}
             aria-invalid={Boolean(error)}
@@ -66,9 +65,8 @@ export function PasswordForm() {
         </Field>
         <Field>
           <FieldLabel htmlFor="password-new">{t("newPassword")}</FieldLabel>
-          <Input
+          <SecretInput
             id="password-new"
-            type="password"
             autoComplete="new-password"
             value={next}
             aria-describedby="password-new-hint"
@@ -78,9 +76,8 @@ export function PasswordForm() {
         </Field>
         <Field data-invalid={mismatch}>
           <FieldLabel htmlFor="password-confirm">{t("confirmPassword")}</FieldLabel>
-          <Input
+          <SecretInput
             id="password-confirm"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             aria-invalid={mismatch}

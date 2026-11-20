@@ -15,6 +15,7 @@ import {
   FieldSet,
 } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
@@ -58,9 +59,8 @@ function PasswordField(props: {
   return (
     <Field data-invalid={props.errors ? true : undefined}>
       <FieldLabel htmlFor={props.id}>{props.label}</FieldLabel>
-      <Input
+      <SecretInput
         id={props.id}
-        type="password"
         autoComplete="new-password"
         value={props.value}
         onChange={(event) => {

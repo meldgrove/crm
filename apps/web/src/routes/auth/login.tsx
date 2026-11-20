@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Fingerprint, LogIn } from "lucide-react";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
@@ -102,9 +103,8 @@ function LoginPage() {
                     {t("forgotPassword")}
                   </Link>
                 </div>
-                <Input
+                <SecretInput
                   id="password"
-                  type="password"
                   autoComplete="current-password"
                   required
                   value={password}

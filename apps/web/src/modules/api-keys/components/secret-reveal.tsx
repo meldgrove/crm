@@ -2,8 +2,9 @@ import { useId, useState, type ReactNode } from "react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@meldgrove/ui/input-group";
+import { InputGroupButton } from "@meldgrove/ui/input-group";
 import { Label } from "@meldgrove/ui/label";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { useT } from "@/i18n";
 import { secretMessages } from "../messages";
 
@@ -42,8 +43,9 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
 }
 
 /**
- * A secret shown once (API key token, webhook signing secret): a warning, the
- * value in a read-only field that selects itself on focus, and a copy button.
+ * A secret shown once (API key token, webhook signing secret): a warning and
+ * the value in a read-only field, hidden until shown, with a copy button that
+ * copies it hidden.
  */
 export function SecretReveal(props: { label: ReactNode; value: string; warning: ReactNode }) {
   const id = useId();
@@ -55,20 +57,15 @@ export function SecretReveal(props: { label: ReactNode; value: string; warning: 
       </Alert>
       <div className="grid gap-2">
         <Label htmlFor={id}>{props.label}</Label>
-        <InputGroup>
-          <InputGroupInput
-            id={id}
-            readOnly
-            value={props.value}
-            className="font-mono text-xs"
-            onFocus={(event) => event.currentTarget.select()}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          <InputGroupAddon align="inline-end">
-            <CopyButton value={props.value} />
-          </InputGroupAddon>
-        </InputGroup>
+        <SecretInput
+          id={id}
+          readOnly
+          copyable
+          value={props.value}
+          inputClassName="font-mono text-xs"
+          onFocus={(event) => event.currentTarget.select()}
+          autoComplete="off"
+        />
       </div>
     </div>
   );

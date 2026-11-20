@@ -85,8 +85,9 @@ function UrlLine({ label, value }: { label: string; value: string }) {
 function SecretDialog({ secret, onClose }: { secret: InboundSecret | null; onClose: () => void }) {
   const t = useT(messages);
   const tc = useT(common);
+  // The secret stays hidden: the example names it by a variable.
   const example = secret
-    ? `curl -X POST ${secret.inboundUrl} \\\n  -H "Authorization: Bearer ${secret.secret}" \\\n  -H "Content-Type: message/rfc822" \\\n  --data-binary @message.eml`
+    ? `curl -X POST ${secret.inboundUrl} \\\n  -H "Authorization: Bearer $CRM_INBOUND_SECRET" \\\n  -H "Content-Type: message/rfc822" \\\n  --data-binary @message.eml`
     : "";
   return (
     <Dialog open={secret !== null} onOpenChange={(open) => !open && onClose()}>
