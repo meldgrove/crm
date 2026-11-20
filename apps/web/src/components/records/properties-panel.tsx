@@ -44,6 +44,22 @@ export type EditableRecord = {
   values: Record<string, unknown>;
 };
 
+/**
+ * A detail representation as an `EditableRecord`. A deleted record can't be
+ * changed until it is restored, so it is read-only.
+ */
+export function editableRecord(
+  record: { id: string; version: number; access: AccessLevel; deletedAt?: string | null },
+  values: Record<string, unknown>,
+): EditableRecord {
+  return {
+    id: record.id,
+    version: record.version,
+    access: record.deletedAt ? "read" : record.access,
+    values,
+  };
+}
+
 export type RecordFieldsProps = {
   entityType: RecordType;
   record: EditableRecord;

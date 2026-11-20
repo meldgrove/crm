@@ -427,7 +427,7 @@ function EditContactPage() {
   const contact = useQuery(contactQuery(id));
   if (contact.isPending) return <LoadingState />;
   if (contact.isError) return <ErrorState error={contact.error} onRetry={() => void contact.refetch()} />;
-  if (!isMember || !levelAtLeast(contact.data.access, "write"))
+  if (!isMember || !levelAtLeast(contact.data.access, "write") || contact.data.deletedAt)
     return <NotAllowed back={`/contacts/${id}`} />;
   return (
     <Page className="max-w-4xl">

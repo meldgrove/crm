@@ -443,7 +443,7 @@ function EditMeetingPage() {
   const meeting = useQuery(meetingQuery(id));
   if (meeting.isPending) return <LoadingState />;
   if (meeting.isError) return <ErrorState error={meeting.error} onRetry={() => void meeting.refetch()} />;
-  if (!isMember || !levelAtLeast(meeting.data.access, "write"))
+  if (!isMember || !levelAtLeast(meeting.data.access, "write") || meeting.data.deletedAt)
     return <NotAllowed back={`/meetings/${id}`} />;
   return (
     <Page className="max-w-4xl">

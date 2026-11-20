@@ -27,7 +27,7 @@ import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useFieldCatalog } from "@/components/records/hooks";
-import { RecordFields } from "@/components/records/properties-panel";
+import { editableRecord, RecordFields } from "@/components/records/properties-panel";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";
 import { RelatedSections } from "@/components/records/related-sections";
 import { RichTextEditor, RichTextView } from "@/components/rich-text-editor";
@@ -232,7 +232,7 @@ function MeetingPage() {
   const record = meeting.data;
   const canWrite = isMember && levelAtLeast(record.access, "write") && !record.deletedAt;
   const values = { ...detailValues(record), dealId: record.deal };
-  const editable = { id: record.id, version: record.version, access: record.access, values };
+  const editable = editableRecord(record, values);
   const detailFields = DETAIL_FIELDS.flatMap(
     (key) => catalog.data?.fields.find((field) => field.key === key) ?? [],
   );

@@ -127,7 +127,8 @@ saved: the CRM loads the latest version and asks you to make your change
 again.
 
 **Deleting** a record hides it from lists and search; administrators can
-restore it. Deleting needs manage access (see below).
+open it, read-only, and restore it. Deleting needs manage access (see
+below).
 
 ### Contacts
 
