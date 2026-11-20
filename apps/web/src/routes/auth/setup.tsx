@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { createRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { setupSchema, type SetupInput } from "@crm/shared/api/setup";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -56,21 +57,24 @@ function SetupPage() {
     type = "text",
     autoComplete?: string,
     hint?: string,
-  ) => (
-    <Field data-invalid={Boolean(fields[name])}>
-      <FieldLabel htmlFor={name}>{label}</FieldLabel>
-      <Input
-        id={name}
-        type={type}
-        autoComplete={autoComplete}
-        value={values[name] ?? ""}
-        aria-invalid={Boolean(fields[name])}
-        onChange={(event) => setValues({ ...values, [name]: event.target.value })}
-      />
-      {hint ? <FieldDescription>{hint}</FieldDescription> : null}
-      {fields[name] ? <FieldError>{fields[name]![0]}</FieldError> : null}
-    </Field>
-  );
+  ) => {
+    const input = {
+      id: name,
+      autoComplete,
+      value: values[name] ?? "",
+      "aria-invalid": Boolean(fields[name]),
+      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+        setValues({ ...values, [name]: event.target.value }),
+    };
+    return (
+      <Field data-invalid={Boolean(fields[name])}>
+        <FieldLabel htmlFor={name}>{label}</FieldLabel>
+        {type === "password" ? <SecretInput {...input} /> : <Input type={type} {...input} />}
+        {hint ? <FieldDescription>{hint}</FieldDescription> : null}
+        {fields[name] ? <FieldError>{fields[name]![0]}</FieldError> : null}
+      </Field>
+    );
+  };
 
   return (
     <AuthLayout title={t("setupTitle")} description={t("setupText")}>

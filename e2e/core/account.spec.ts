@@ -98,7 +98,7 @@ test.describe("account settings", () => {
     await me.getByRole("button", { name: "Set up two-factor" }).click();
     await me.getByLabel("Confirm with your password").fill(newPassword);
     await me.getByRole("button", { name: "Continue" }).click();
-    const key = (await me.locator("code").first().textContent())!.replace(/\s/g, "");
+    const key = (await me.getByLabel("Setup key").inputValue()).replace(/\s/g, "");
     expect(key).toMatch(/^[A-Z2-7]+=*$/);
     await me.getByLabel("3. Enter a code from the app").fill(totp(key));
     await me.getByRole("button", { name: "Turn on two-factor" }).click();

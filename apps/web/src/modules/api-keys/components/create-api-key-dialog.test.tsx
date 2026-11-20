@@ -65,7 +65,7 @@ describe("CreateApiKeyDialog", () => {
     vi.unstubAllGlobals();
   });
 
-  it("creates a key and shows its token once", async () => {
+  it("creates a key and shows its token once, hidden until shown", async () => {
     const token = "crm_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
     const fetchMock = vi.fn(async () =>
       jsonResponse(200, {
@@ -81,8 +81,15 @@ describe("CreateApiKeyDialog", () => {
     await user.click(screen.getByRole("checkbox", { name: "Contacts: Read" }));
     await user.click(screen.getByRole("button", { name: "Create" }));
 
-    expect(await screen.findByDisplayValue(token)).toHaveAttribute("readonly");
+    const field = await screen.findByDisplayValue(token);
+    expect(field).toHaveAttribute("readonly");
+    expect(field).toHaveAttribute("type", "password");
     expect(screen.getByText(/only time the key is shown/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await navigator.clipboard.readText()).toBe(token);
+    expect(field).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show" }));
+    expect(field).toHaveAttribute("type", "text");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/api-keys");

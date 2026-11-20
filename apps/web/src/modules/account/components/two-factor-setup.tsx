@@ -4,6 +4,7 @@ import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
@@ -117,9 +118,8 @@ export function TwoFactorSetup(props: { hasPassword: boolean; onDone: () => void
         <FieldGroup>
           <Field data-invalid={Boolean(error)}>
             <FieldLabel htmlFor="two-factor-password">{t("confirmWithPassword")}</FieldLabel>
-            <Input
+            <SecretInput
               id="two-factor-password"
-              type="password"
               autoComplete="current-password"
               value={password}
               aria-invalid={Boolean(error)}
@@ -169,10 +169,17 @@ export function TwoFactorSetup(props: { hasPassword: boolean; onDone: () => void
           <div className="w-fit rounded-md border bg-white p-3">
             <QRCode value={started.totpURI} size={176} title={t("scanTitle")} />
           </div>
-          <p className="text-sm">
-            <span className="text-muted-foreground">{t("secretKey")}: </span>
-            <code className="font-mono break-all select-all">{secretOf(started.totpURI)}</code>
-          </p>
+          <Field className="max-w-sm">
+            <FieldLabel htmlFor="two-factor-key">{t("secretKey")}</FieldLabel>
+            <SecretInput
+              id="two-factor-key"
+              readOnly
+              copyable
+              value={secretOf(started.totpURI)}
+              inputClassName="font-mono text-xs"
+              autoComplete="off"
+            />
+          </Field>
         </section>
         <section className="grid gap-2" aria-labelledby="two-factor-backup">
           <h3 id="two-factor-backup" className="font-medium">

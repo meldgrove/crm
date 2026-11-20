@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@meldgrove/ui/dialog";
-import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
@@ -84,9 +84,8 @@ function ConfirmAction(props: { action: Action | null; hasPassword: boolean; onC
               {props.hasPassword ? (
                 <Field data-invalid={Boolean(error)}>
                   <FieldLabel htmlFor="two-factor-confirm-password">{t("confirmWithPassword")}</FieldLabel>
-                  <Input
+                  <SecretInput
                     id="two-factor-confirm-password"
-                    type="password"
                     autoComplete="current-password"
                     value={password}
                     aria-invalid={Boolean(error)}

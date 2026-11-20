@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@meldgrove/ui/button";
 import { Checkbox } from "@meldgrove/ui/checkbox";
-import { Input } from "@meldgrove/ui/input";
+import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
@@ -22,6 +22,8 @@ export function PasswordForm() {
   const [signOutOthers, setSignOutOthers] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Counts saved changes; a new count remounts the fields, so a shown field is hidden again.
+  const [saved, setSaved] = useState(0);
   const mismatch = confirm.length > 0 && confirm !== next;
 
   const submit = async (event: FormEvent) => {
@@ -41,6 +43,7 @@ export function PasswordForm() {
       setCurrent("");
       setNext("");
       setConfirm("");
+      setSaved((count) => count + 1);
       await refreshMe();
       await client.invalidateQueries({ queryKey: accountKeys.sessions });
     } catch (cause) {
@@ -55,9 +58,9 @@ export function PasswordForm() {
       <FieldGroup>
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="password-current">{t("currentPassword")}</FieldLabel>
-          <Input
+          <SecretInput
+            key={saved}
             id="password-current"
-            type="password"
             autoComplete="current-password"
             value={current}
             aria-invalid={Boolean(error)}
@@ -66,9 +69,9 @@ export function PasswordForm() {
         </Field>
         <Field>
           <FieldLabel htmlFor="password-new">{t("newPassword")}</FieldLabel>
-          <Input
+          <SecretInput
+            key={saved}
             id="password-new"
-            type="password"
             autoComplete="new-password"
             value={next}
             aria-describedby="password-new-hint"
@@ -78,9 +81,9 @@ export function PasswordForm() {
         </Field>
         <Field data-invalid={mismatch}>
           <FieldLabel htmlFor="password-confirm">{t("confirmPassword")}</FieldLabel>
-          <Input
+          <SecretInput
+            key={saved}
             id="password-confirm"
-            type="password"
             autoComplete="new-password"
             value={confirm}
             aria-invalid={mismatch}
