@@ -213,7 +213,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Read a record",
       description:
-        "Reads one record with all its fields, its links (e.g. a contact's organizations, a meeting's participants), owner, team, version and your access level. " +
+        "Reads one record with all its fields, its links (e.g. a contact's organizations, a meeting's participants; linked contacts need contacts:read), owner, team, version and your access level. " +
         "Use the version with update_record.",
       inputSchema: { type: recordType, id: uuid.describe("The record's id") },
       annotations: READ,
@@ -402,7 +402,7 @@ function registerEventTools(server: McpServer, api: ApiClient) {
     {
       title: "List registrations of an event",
       description:
-        "The registrations of an event (contacts you may read): name, email, status (pending, registered, waitlisted, cancelled, attended, no_show) and when they registered. " +
+        "The registrations of an event (contacts you may read; the key needs contacts:read): name, email, status (pending, registered, waitlisted, cancelled, attended, no_show) and when they registered. " +
         "Search by name or email address with q.",
       inputSchema: {
         eventId: uuid,

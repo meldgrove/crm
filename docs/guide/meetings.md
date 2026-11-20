@@ -80,8 +80,10 @@ place.
 
 ## API
 
-Meetings use the scopes `meetings:read` and `meetings:write`. Paths are
-relative to `/api/v1`; the [OpenAPI document](../api.md) has every detail.
+Meetings use the scopes `meetings:read` and `meetings:write`. API keys also
+need `contacts:read` to see participants, to set them and to list a
+contact's meetings. Paths are relative to `/api/v1`; the
+[OpenAPI document](../api.md) has every detail.
 
 | Method and path                                | Does                                                                                        |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |

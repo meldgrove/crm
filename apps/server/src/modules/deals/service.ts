@@ -445,6 +445,7 @@ async function recordMove(tx: DbOrTx, ctx: ServiceContext, row: DealRow, move: M
 /** `POST /deals`. */
 export async function createDeal(ctx: ServiceContext, input: DealCreate): Promise<Deal> {
   requireWriter(ctx);
+  if (input.contacts?.length) requireScope(ctx, "contacts:read");
   const values = coreValues(input);
   if (values.ownerId === undefined && ctx.principal.kind === "user") values.ownerId = ctx.principal.id;
   const actorNow = actorOf(ctx.principal);
@@ -727,6 +728,7 @@ async function linkWrite(
   work: (tx: DbOrTx) => Promise<Record<string, unknown> | null>,
 ): Promise<Deal> {
   requireWriter(ctx);
+  requireScope(ctx, "contacts:read");
   const { row, level } = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "deal", dealId, "write", tx);
     await assertFieldsWritable(tx, ctx.principal, "deal", ["contactIds"]);

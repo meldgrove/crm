@@ -214,7 +214,7 @@ router.openapi(
     tags,
     summary: "Create a deal",
     description:
-      "Probability defaults to the stage's, currency to the organization's. A deal created in a won or lost stage is closed today.",
+      "Probability defaults to the stage's, currency to the organization's. A deal created in a won or lost stage is closed today. Linking `contacts` needs read access to each (API keys: `contacts:read` too).",
     security: authenticated,
     request: { body: jsonBody(dealCreateSchema) },
     responses: { 200: json(dealSchema), ...errors },
@@ -254,7 +254,8 @@ router.openapi(
     path: "/deals/related",
     tags,
     summary: "Deals of a contact (linked through deal contacts) or of an organization",
-    description: "Send `contactId` or `organizationId`. Only deals the principal can read.",
+    description:
+      "Send `contactId` or `organizationId`. Only deals the principal can read. With `contactId`, API keys need `contacts:read` too.",
     security: authenticated,
     request: { query: relatedDealsQuerySchema },
     responses: { 200: json(relatedDealsSchema), ...errors },
@@ -306,6 +307,7 @@ router.openapi(
     path: "/deals/{id}",
     tags,
     summary: "A deal",
+    description: "`contacts` lists only contacts you can read (API keys: with `contacts:read`).",
     security: authenticated,
     request: { params: idParamSchema },
     responses: { 200: json(dealSchema), ...errors },
@@ -390,6 +392,8 @@ router.openapi(
     path: "/deals/{id}/contacts",
     tags,
     summary: "Link a contact to the deal with a role",
+    description:
+      "Needs read access to the contact. API keys need `contacts:read` too, here and on the other `/deals/{id}/contacts` endpoints.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(dealContactInputSchema) },
     responses: { 200: json(dealSchema), ...errors, ...conflictResponse },

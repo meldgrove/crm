@@ -18,7 +18,6 @@ import { isLocale } from "@crm/shared/locales";
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
 import {
-  contacts,
   eventEmailSchedules,
   eventInvitations,
   eventRegistrationFields,
@@ -44,7 +43,7 @@ import { sanitizeRichText } from "../../core/sanitize";
 import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
-import { accessWhere } from "../../access/rule";
+import { readableContact } from "../../access/contacts";
 import { AppError, conflict, fieldError, forbidden, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
@@ -99,19 +98,6 @@ async function principalRef(db: DbOrTx, kind: "user" | "team", id: string | null
   const table = kind === "user" ? users : teams;
   const [row] = await db.select({ id: table.id, label: table.name }).from(table).where(eq(table.id, id));
   return row ?? null;
-}
-
-/** SQL on `contacts`: the principal can read the contact (active ones only). */
-export function readableContact(principal: Principal) {
-  return and(
-    isNull(contacts.deletedAt),
-    accessWhere(
-      principal,
-      "contact",
-      { id: contacts.id, ownerId: contacts.ownerId, teamId: contacts.teamId },
-      "read",
-    ),
-  );
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);

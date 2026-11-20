@@ -3,6 +3,7 @@ import type { ShareableType } from "@crm/shared/entities";
 import type { DbOrTx } from "../db/client";
 import type { Principal } from "../auth/principal";
 import { accessWhere } from "../access/rule";
+import { seesContacts } from "../access/contacts";
 import { getSettings } from "../core/settings";
 import type { RecordTypeDefinition, RelationSpec, SqlEnv } from "./definition";
 import { customKeyOf, type ResolvedField } from "./fields";
@@ -44,8 +45,12 @@ export async function loadSqlEnv(db: DbOrTx, principal: Principal): Promise<SqlE
   };
 }
 
-/** SQL: the principal may read the record under `alias` of a shareable table. */
+/**
+ * SQL: the principal may read the record under `alias` of a shareable table.
+ * Contacts also need `seesContacts` (API keys: `contacts:read`).
+ */
 export function readableBy(env: Pick<SqlEnv, "principal">, entityType: ShareableType, alias = "r"): SQL {
+  if (entityType === "contact" && !seesContacts(env.principal)) return sql`false`;
   return accessWhere(
     env.principal,
     entityType,

@@ -258,7 +258,8 @@ router.openapi(
     path: "/events/{id}/report",
     tags,
     summary: "Registration counts, RSVPs, attendance and registrations per day",
-    description: "Counts include only contacts you can read; places taken counts every registration.",
+    description:
+      "Counts include only contacts you can read (API keys: with `contacts:read`); places taken counts every registration.",
     security: authenticated,
     request: { params: idParamSchema },
     responses: { 200: json(eventReportSchema), ...errors },
@@ -426,7 +427,7 @@ router.openapi(
     tags: registrationTags,
     summary: "Registrations of an event: search by name or email, status filter, pages",
     description:
-      "Only registrations of contacts you can read. `counts` covers them all, before search and filters.",
+      "Only registrations of contacts you can read (API keys: with `contacts:read`). `counts` covers them all, before search and filters.",
     security: authenticated,
     request: { params: idParamSchema, query: registrationListQuerySchema },
     responses: { 200: json(registrationListSchema), ...errors },
@@ -441,7 +442,7 @@ router.openapi(
     tags: registrationTags,
     summary: "Register a contact",
     description:
-      "Default status `registered`. A full event puts the registration on the waitlist when it has one and answers 409 otherwise.",
+      "Needs read access to the contact (API keys: `contacts:read` too). Default status `registered`. A full event puts the registration on the waitlist when it has one and answers 409 otherwise.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(registrationCreateSchema) },
     responses: { 200: json(registrationSchema), ...errors, ...conflictResponse },
@@ -455,6 +456,7 @@ router.openapi(
     path: "/events/{id}/registrations/export",
     tags: registrationTags,
     summary: "Export registrations as CSV, one column per question",
+    description: "Only registrations of contacts you can read (API keys: with `contacts:read`).",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(registrationExportSchema) },
     responses: { 200: csvResponse, ...errors },
@@ -475,6 +477,7 @@ router.openapi(
     path: "/registrations",
     tags: registrationTags,
     summary: "A contact's event registrations (events you can read)",
+    description: "Needs read access to the contact. API keys need `contacts:read` too.",
     security: authenticated,
     request: { query: contactRegistrationsQuerySchema },
     responses: { 200: json(contactRegistrationsSchema), ...errors },
@@ -488,6 +491,8 @@ router.openapi(
     path: "/registrations/{id}",
     tags: registrationTags,
     summary: "A registration",
+    description:
+      "404 unless you can read its event and its contact (API keys: with `contacts:read`), here and on every `/registrations/{id}` endpoint.",
     security: authenticated,
     request: { params: idParamSchema },
     responses: { 200: json(registrationSchema), ...errors },

@@ -15,7 +15,8 @@ import { readableBy } from "../../records/sql";
  * `GET /meetings/related`: the meetings of a contact (participant), an
  * organization or a deal that the principal can read, split into upcoming
  * (soonest first, including meetings in progress) and past (latest first).
- * The record itself needs read access (404 otherwise).
+ * The record itself needs read access (404 otherwise); API keys need
+ * `contacts:read` for a contact.
  */
 export async function relatedMeetings(
   ctx: ServiceContext,
@@ -34,6 +35,7 @@ export async function relatedMeetings(
     );
   }
   const [type, id] = anchors[0]!;
+  if (type === "contact") requireScope(ctx, "contacts:read");
   await requireAccess(ctx, type, id, "read");
 
   // Qualified by hand: drizzle leaves columns unqualified in single-table selections.

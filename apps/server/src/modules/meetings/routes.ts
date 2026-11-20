@@ -61,7 +61,7 @@ router.openapi(
     tags,
     summary: "Create a meeting with participants, organizations and a deal",
     description:
-      "`description` and `notes` are rich text (HTML, sanitized). `endAt` may not be before `startAt`. You need read access to every contact, organization and deal you link.",
+      "`description` and `notes` are rich text (HTML, sanitized). `endAt` may not be before `startAt`. You need read access to every contact, organization and deal you link; API keys need `contacts:read` to link contacts.",
     security: authenticated,
     request: { body: jsonBody(meetingCreateSchema) },
     responses: { 200: json(meetingSchema), ...errors, ...conflictResponse },
@@ -76,7 +76,7 @@ router.openapi(
     tags,
     summary: "Upcoming and past meetings of a contact, organization or deal",
     description:
-      "Pass exactly one of `contactId`, `organizationId` or `dealId` (read access to it). Lists only meetings you can read; upcoming meetings include ones in progress.",
+      "Pass exactly one of `contactId`, `organizationId` or `dealId` (read access to it; API keys need `contacts:read` for a contact). Lists only meetings you can read; upcoming meetings include ones in progress.",
     security: authenticated,
     request: { query: relatedMeetingsQuerySchema },
     responses: { 200: json(relatedMeetingsSchema), ...errors },
@@ -127,6 +127,7 @@ router.openapi(
     path: "/meetings/{id}",
     tags,
     summary: "A meeting",
+    description: "`participants` lists only contacts you can read (API keys: with `contacts:read`).",
     security: authenticated,
     request: { params: idParamSchema },
     responses: { 200: json(meetingSchema), ...errors },
@@ -184,7 +185,7 @@ router.openapi(
     tags,
     summary: "Set the participants (contacts) of a meeting",
     description:
-      "The participants you can see become exactly `contactIds` (read access to each); participants you cannot see stay.",
+      "The participants you can see become exactly `contactIds` (read access to each); participants you cannot see stay. API keys need `contacts:read`.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(meetingParticipantsInputSchema) },
     responses: { 200: json(meetingSchema), ...errors, ...conflictResponse },

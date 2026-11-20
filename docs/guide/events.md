@@ -264,6 +264,9 @@ contacts you can see; places taken counts everyone.
 - API keys need `events:read` / `events:write`; inviting a segment also needs
   `segments:read`. Email schedules and invitations created with an API key
   run with that key's access.
+- Registrations show contacts, so API keys see them (in lists, exports,
+  numbers and `GET /registrations/{id}`) only with `contacts:read` as well.
+  Adding a registration and `GET /registrations?contactId=` need it too.
 
 ## For integrations
 

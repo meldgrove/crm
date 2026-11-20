@@ -232,6 +232,7 @@ the labels at the time of sending (repeated labels get " (2)", " (3)").
 
 Paths are relative to `/api/v1` ([API](../api.md)). API keys need
 `forms:read` or `forms:write` and access to the form (share it with the key).
+Without `contacts:read`, submissions don't show which contact they belong to.
 
 | Endpoint                              | Purpose                                                 |
 | ------------------------------------- | ------------------------------------------------------- |

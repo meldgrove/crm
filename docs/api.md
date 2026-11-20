@@ -106,6 +106,15 @@ Viewer keys can only hold read scopes.
 A missing scope answers `403` with a message naming the scope. Scopes cannot be
 changed after a key is created; create a new key instead.
 
+**Contacts inside other records** need `contacts:read` as well. Event
+registrations, deal contacts, meeting participants and form submissions show
+a contact's name and email, so a key without `contacts:read` sees none of
+them: registrations and their numbers leave those contacts out, `contacts`
+of a deal and `participants` of a meeting are empty, filters on them match
+nothing, and a single registration answers `404`. Requests that name a
+contact (`contactId`, `contactIds`, the contact links of deals, meetings and
+organizations) answer `403` without the scope.
+
 ## Managing API keys
 
 Administrators manage keys in the app, or with these endpoints while signed in

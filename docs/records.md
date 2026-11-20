@@ -27,6 +27,9 @@ A person's access to a record is the highest of:
 - API keys belong to no team: they see records shared with them or with
   everyone, and the records they created (a key gets manage access to what it
   creates). They need the endpoint's scope too (`contacts:read`, …).
+- Contacts linked to other records (deal contacts, meeting participants,
+  event registrations) are shown and matched only for keys that also hold
+  `contacts:read`; see [Contacts inside other records](api.md#scopes).
 
 ## Lists
 

@@ -134,7 +134,9 @@ pipeline, then a stage) or the API.
 ## API
 
 All endpoints are below `/api/v1`; see the [API reference](../api.md) for
-authentication. API keys need `deals:read` or `deals:write`.
+authentication. API keys need `deals:read` or `deals:write`, and
+`contacts:read` to see a deal's contacts, to link them and to list a
+contact's deals.
 
 | Endpoint                                                                    | Purpose                                                                        |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |

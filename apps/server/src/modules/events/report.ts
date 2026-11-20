@@ -4,7 +4,8 @@ import { contacts, eventRegistrations } from "../../db/schema";
 import type { ServiceContext } from "../../core/context";
 import { isValidTimeZone } from "../../records/sql";
 import { countRegistrations, placesTaken } from "./model";
-import { eventForRead, readableContact } from "./service";
+import { readableContact } from "../../access/contacts";
+import { eventForRead } from "./service";
 
 /**
  * `GET /events/{id}/report`: registration counts, RSVPs, attendance and
