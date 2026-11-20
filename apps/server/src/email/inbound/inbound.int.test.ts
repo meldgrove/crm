@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   activities,
+  auditLog,
   contacts,
   emailAccounts,
   emailContacts,
@@ -10,7 +11,11 @@ import {
   emailThreads,
   inboundMessages,
   settings,
+  webhookDeliveries,
+  webhookSubscriptions,
 } from "../../db/schema";
+import { encryptSecret } from "../../core/crypto";
+import type { WebhookPayload } from "../../core/events";
 import { createUser, resetDatabase } from "../../test/helpers";
 import { insertAccount, insertContact, jobsOf, rawRequest } from "../test-support";
 import { processInbound } from "./process";
@@ -46,6 +51,14 @@ describe("logging received mail", () => {
   beforeEach(resetDatabase);
 
   it("logs a user's BCC to the logging mailbox and creates the unknown contact", async () => {
+    await getDb()
+      .insert(webhookSubscriptions)
+      .values({
+        name: "All",
+        url: "https://hooks.example.org/in",
+        secretEncrypted: encryptSecret("s"),
+        topics: ["*"],
+      });
     const { account, secret } = await insertAccount({ fromEmail: "log@example.org" });
     const ada = await createUser({ name: "Ada Moreno", email: "ada@example.org" });
     const known = await insertContact({
@@ -93,6 +106,18 @@ describe("logging received mail", () => {
       autoCreated: true,
       source: "email",
     });
+    // The new contact is audited and announced like any other.
+    const audited = await getDb().select().from(auditLog).where(eq(auditLog.entityId, created[0]!.id));
+    expect(audited).toMatchObject([
+      { action: "create", entityType: "contact", actorKind: "system", actorLabel: "Email logging" },
+    ]);
+    const announced = await getDb()
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.topic, "contact.created"));
+    expect(announced.map((delivery) => (delivery.payload as WebhookPayload).data)).toMatchObject([
+      { id: created[0]!.id, email: "alan@partner.example" },
+    ]);
     // Staff (grace@, the logging mailbox) are never contacts.
     expect(await getDb().select().from(contacts).where(eq(contacts.email, "grace@example.org"))).toEqual([]);
     const links = await getDb().select().from(emailContacts);

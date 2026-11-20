@@ -182,9 +182,10 @@ the inbound message (status `processed`, `ignored` with a reason, or `failed`).
 4. **Contacts:** external addresses are matched against active contacts by
    primary and additional addresses. With the setting **Create contacts from
    logged emails** on (**Administration → Settings**), unknown addresses become new contacts
-   owned by the user, marked as created automatically, with source `email`.
-   No contact is created for the organization's own domains or for
-   addresses such as `noreply@…`, bounce addresses and generated addresses.
+   owned by the user, marked as created automatically, with source `email`;
+   they are in the audit log and send `contact.created`. No contact is
+   created for the organization's own domains or for addresses such as
+   `noreply@…`, bounce addresses and generated addresses.
    A message that ends up linked to no contact is not logged (`no_contact`).
 5. **Threading:** a message joins the thread of the message it answers
    (In-Reply-To and References); a `Re:` subject without those headers joins a

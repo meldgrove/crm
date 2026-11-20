@@ -521,10 +521,13 @@ function EditEventPage() {
   const t = useT(eventMessages);
   const isMember = useHasRole("member");
   const { id } = editEventRoute.useParams();
-  const event = useQuery(eventQuery(id));
+  // The form saves with the version it was loaded with: background refetches (a session
+  // edited in another tab raises the version) must not replace an open draft; Reload does.
+  const event = useQuery({ ...eventQuery(id), refetchOnWindowFocus: false, refetchOnReconnect: false });
   if (event.isPending) return <LoadingState />;
   if (event.isError) return <ErrorState error={event.error} onRetry={() => void event.refetch()} />;
-  if (!isMember || !levelAtLeast(event.data.access, "write")) return <NotAllowed back={`/events/${id}`} />;
+  if (!isMember || !levelAtLeast(event.data.access, "write") || event.data.deletedAt)
+    return <NotAllowed back={`/events/${id}`} />;
   return (
     <Page className="max-w-4xl">
       <PageHeader title={t("editEventTitle", { name: event.data.title })} />

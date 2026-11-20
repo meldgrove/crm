@@ -182,7 +182,7 @@ router.openapi(
     tags: pipelineTags,
     summary: "Delete a stage without active deals (administrators)",
     description:
-      "409 naming the number of active deals; the last open stage can't be deleted. Returns the pipeline.",
+      "409 naming the number of active deals; the last open stage can't be deleted. Deleted deals in the stage move to the first open stage and lose their close date. Returns the pipeline.",
     security: authenticated,
     request: { params: idParamSchema },
     responses: { 200: json(pipelineSchema), ...errors, ...conflictResponse },
@@ -282,6 +282,7 @@ router.openapi(
     path: "/deals/export",
     tags,
     summary: "Export the list as CSV (at most 10,000 rows)",
+    description: "An amount column brings the `Currency` column when `columns` leaves it out.",
     security: authenticated,
     request: { body: jsonBody(dealExportRequestSchema) },
     responses: {

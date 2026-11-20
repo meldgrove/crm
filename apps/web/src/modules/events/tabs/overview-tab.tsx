@@ -6,7 +6,7 @@ import { Input } from "@meldgrove/ui/input";
 import { Progress } from "@meldgrove/ui/progress";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";
-import { PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
+import { editableRecord, PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useLocale, useT } from "@/i18n";
 import { detailValues } from "@/lib/records";
@@ -42,8 +42,7 @@ export function OverviewTab({ event }: { event: Event }) {
   const locale = useLocale();
   const copy = useCopyLink();
   const catalog = useFieldCatalog("event");
-  const values = detailValues(event);
-  const editable = { id: event.id, version: event.version, access: event.access, values };
+  const editable = editableRecord(event, detailValues(event));
   const detailFields = DETAIL_FIELDS.flatMap(
     (key) => catalog.data?.fields.find((field) => field.key === key) ?? [],
   );

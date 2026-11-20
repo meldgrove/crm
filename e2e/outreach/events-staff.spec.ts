@@ -312,6 +312,38 @@ test("editing the time zone keeps the wall-clock times; duplicate and cancel", a
   await expect(visitor.getByRole("button", { name: "Register" })).toHaveCount(0);
 });
 
+test("an open edit keeps its draft when the program changes meanwhile, and saving it reports the conflict", async ({
+  page,
+  problems,
+}) => {
+  problems.allow(/\/api\/v1\/events\/[^/]+$/, 409);
+  const event = await createPublishedEvent(page, { title: `Board retreat ${unique()}` });
+  await page.goto(`/events/${event.id}/edit`);
+  await page.getByLabel("Location").fill("Lakeside lodge");
+
+  // Someone adds a session (a new event version) while this tab is in the background.
+  await api(page, "POST", `/events/${event.id}/sessions`, {
+    title: "Welcome",
+    startAt: "2027-06-12T08:30:00.000Z",
+  });
+  await page.waitForTimeout(16_000); // past the queries' 15-second freshness
+  const refetches: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().endsWith(`/api/v1/events/${event.id}`)) {
+      refetches.push(request.url());
+    }
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(1_000);
+  expect(refetches).toEqual([]);
+  await expect(page.getByLabel("Location")).toHaveValue("Lakeside lodge");
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Someone else changed this event.")).toBeVisible();
+  await page.getByRole("button", { name: "Reload" }).click();
+  await expect(page.getByLabel("Location")).toHaveValue("Community hall");
+});
+
 test("a scheduled event email to a segment is listed and can be cancelled", async ({ page }) => {
   const suffix = unique();
   const event = await createPublishedEvent(page, { title: `Garden day ${suffix}` });

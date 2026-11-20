@@ -12,7 +12,7 @@ import { Page } from "@/components/layout/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";
-import { PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
+import { editableRecord, PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";
 import { RelatedSections } from "@/components/records/related-sections";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
@@ -64,7 +64,7 @@ function DealPage() {
   const canWrite = isMember && levelAtLeast(record.access, "write") && !record.deletedAt;
   // Relation fields show a reference (name and link), not the bare id.
   const values = { ...detailValues(record), organizationId: record.organization };
-  const editable = { id: record.id, version: record.version, access: record.access, values };
+  const editable = editableRecord(record, values);
   // Only won and lost deals have a close date.
   const detailFields = DETAIL_FIELDS.filter(
     (key) => key !== "closedAt" || record.stage.kind !== "open",

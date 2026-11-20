@@ -30,30 +30,30 @@ security).
 
 ## Topics
 
-| Topic                        | Sent when                                                   |
-| ---------------------------- | ----------------------------------------------------------- |
-| `contact.created`            | A contact was created (in the app, by import, form or API). |
-| `contact.updated`            | A contact was changed.                                      |
-| `contact.deleted`            | A contact was deleted.                                      |
-| `contact.merged`             | Two contacts were merged into one.                          |
-| `organization.created`       | An organization was created.                                |
-| `organization.updated`       | An organization was changed.                                |
-| `organization.deleted`       | An organization was deleted.                                |
-| `deal.created`               | A deal was created.                                         |
-| `deal.updated`               | A deal was changed.                                         |
-| `deal.stage_changed`         | A deal moved to another stage.                              |
-| `deal.deleted`               | A deal was deleted.                                         |
-| `meeting.created`            | A meeting was created.                                      |
-| `meeting.updated`            | A meeting was changed.                                      |
-| `meeting.deleted`            | A meeting was deleted.                                      |
-| `event.created`              | An event was created.                                       |
-| `event.updated`              | An event was changed.                                       |
-| `event.deleted`              | An event was deleted.                                       |
-| `event.registration_created` | Someone registered for an event.                            |
-| `event.registration_updated` | A registration changed, e.g. it was cancelled.              |
-| `form.submission_created`    | A form was submitted.                                       |
-| `mailing.sent`               | A mailing was sent.                                         |
-| `activity.created`           | An entry was added to a timeline (note, call, email, …).    |
+| Topic                        | Sent when                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `contact.created`            | A contact was created (in the app, by import, form, event registration, email logging or API). |
+| `contact.updated`            | A contact was changed.                                                                         |
+| `contact.deleted`            | A contact was deleted.                                                                         |
+| `contact.merged`             | Two contacts were merged into one.                                                             |
+| `organization.created`       | An organization was created.                                                                   |
+| `organization.updated`       | An organization was changed.                                                                   |
+| `organization.deleted`       | An organization was deleted.                                                                   |
+| `deal.created`               | A deal was created.                                                                            |
+| `deal.updated`               | A deal was changed.                                                                            |
+| `deal.stage_changed`         | A deal moved to another stage.                                                                 |
+| `deal.deleted`               | A deal was deleted.                                                                            |
+| `meeting.created`            | A meeting was created.                                                                         |
+| `meeting.updated`            | A meeting was changed.                                                                         |
+| `meeting.deleted`            | A meeting was deleted.                                                                         |
+| `event.created`              | An event was created.                                                                          |
+| `event.updated`              | An event was changed.                                                                          |
+| `event.deleted`              | An event was deleted.                                                                          |
+| `event.registration_created` | Someone registered for an event.                                                               |
+| `event.registration_updated` | A registration changed, e.g. it was cancelled.                                                 |
+| `form.submission_created`    | A form was submitted.                                                                          |
+| `mailing.sent`               | A mailing was sent.                                                                            |
+| `activity.created`           | An entry was added to a timeline (note, call, email, …).                                       |
 
 Subscribe to `*` to receive every topic, including topics added in later
 versions. `webhook.test` is only sent by the test button and cannot be

@@ -11,16 +11,14 @@ import { normalizeFieldValue } from "@crm/shared/custom-fields";
 import { resolvePreferences } from "@crm/shared/preferences";
 import type { Locale } from "@crm/shared/locales";
 import type { Db, DbOrTx } from "../../db/client";
-import { contacts, formSubmissions, forms, users } from "../../db/schema";
+import { formSubmissions, forms, users } from "../../db/schema";
 import { addActivity } from "../../core/activities";
 import { emitEvent } from "../../core/events";
-import { refreshSearchText } from "../../core/search-text";
 import { lockDefinitionsShared } from "../../records/locks";
 import { loadCustomDefinitions } from "../../records/fields";
 import { config } from "../../config";
 import { logger } from "../../logger";
 import { intakeContact, type IntakeResult } from "../contacts/intake";
-import { eventRepresentation, loadContactRow } from "../contacts/service";
 import { notify } from "../../core/notify";
 import { activeFields, answersByLabel, answersSummary } from "./fields";
 import type { FormRow } from "./service";
@@ -49,17 +47,16 @@ function mappedText(
   return undefined;
 }
 
-/** Fills a new contact's custom fields from mapped answers. Values a field rejects are skipped. */
-async function fillCustomFields(
+/** A new contact's custom fields from mapped answers. Values a field rejects are skipped. */
+async function customValues(
   tx: DbOrTx,
-  contactId: string,
   form: FormRow,
   answers: Readonly<Record<string, FormAnswerValue>>,
-) {
+): Promise<Record<string, unknown>> {
   const targets = Object.entries(form.contactMapping).filter(([, target]) =>
     target.startsWith(CUSTOM_TARGET_PREFIX),
   );
-  if (targets.length === 0) return;
+  if (targets.length === 0) return {};
   await lockDefinitionsShared(tx, "contact");
   const definitions = new Map(
     (await loadCustomDefinitions(tx, "contact"))
@@ -84,9 +81,7 @@ async function fillCustomFields(
       values[key] = result.value;
     }
   }
-  if (Object.keys(values).length === 0) return;
-  await tx.update(contacts).set({ customFields: values }).where(eq(contacts.id, contactId));
-  await refreshSearchText(tx, "contact", [contactId]);
+  return values;
 }
 
 async function ownerLocale(db: DbOrTx, userId: string): Promise<Locale> {
@@ -130,17 +125,10 @@ export async function recordSubmission(
           teamId: form.teamId,
           source: "form",
           tags: form.contactTags,
+          customFields: await customValues(tx, form, answers),
         },
         actor,
       );
-      if (contact.outcome === "created") {
-        await fillCustomFields(tx, contact.contactId, form, answers);
-        await emitEvent(
-          tx,
-          "contact.created",
-          await eventRepresentation(tx, await loadContactRow(tx, contact.contactId)),
-        );
-      }
     }
 
     const [submission] = await tx

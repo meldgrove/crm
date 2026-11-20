@@ -14,7 +14,7 @@ import { Page } from "@/components/layout/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";
-import { PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
+import { editableRecord, PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";
 import { RelatedSections } from "@/components/records/related-sections";
 import { useHasRole } from "@/hooks/use-me";
@@ -76,9 +76,8 @@ function ContactPage() {
   }
 
   const record = contact.data;
-  const canWrite = isMember && levelAtLeast(record.access, "write");
-  const values = detailValues(record);
-  const editable = { id: record.id, version: record.version, access: record.access, values };
+  const canWrite = isMember && levelAtLeast(record.access, "write") && !record.deletedAt;
+  const editable = editableRecord(record, detailValues(record));
   const detailFields = DETAIL_FIELDS.flatMap(
     (key) => catalog.data?.fields.find((field) => field.key === key) ?? [],
   );
@@ -147,7 +146,7 @@ function ContactPage() {
                 </Button>
               ) : null
             }
-            editTo={`/contacts/${record.id}/edit`}
+            editTo={record.deletedAt ? undefined : `/contacts/${record.id}/edit`}
             onDelete={record.deletedAt ? undefined : remove}
           />
         }

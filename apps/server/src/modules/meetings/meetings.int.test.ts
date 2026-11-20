@@ -217,6 +217,22 @@ describe("meetings API", () => {
     expect(notes.body.notes).toBe("<p>Met <strong>twice</strong></p>");
   });
 
+  it("answers 404 to changes of a meeting the person can't see, before checking the input", async () => {
+    const owner = await session();
+    const outsider = await session();
+    const created = await request("POST", "/api/v1/meetings", {
+      cookie: owner.cookie,
+      body: { title: "Board call", startAt: at(DAY) },
+    });
+    const change = (cookie: string) =>
+      request("PATCH", `/api/v1/meetings/${created.body.id}`, {
+        cookie,
+        body: { meetingUrl: "not a link" },
+      });
+    expect((await change(outsider.cookie)).status).toBe(404);
+    expect((await change(owner.cookie)).status).toBe(422);
+  });
+
   it("keeps linked timeline entries in step with changes, links and deletion", async () => {
     await subscribe();
     const { user, cookie } = await session();

@@ -119,7 +119,8 @@ address that belongs to an existing contact, without proving it is theirs.
   Setting **Registered** needs a free place; raise the capacity first if the
   event is full.
 - **Export CSV** downloads the list as it is filtered, with one column per
-  question. Exports are recorded in the audit log; viewers can't export.
+  question, up to 10,000 rows. Exports are recorded in the audit log;
+  viewers can't export.
 
 Every registration, confirmation, cancellation and check-in appears on the
 contact's timeline, linked to the event. Contact pages show an **Event
@@ -170,11 +171,12 @@ in **Administration → Settings**.
 With **Confirm registrations by email** (the default):
 
 1. The visitor registers. A new address becomes a **contact** owned by the
-   event's owner and team. An address that belongs to an existing contact is
+   event's owner and team (in the audit log, with the `contact.created`
+   webhook). An address that belongs to an existing contact is
    linked to that contact, which is **not changed** in any way, and the
    registration is marked as an unverified email match.
 2. The registration is **Awaiting confirmation**: it holds no place, gets no
-   event emails and fires no webhook. The visitor gets an email with a
+   event emails and fires no registration webhook. The visitor gets an email with a
    **Confirm registration** link, valid for 7 days.
 3. Opening the link shows a **Confirm registration** button (opening a link
    alone never changes anything, so mail scanners can't confirm). Confirming
@@ -295,6 +297,10 @@ Paths are relative to `/api/v1` (OpenAPI at `/api/v1/openapi.json`).
 | `POST /events/{id}/invite`, `GET /events/{id}/invitations`                          | invite a segment, progress                  |
 | `GET/POST /events/{id}/emails`, `PATCH/DELETE /event-emails/{id}`                   | schedules; `POST /event-emails/{id}/cancel` |
 | `GET /events/{id}/report`                                                           | numbers                                     |
+
+A change of sessions or questions counts as an edit of the event: it raises
+the event's `version`, so an edit of the event sent with an older one
+answers `409`.
 
 Webhooks: `event.created`, `event.updated` (also for changes of sessions and
 questions), `event.deleted`, `event.registration_created` and

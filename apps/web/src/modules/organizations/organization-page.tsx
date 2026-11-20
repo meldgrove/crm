@@ -15,7 +15,7 @@ import { Page } from "@/components/layout/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { AttributionLine } from "@/components/records/attribution-line";
 import { useFieldCatalog } from "@/components/records/hooks";
-import { PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
+import { editableRecord, PropertiesPanel, RecordFields } from "@/components/records/properties-panel";
 import { RecordDetailLayout, RecordHeader } from "@/components/records/record-header";
 import { RelatedSections } from "@/components/records/related-sections";
 import { useHasRole } from "@/hooks/use-me";
@@ -97,14 +97,7 @@ function OrganizationPage() {
 
   const record = organization.data;
   const canWrite = isMember && levelAtLeast(record.access, "write") && !record.deletedAt;
-  const values = detailValues(record);
-  // A deleted organization can't be changed until it is restored.
-  const editable = {
-    id: record.id,
-    version: record.version,
-    access: record.deletedAt ? ("read" as const) : record.access,
-    values,
-  };
+  const editable = editableRecord(record, detailValues(record));
   const detailFields = DETAIL_FIELDS.flatMap(
     (key) => catalog.data?.fields.find((field) => field.key === key) ?? [],
   );

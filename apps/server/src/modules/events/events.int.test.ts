@@ -312,6 +312,28 @@ describe("events API", () => {
     expect(inactive.body.error.fields).toEqual({ ownerId: ["Choose an active user"] });
   });
 
+  it("counts session and question changes as event edits (version)", async () => {
+    const { cookie } = await session();
+    const event = await createEvent(cookie);
+    const base = `/api/v1/events/${event.id}`;
+    const version = async () => (await request("GET", base, { cookie })).body.version as number;
+    const staleEdit = (from: number) =>
+      request("PATCH", base, { cookie, body: { version: from, capacity: 10 } });
+
+    const added = await request("POST", `${base}/sessions`, {
+      cookie,
+      body: { title: "Welcome", startAt: inDays(10) },
+    });
+    expect(added.status).toBe(200);
+    expect(await version()).toBe(2);
+    expect((await staleEdit(1)).status).toBe(409);
+    await request("PATCH", `${base}/sessions/${added.body.id}`, { cookie, body: { title: "Hello" } });
+    await request("POST", `${base}/registration-fields`, { cookie, body: { label: "Diet", type: "text" } });
+    expect(await version()).toBe(4);
+    expect((await staleEdit(3)).status).toBe(409);
+    expect((await staleEdit(4)).status).toBe(200);
+  });
+
   it("manages sessions and questions with permanent keys and ordering", async () => {
     const { cookie } = await session();
     const event = await createEvent(cookie);

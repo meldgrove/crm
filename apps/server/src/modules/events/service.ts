@@ -509,7 +509,10 @@ export async function updateEvent(ctx: ServiceContext, id: string, patch: EventP
   return presentEvent(ctx.db, ctx.principal, row, after ?? "read");
 }
 
-/** Records a change of an event's sessions or questions: attribution, audit, webhook. */
+/**
+ * Records a change of an event's sessions or questions: version (an edit of
+ * the event from an older one gets 409), attribution, audit, webhook.
+ */
 export async function touchEvent(
   tx: DbOrTx,
   ctx: ServiceContext,
@@ -518,7 +521,7 @@ export async function touchEvent(
 ) {
   const [row] = await tx
     .update(events)
-    .set(updatedByColumns(actorOf(ctx.principal)))
+    .set({ version: sql`${events.version} + 1`, ...updatedByColumns(actorOf(ctx.principal)) })
     .where(eq(events.id, eventId))
     .returning();
   await audit(tx, ctx, { action: "update", entityType: "event", entityId: eventId, changes });

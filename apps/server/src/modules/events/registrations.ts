@@ -14,6 +14,7 @@ import {
   type RegistrationPatch,
   type RegistrationStatus,
 } from "@crm/shared/api/events";
+import { EXPORT_ROW_LIMIT } from "@crm/shared/api/records";
 import { roleAtLeast } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
 import { contacts, eventRegistrations, events } from "../../db/schema";
@@ -24,7 +25,7 @@ import { emitEvent } from "../../core/events";
 import { searchCondition } from "../../core/search-text";
 import { requireAccess, visibleWhere } from "../../access/records";
 import { readableContact, seesContacts } from "../../access/contacts";
-import { AppError, conflict, forbidden, notFound } from "../../http/errors";
+import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { decidePlace, promoteWaitlisted } from "./capacity";
 import { manageToken, tokenHash } from "./links";
 import { sendRegistrantMail } from "./mail";
@@ -71,6 +72,16 @@ function listWhere(
   )!;
 }
 
+/** Registrations matching a `listWhere` condition. */
+async function countMatching(db: DbOrTx, where: SQL): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(eventRegistrations)
+    .innerJoin(contacts, eq(contacts.id, eventRegistrations.contactId))
+    .where(where);
+  return Number(row?.count ?? 0);
+}
+
 const SORTS = {
   registeredAt: [eventRegistrations.registeredAt],
   name: [
@@ -98,22 +109,18 @@ export async function listRegistrations(
   const where = listWhere(ctx, eventId, query);
   const order = query.direction === "asc" ? asc : desc;
   const sortBy = SORTS[query.sort ?? "registeredAt"].map((expression) => order(expression));
-  const [rows, [total], counts, taken] = await Promise.all([
+  const [rows, total, counts, taken] = await Promise.all([
     selectRegistrations(ctx.db, where)
       .orderBy(...sortBy, asc(eventRegistrations.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize),
-    ctx.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(eventRegistrations)
-      .innerJoin(contacts, eq(contacts.id, eventRegistrations.contactId))
-      .where(where),
+    countMatching(ctx.db, where),
     countRegistrations(ctx.db, listWhere(ctx, eventId, {})),
     placesTaken(ctx.db, eventId),
   ]);
   return {
     items: rows.map(presentRegistration),
-    total: Number(total?.count ?? 0),
+    total,
     page,
     pageSize,
     counts,
@@ -478,7 +485,8 @@ export async function deleteRegistration(ctx: ServiceContext, id: string): Promi
 /**
  * `POST /events/{id}/registrations/export`: the (filtered) registrations as
  * CSV with one column per question. Contacts you can't read are left out.
- * Audited. Viewers can't export.
+ * At most EXPORT_ROW_LIMIT rows, larger sets are refused. Audited. Viewers
+ * can't export.
  */
 export async function exportRegistrations(
   ctx: ServiceContext,
@@ -490,8 +498,14 @@ export async function exportRegistrations(
   await requireAccess(ctx, "event", eventId, "read");
   const [event] = await ctx.db.select().from(events).where(eq(events.id, eventId));
   if (!event) throw notFound();
+  const where = listWhere(ctx, eventId, input);
+  const total = await countMatching(ctx.db, where);
+  if (total > EXPORT_ROW_LIMIT) {
+    const message = `This view has ${total} registrations; exports are limited to ${EXPORT_ROW_LIMIT}. Narrow the search or filter first.`;
+    throw validationError({ _: [message] }, message);
+  }
   const questions = await loadQuestions(ctx.db, eventId);
-  const rows = await selectRegistrations(ctx.db, listWhere(ctx, eventId, input)).orderBy(
+  const rows = await selectRegistrations(ctx.db, where).orderBy(
     asc(eventRegistrations.registeredAt),
     asc(eventRegistrations.id),
   );

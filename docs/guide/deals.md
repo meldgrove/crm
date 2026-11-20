@@ -38,7 +38,8 @@ Rules that keep deals consistent:
 - A pipeline always keeps at least one open stage.
 - A stage that still holds deals can't be deleted and can't change its kind;
   move its deals to another stage first. The page shows how many deals each
-  stage holds.
+  stage holds. Deleted deals in a deleted stage move to the first open
+  stage (without a close date), so they can still be restored.
 - A pipeline with deals can't be deleted (deleted deals that can still be
   restored count too) — deactivate it instead.
 - Stage history keeps the name of a deleted stage.
@@ -82,7 +83,8 @@ filters, sorting, columns, saved views, inline editing, bulk actions and CSV
 export (the export also stays in the pipeline). The **Stage** filter lists
 the stages of all pipelines; with more than one pipeline each stage is
 named with its pipeline ("Grants · Proposal"). The amount always shows in
-the deal's currency.
+the deal's currency; an export with an amount column also has the
+**Currency** column.
 
 ## Creating and editing a deal
 
