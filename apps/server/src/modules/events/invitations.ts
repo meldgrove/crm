@@ -239,7 +239,8 @@ export async function processInvitation(invitationId: string, db: Db = getDb()):
     await db
       .update(eventInvitations)
       .set({ status: "running", total: Number(count?.count ?? 0) })
-      .where(eq(eventInvitations.id, invitationId));
+      // Not when it was cancelled meanwhile.
+      .where(and(eq(eventInvitations.id, invitationId), eq(eventInvitations.status, "pending")));
   }
   let cursor = invitation.lastContactId;
   const actor = actorOf(ctx.principal);
