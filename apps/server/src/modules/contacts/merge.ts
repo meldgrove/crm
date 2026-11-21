@@ -165,6 +165,10 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
     }
     values.customFields = customFields;
     const changes = diff(target as unknown as Record<string, unknown>, values);
+    // diff misses custom values the merge clears.
+    for (const key of Object.keys(target.customFields)) {
+      if (!(key in customFields)) changes[`custom.${key}`] = [target.customFields[key] ?? null, null];
+    }
     await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
 
     // Delete the source first: its addresses are free once it is inactive.
