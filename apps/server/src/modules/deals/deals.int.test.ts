@@ -148,6 +148,9 @@ describe("deals API", () => {
     expect(closedOpen.body.error.fields.closedAt).toEqual(["Only won or lost deals have a close date"]);
     expect((await post({ currency: "EURO" })).status).toBe(422);
     expect((await post({ probability: 101 })).status).toBe(422);
+    // numeric(15,2) holds 13 digits before the point.
+    expect((await post({ amount: 1e13 })).status).toBe(422);
+    expect((await post({ amount: 9_999_999_999_999.99 })).status).toBe(200);
     const missing = await post({ customFields: {} });
     expect(missing.body.error.fields["customFields.fund"]).toEqual(["Fund is required"]);
     const inactive = await createUser({ name: "Gone" });
