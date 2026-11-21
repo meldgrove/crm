@@ -82,12 +82,17 @@ async function defaultViewId(db: DbOrTx, userId: string | null, entityType: stri
   return row?.viewId ?? null;
 }
 
-async function loadVisible(ctx: ServiceContext, id: string, db: DbOrTx = ctx.db): Promise<ViewRow> {
+async function loadVisible(
+  ctx: ServiceContext,
+  id: string,
+  db: DbOrTx = ctx.db,
+  options: { evenIfHidden?: boolean } = {},
+): Promise<ViewRow> {
   const [row] = await db
     .select(viewColumns)
     .from(savedViews)
     .leftJoin(users, eq(users.id, savedViews.ownerId))
-    .where(and(eq(savedViews.id, id), visibleViews(ctx)));
+    .where(and(eq(savedViews.id, id), options.evenIfHidden ? undefined : visibleViews(ctx)));
   if (!row) throw notFound("This view no longer exists");
   return row;
 }
@@ -189,7 +194,8 @@ export async function updateView(ctx: ServiceContext, id: string, patch: SavedVi
       .delete(savedViewDefaults)
       .where(and(eq(savedViewDefaults.viewId, id), sql`${savedViewDefaults.userId} <> ${row.ownerId}`));
   }
-  return present(ctx, await loadVisible(ctx, id));
+  // An administrator who stopped sharing someone else's view no longer sees it, but gets the result.
+  return present(ctx, await loadVisible(ctx, id, ctx.db, { evenIfHidden: true }));
 }
 
 /** Deleting a view removes it as everyone's default. */
