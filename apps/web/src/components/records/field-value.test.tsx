@@ -6,13 +6,16 @@ import { field, renderWithApp } from "./test-utils";
 afterEach(() => cleanup());
 
 describe("FieldValue", () => {
-  it("links a web address without a scheme to the site, not into the app", async () => {
-    renderWithApp(<FieldValue field={field({ key: "website", kind: "url" })} value="www.example.org" />);
-    expect(await screen.findByRole("link", { name: "www.example.org" })).toHaveAttribute(
-      "href",
-      "https://www.example.org",
-    );
-  });
+  it.each(["www.example.org", "www.example.org:8443/about"])(
+    "links %s without a scheme to the site, not into the app",
+    async (address) => {
+      renderWithApp(<FieldValue field={field({ key: "website", kind: "url" })} value={address} />);
+      expect(await screen.findByRole("link", { name: address })).toHaveAttribute(
+        "href",
+        `https://${address}`,
+      );
+    },
+  );
 
   it("keeps a web address with a scheme", async () => {
     renderWithApp(<FieldValue field={field({ key: "website", kind: "url" })} value="http://example.org/a" />);
