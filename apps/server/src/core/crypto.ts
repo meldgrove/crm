@@ -52,6 +52,11 @@ function hmac(purpose: string, value: string): string {
   return createHmac("sha256", config().AUTH_SECRET).update(`${purpose}\n${value}`).digest("base64url");
 }
 
+/** Keyed hash of a client IP for rate-limit counters: a plain hash is reversed by trying every address. */
+export function clientAddressKey(ip: string): string {
+  return hmac("client-address", ip).slice(0, 32);
+}
+
 /**
  * A signed, optionally expiring value for links (unsubscribe, tracking).
  * `purpose` separates link kinds so one signature cannot be reused for another.

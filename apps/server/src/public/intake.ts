@@ -4,7 +4,7 @@ import type { Locale } from "@crm/shared/locales";
 import { getDb } from "../db/client";
 import { consumeRateLimit } from "../http/rate-limit";
 import { clientIp } from "../http/client-ip";
-import { addressHash } from "../core/crypto";
+import { clientAddressKey } from "../core/crypto";
 import { logger } from "../logger";
 import { loadBrand } from "./brand";
 import { negotiateLocale, publicT, type PublicMessageKey } from "./i18n";
@@ -19,7 +19,7 @@ export const HONEYPOT_FIELD = "_homepage";
  * TRUST_PROXY, or every visitor shares one counter.
  */
 export function visitorKey(c: Context<AppEnv>): string {
-  return addressHash(clientIp(c) ?? "unknown").slice(0, 32);
+  return clientAddressKey(clientIp(c) ?? "unknown");
 }
 
 /** A parsed form body as Hono returns it from `c.req.parseBody({ all: true })`. */
