@@ -511,7 +511,8 @@ describe("inviting a segment", () => {
       await canceller.query("commit");
       await job;
     } finally {
-      canceller.release();
+      // Destroyed, not returned: a failed assertion leaves its transaction open.
+      canceller.release(true);
     }
     const [run] = await getDb().select().from(eventInvitations);
     expect(run!.status).toBe("cancelled");
