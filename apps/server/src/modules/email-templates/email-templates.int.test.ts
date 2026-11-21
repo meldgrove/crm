@@ -149,6 +149,24 @@ describe("email templates", () => {
       sample: false,
     });
     expect(preview.text).toBe("Dear Ada Moreno, {{nope}}\n\n-- Grace Okafor");
+    // The contact's real unsubscribe link is never handed out: it would unsubscribe them.
+    const viewer = await createUser({ role: "viewer" });
+    await getDb()
+      .insert(objectGrants)
+      .values({
+        entityType: "contact",
+        entityId: contact.id,
+        principalId: viewer.id,
+        principalType: "user",
+        level: "read",
+      });
+    const link = await previewEmail(contextFor(viewer), {
+      subject: "Hello",
+      bodyHtml: '<p><a href="{{unsubscribe.url}}">Unsubscribe</a></p>',
+      contactId: contact.id,
+    });
+    expect(link.sample).toBe(false);
+    expect(link.html).toContain("token=example");
     const sample = await previewEmail(contextFor(member), {
       subject: input.subject,
       bodyHtml: input.bodyHtml,

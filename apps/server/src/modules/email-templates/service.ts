@@ -242,7 +242,8 @@ export async function previewEmail(ctx: ServiceContext, input: EmailPreviewInput
     await requireAccess(ctx, "contact", input.contactId, "read");
     const contactData = await mergeDataForContact(ctx, input.contactId);
     if (!contactData) throw notFound();
-    data = { ...data, ...contactData };
+    // Keep the example unsubscribe link: a real one would let anyone who can read the contact unsubscribe it.
+    data = { ...data, ...contactData, "unsubscribe.url": data["unsubscribe.url"]! };
     sample = false;
   }
   const principal = ctx.principal;
