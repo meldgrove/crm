@@ -11,6 +11,7 @@ import {
   deals,
   eventRegistrations,
   events,
+  fieldPermissions,
   organizations,
   pipelineStages,
   pipelines,
@@ -199,6 +200,34 @@ describe("contact merge", () => {
       body: { sourceId: mine.id, targetId: mine.id },
     });
     expect(same.status).toBe(422);
+  });
+
+  it("needs write permission on a custom field it clears", async () => {
+    const { user, cookie } = await session();
+    await getDb()
+      .insert(customFieldDefinitions)
+      .values({ entityType: "contact", key: "level", label: "Level", type: "number" });
+    // Only administrators may change the level.
+    await getDb().insert(fieldPermissions).values({
+      entityType: "contact",
+      fieldKey: "custom.level",
+      principalType: "role",
+      principalId: "admin",
+    });
+    const [target, source] = await getDb()
+      .insert(contacts)
+      .values([
+        { firstName: "Kim", ownerId: user.id, customFields: { level: 3 } },
+        { firstName: "Kim", ownerId: user.id },
+      ])
+      .returning();
+    const merged = await request("POST", "/api/v1/contacts/merge", {
+      cookie,
+      body: { sourceId: source!.id, targetId: target!.id, takeFromSource: ["custom.level"] },
+    });
+    expect(merged.status).toBe(403);
+    const [kept] = await getDb().select().from(contacts).where(eq(contacts.id, target!.id));
+    expect(kept!.customFields).toEqual({ level: 3 });
   });
 
   it("takes only an active owner and a team that is not archived", async () => {

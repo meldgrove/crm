@@ -124,7 +124,9 @@ function createAuth() {
                   clientSecret: settings.OIDC_CLIENT_SECRET!,
                   scopes: settings.OIDC_SCOPES.split(/\s+/).filter(Boolean),
                   pkce: true,
+                  // disableImplicitSignUp alone still lets a sign-in that asks for sign-up create an account.
                   disableImplicitSignUp: !settings.OIDC_AUTO_CREATE_USERS,
+                  disableSignUp: !settings.OIDC_AUTO_CREATE_USERS,
                 },
               ],
             }),

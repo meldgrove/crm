@@ -16,7 +16,8 @@ import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
 import { activities, contactOrganizations, contacts } from "../../db/schema";
 import { actorOf, type Principal } from "../../auth/principal";
-import { filterAccessible, requireAccess, visibleWhere } from "../../access/records";
+import { readableContact } from "../../access/contacts";
+import { filterAccessible, requireAccess } from "../../access/records";
 import { addActivity, relatedActivityVisible } from "../../core/activities";
 import { audit, diff } from "../../core/audit";
 import { emitEvent } from "../../core/events";
@@ -112,9 +113,7 @@ export async function listTimeline(ctx: ServiceContext, query: TimelineQuery): P
       .select({ id: contactOrganizations.contactId })
       .from(contactOrganizations)
       .innerJoin(contacts, eq(contacts.id, contactOrganizations.contactId))
-      .where(
-        and(eq(contactOrganizations.organizationId, query.entityId), visibleWhere(ctx, "contact", "read")),
-      );
+      .where(and(eq(contactOrganizations.organizationId, query.entityId), readableContact(ctx.principal)));
     scope = or(scope, and(eq(activities.entityType, "contact"), inArray(activities.entityId, linked)))!;
   }
 

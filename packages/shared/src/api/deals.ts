@@ -150,7 +150,8 @@ export type Deal = z.infer<typeof dealSchema>;
 
 const dealFields = {
   description: optionalText(20_000),
-  amount: z.number().min(0).max(1e13).nullable().optional(),
+  // numeric(15,2): 13 digits before the point.
+  amount: z.number().min(0).max(9_999_999_999_999.99).nullable().optional(),
   /** Default: the organization's currency. */
   currency: currencyCodeSchema.optional(),
   probability: probabilitySchema.nullable().optional(),

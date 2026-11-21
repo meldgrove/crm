@@ -33,7 +33,8 @@ export function NumberInput({
   const [text, setText] = useState(value == null ? "" : String(value));
   useEffect(() => {
     const parsed = parseNumberInput(text);
-    if ((value ?? null) !== parsed && !(Number.isNaN(parsed) && value == null))
+    // A partial number ("-", "1,") reports NaN and gets it back as the value: keep the text.
+    if ((value ?? null) !== parsed && !(Number.isNaN(parsed) && (value == null || Number.isNaN(value))))
       setText(value == null ? "" : String(value));
     // Only follow outside changes of the value, not every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps

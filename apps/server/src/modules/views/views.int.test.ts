@@ -73,6 +73,14 @@ describe("saved views", () => {
       token: (await createApiKey({ scopes: ["contacts:read"] })).token,
     });
     expect(keyList.body.map((entry: { name: string }) => entry.name)).toEqual(["Shared donors"]);
+
+    // An administrator can stop sharing someone else's view.
+    const unshared = await request("PATCH", `/api/v1/views/${shared.body.id}`, {
+      cookie: admin.cookie,
+      body: { isShared: false },
+    });
+    expect(unshared.status).toBe(200);
+    expect(unshared.body).toMatchObject({ name: "Shared donors", isShared: false, canEdit: true });
   });
 
   it("validates filters, columns and sort against the fields", async () => {

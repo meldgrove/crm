@@ -99,8 +99,9 @@ describe("sharing", () => {
     const keyGrant = [{ principalType: "api_key", principalId: key.id, level: "read" }];
     expect((await put(owner.cookie, keyGrant)).status).toBe(403);
     expect((await put(admin.cookie, keyGrant)).status).toBe(200);
-    // Keeping an existing API key grant is fine for the owner.
+    // Keeping an existing API key grant is fine for the owner; raising its level is not.
     expect((await put(owner.cookie, keyGrant)).status).toBe(200);
+    expect((await put(owner.cookie, [{ ...keyGrant[0], level: "manage" }])).status).toBe(403);
   });
 
   it("works for other shareable types and adds grants in bulk", async () => {

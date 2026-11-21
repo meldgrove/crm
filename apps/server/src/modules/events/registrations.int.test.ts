@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
-import { getDb } from "../../db/client";
+import { getDb, getPool } from "../../db/client";
 import {
   activities,
   auditLog,
@@ -468,6 +468,57 @@ describe("inviting a segment", () => {
     const [rerun] = await getDb().select().from(eventInvitations);
     expect(rerun!.invitedCount).toBe(4);
     expect(await outbox()).toHaveLength(0);
+  });
+
+  it("stops an invitation that is cancelled while its job starts", async () => {
+    const { user, cookie } = await session({ role: "manager" });
+    const event = await createEvent(cookie);
+    const [segment] = await getDb()
+      .insert(segments)
+      .values({ name: "Gardeners", type: "static", ownerId: user.id })
+      .returning();
+    const contact = await insertContact({ firstName: "G", email: "g@example.org", ownerId: user.id });
+    await getDb().insert(segmentMembers).values({ segmentId: segment!.id, contactId: contact.id });
+    const invite = await request("POST", `/api/v1/events/${event.id}/invite`, {
+      cookie,
+      body: {
+        segmentId: segment!.id,
+        email: { subject: "Hi", bodyHtml: "<p>{{registration.manageUrl}}</p>" },
+      },
+    });
+    expect(invite.status).toBe(200);
+    const { processInvitation } = await import("./invitations");
+    // Cancelling the event holds the invitation row while the job wants to mark it running.
+    const canceller = await getPool().connect();
+    try {
+      await canceller.query("begin");
+      await canceller.query("select 1 from event_invitations where id = $1 for update", [invite.body.id]);
+      const job = processInvitation(invite.body.id);
+      let blocked = false;
+      for (let waited = 0; waited < 100 && !blocked; waited++) {
+        // Outside the cancelling transaction, which would see one snapshot of pg_stat_activity.
+        const { rows } = await getDb().execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+        );
+        blocked = rows[0]!.waiting > 0;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      // The job read the invitation as pending and waits to mark it running.
+      expect(blocked).toBe(true);
+      await canceller.query("update event_invitations set status = 'cancelled' where id = $1", [
+        invite.body.id,
+      ]);
+      await canceller.query("commit");
+      await job;
+    } finally {
+      // Destroyed, not returned: a failed assertion leaves its transaction open.
+      canceller.release(true);
+    }
+    const [run] = await getDb().select().from(eventInvitations);
+    expect(run!.status).toBe("cancelled");
+    expect(
+      await getDb().select().from(eventRegistrations).where(eq(eventRegistrations.eventId, event.id)),
+    ).toEqual([]);
   });
 
   it("refuses segments the person can't see and needs the segments scope for API keys", async () => {

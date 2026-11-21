@@ -199,6 +199,25 @@ describe("activity timeline", () => {
       include: "contacts",
     });
     expect(everything.items.map((item) => item.title)).toEqual(["Hidden note", "Readable note", "Org note"]);
+
+    // An API key sees the linked contacts only with contacts:read.
+    for (const [scopes, titles] of [
+      [["activities:read"], ["Org note"]],
+      [
+        ["activities:read", "contacts:read"],
+        ["Readable note", "Org note"],
+      ],
+    ] as const) {
+      const key = await createApiKey({ scopes: [...scopes] });
+      await grant("organization", org.id, "api_key", key.principal.id, "read");
+      await grant("contact", readable.id, "api_key", key.principal.id, "read");
+      const listed = await listTimeline(contextFor(key.principal), {
+        entityType: "organization",
+        entityId: org.id,
+        include: "contacts",
+      });
+      expect(listed.items.map((item) => item.title)).toEqual(titles);
+    }
   });
 
   it("hides entries whose related record the principal cannot read", async () => {
