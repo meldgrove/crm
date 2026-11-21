@@ -129,6 +129,8 @@ export async function getSharing(ctx: ServiceContext, entityType: string, id: st
   };
 }
 
+const RANK: Record<AccessLevel, number> = { read: 1, write: 2, manage: 3 };
+
 /**
  * Checks grants: valid shape, no principal twice, principals exist (active
  * users, teams that are not archived, API keys that are not revoked). Only
@@ -180,10 +182,12 @@ async function checkGrants(db: DbOrTx, ctx: ServiceContext, grants: StoredGrant[
     }
   }
   if (issues.length > 0) throw validationError({ grants: [...new Set(issues)] });
-  const before = new Set(existing.map(grantKey));
-  const newKeyGrant = grants.some(
-    (grant) => grant.principalType === "api_key" && !before.has(grantKey(grant)),
-  );
+  const before = new Map(existing.map((grant) => [grantKey(grant), grant.level]));
+  // New for a key, or a higher level than it had.
+  const newKeyGrant = grants.some((grant) => {
+    const level = before.get(grantKey(grant));
+    return grant.principalType === "api_key" && (!level || RANK[grant.level] > RANK[level]);
+  });
   if (newKeyGrant && ctx.principal.role !== "admin")
     throw forbidden("Only administrators can share with API keys");
 }
@@ -241,8 +245,6 @@ export async function replaceSharing(
   });
   return getSharing(ctx, type, id);
 }
-
-const RANK: Record<AccessLevel, number> = { read: 1, write: 2, manage: 3 };
 
 /**
  * `POST /sharing/{entityType}/bulk`: adds the grants to each record the
