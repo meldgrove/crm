@@ -208,14 +208,12 @@ describe("contact merge", () => {
       .insert(customFieldDefinitions)
       .values({ entityType: "contact", key: "level", label: "Level", type: "number" });
     // Only administrators may change the level.
-    await getDb()
-      .insert(fieldPermissions)
-      .values({
-        entityType: "contact",
-        fieldKey: "custom.level",
-        principalType: "role",
-        principalId: "admin",
-      });
+    await getDb().insert(fieldPermissions).values({
+      entityType: "contact",
+      fieldKey: "custom.level",
+      principalType: "role",
+      principalId: "admin",
+    });
     const [target, source] = await getDb()
       .insert(contacts)
       .values([

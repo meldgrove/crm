@@ -10,7 +10,13 @@ import { createUser, request, resetDatabase } from "../test/helpers";
 const ORIGIN = { origin: "http://localhost:3000" };
 
 /** A minimal OAuth provider: every code signs in the person in `profile`. */
-let profile = { id: "subject-1", sub: "subject-1", email: "someone@example.org", email_verified: true, name: "Someone" };
+let profile = {
+  id: "subject-1",
+  sub: "subject-1",
+  email: "someone@example.org",
+  email_verified: true,
+  name: "Someone",
+};
 let provider: Server;
 
 beforeAll(async () => {
@@ -61,9 +67,13 @@ async function signInWithProvider(body: Record<string, unknown>) {
     .getSetCookie()
     .map((value) => value.split(";")[0])
     .join("; ");
-  const callback = await request("GET", `/api/auth/callback/oidc?code=code&state=${encodeURIComponent(state)}`, {
-    headers: { cookie },
-  });
+  const callback = await request(
+    "GET",
+    `/api/auth/callback/oidc?code=code&state=${encodeURIComponent(state)}`,
+    {
+      headers: { cookie },
+    },
+  );
   return callback.headers.get("location") ?? "";
 }
 
