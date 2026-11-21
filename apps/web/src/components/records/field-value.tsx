@@ -140,7 +140,8 @@ export function FieldValue({ field, value, values, plain, compact, className }: 
       ) : (
         <a
           // "www.example.org" (imported, or from the API) would otherwise open a page of the app.
-          href={/^[a-z][a-z0-9+.-]*:\/\//i.test(String(value)) ? String(value) : `https://${String(value)}`}
+          // A colon before a port ("www.example.org:8443") is not a scheme.
+          href={/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(String(value)) ? String(value) : `https://${String(value)}`}
           target="_blank"
           rel="noreferrer noopener"
           className={cn(

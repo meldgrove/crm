@@ -17,11 +17,8 @@ describe("FieldValue", () => {
     },
   );
 
-  it("keeps a web address with a scheme", async () => {
-    renderWithApp(<FieldValue field={field({ key: "website", kind: "url" })} value="http://example.org/a" />);
-    expect(await screen.findByRole("link", { name: "example.org/a" })).toHaveAttribute(
-      "href",
-      "http://example.org/a",
-    );
+  it.each(["http://example.org/a", "http:example.org/a"])("keeps the scheme of %s", async (address) => {
+    renderWithApp(<FieldValue field={field({ key: "website", kind: "url" })} value={address} />);
+    expect(await screen.findByRole("link")).toHaveAttribute("href", address);
   });
 });
