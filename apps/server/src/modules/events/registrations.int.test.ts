@@ -494,13 +494,17 @@ describe("inviting a segment", () => {
       await canceller.query("begin");
       await canceller.query("select 1 from event_invitations where id = $1 for update", [invite.body.id]);
       const job = processInvitation(invite.body.id);
-      for (let waited = 0; waited < 100; waited++) {
-        const { rows } = await canceller.query<{ waiting: number }>(
-          "select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+      let blocked = false;
+      for (let waited = 0; waited < 100 && !blocked; waited++) {
+        // Outside the cancelling transaction, which would see one snapshot of pg_stat_activity.
+        const { rows } = await getDb().execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
         );
-        if (rows[0]!.waiting > 0) break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        blocked = rows[0]!.waiting > 0;
+        if (!blocked) await new Promise((resolve) => setTimeout(resolve, 50));
       }
+      // The job read the invitation as pending and waits to mark it running.
+      expect(blocked).toBe(true);
       await canceller.query("update event_invitations set status = 'cancelled' where id = $1", [
         invite.body.id,
       ]);
