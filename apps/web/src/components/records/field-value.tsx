@@ -139,7 +139,8 @@ export function FieldValue({ field, value, values, plain, compact, className }: 
         text(String(value))
       ) : (
         <a
-          href={String(value)}
+          // "www.example.org" (imported, or from the API) would otherwise open a page of the app.
+          href={/^[a-z][a-z0-9+.-]*:/i.test(String(value)) ? String(value) : `https://${String(value)}`}
           target="_blank"
           rel="noreferrer noopener"
           className={cn(
