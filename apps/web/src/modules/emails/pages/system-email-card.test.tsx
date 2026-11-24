@@ -16,7 +16,6 @@ const EMPTY: SystemEmail = {
   smtpUrlReadable: true,
   from: null,
   sender: { name: "Meldgrove CRM", email: "no-reply@crm.example.org" },
-  environment: [],
 };
 const SAVED: SystemEmail = {
   ...EMPTY,
@@ -82,27 +81,9 @@ describe("SystemEmailCard", () => {
     expect(calls.find((call) => call.method === "PUT")!.body).toMatchObject({ smtpUrl: null });
   });
 
-  it("names the variables that can be deleted, and a URL that can't be read", async () => {
-    stubApi({
-      "GET /system-email": () => ({
-        ...SAVED,
-        smtpUrlReadable: false,
-        environment: [
-          { name: "SMTP_URL", state: "ignored" },
-          { name: "MAIL_FROM", state: "ignored" },
-        ],
-      }),
-    });
+  it("names a URL that can't be read", async () => {
+    stubApi({ "GET /system-email": () => ({ ...SAVED, smtpUrlReadable: false }) });
     renderWithApp(<SystemEmailCard />, { role: "admin" });
-    expect(await screen.findByText(/no longer read: SMTP_URL, MAIL_FROM/)).toBeInTheDocument();
-    expect(screen.getByText(/can't be read with this server's ENCRYPTION_KEY/)).toBeInTheDocument();
-  });
-
-  it("says when a variable was not taken over", async () => {
-    stubApi({
-      "GET /system-email": () => ({ ...EMPTY, environment: [{ name: "SMTP_URL", state: "not_copied" }] }),
-    });
-    renderWithApp(<SystemEmailCard />, { role: "admin" });
-    expect(await screen.findByText(/not taken over: SMTP_URL/)).toBeInTheDocument();
+    expect(await screen.findByText(/can't be read with this server's ENCRYPTION_KEY/)).toBeInTheDocument();
   });
 });

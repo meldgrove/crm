@@ -2,9 +2,10 @@ import type { EmailAccountTestResult } from "@crm/shared/api/email-accounts";
 import { isOperator, type OperatorPrincipal, type UserPrincipal } from "../auth/principal";
 import { getSetting } from "../core/settings";
 import type { DbOrTx } from "../db/client";
-import { mailErrorMessage } from "./errors";
+import { failureWithCode } from "./errors";
+import { smtpReply, type SmtpLogin } from "./smtp-reply";
 import { renderSystemMail } from "./system-mail";
-import { sendMessage, type Sender } from "./transport";
+import { loginOf, sendMessage, SystemEmailUnreadableError, type Sender } from "./transport";
 
 export type TestRecipient = { email: string; name: string | null };
 
@@ -16,6 +17,15 @@ export function testRecipient(
   if (!isOperator(admin)) return { email: admin.email, name: admin.name };
   if (!operatorRecipient) throw new Error("The operator has no address of its own");
   return operatorRecipient;
+}
+
+/** The app's own sentence, with the mail server's answer or the error's code. */
+function failure(error: unknown, login: SmtpLogin): string {
+  if (error instanceof SystemEmailUnreadableError) return error.message;
+  const reply = smtpReply(error, login);
+  return reply
+    ? `The email was not sent: the mail server answered "${reply}".`
+    : failureWithCode("The email was not sent", error);
 }
 
 /** Sends a test message now and says what happened, with the mail server's answer on failure. */
@@ -33,10 +43,12 @@ export async function sendTestMessage(
     ],
     organizationName: await getSetting(db, "organizationName"),
   });
+  let login: SmtpLogin = { user: "", pass: "" };
   try {
+    login = loginOf(sender);
     await sendMessage(sender, { to: [to], subject: text.subject, ...mail });
     return { ok: true, message: `A test message was sent to ${to.email}.` };
   } catch (error) {
-    return { ok: false, message: mailErrorMessage(error) };
+    return { ok: false, message: failure(error, login) };
   }
 }

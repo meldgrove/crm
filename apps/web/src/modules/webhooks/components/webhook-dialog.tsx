@@ -23,6 +23,7 @@ import {
 } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { Label } from "@meldgrove/ui/label";
+import { initialSecret, SecretField, secretPayload } from "@meldgrove/ui/secret-field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -120,8 +121,10 @@ function WebhookForm(props: {
   const create = useCreateWebhook();
   const update = useUpdateWebhook();
   const editing = props.webhook;
+  // A URL that can't be read is asked for again.
+  const hasUrl = Boolean(editing?.urlHint);
   const [name, setName] = useState(editing?.name ?? "");
-  const [url, setUrl] = useState(editing?.url ?? "");
+  const [url, setUrl] = useState(initialSecret(hasUrl));
   const [topics, setTopics] = useState<string[]>(editing?.topics ?? []);
   const [isActive, setIsActive] = useState(editing?.isActive ?? true);
   const [fields, setFields] = useState<Record<string, string[]>>({});
@@ -130,19 +133,15 @@ function WebhookForm(props: {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setFields({});
-    const input = {
-      name: name.trim(),
-      url: url.trim(),
-      topics: topics as WebhookSubscribable[],
-      isActive,
-    };
+    const input = { name: name.trim(), topics: topics as WebhookSubscribable[], isActive };
+    const newUrl = secretPayload(url) ?? undefined;
     try {
       if (editing) {
-        await update.mutateAsync({ id: editing.id, ...input });
+        await update.mutateAsync({ id: editing.id, ...input, url: newUrl });
         toast.success(t("saved"));
         props.onDone();
       } else {
-        const result = await create.mutateAsync(input);
+        const result = await create.mutateAsync({ ...input, url: newUrl ?? "" });
         toast.success(t("created"));
         props.onCreated(result);
       }
@@ -171,24 +170,17 @@ function WebhookForm(props: {
         />
         <FieldError errors={fields.name?.map((message) => ({ message }))} />
       </Field>
-      <Field data-invalid={fields.url ? true : undefined}>
-        <FieldLabel htmlFor="webhook-url">{t("url")}</FieldLabel>
-        <Input
-          id="webhook-url"
-          type="url"
-          inputMode="url"
-          placeholder="https://hooks.example.org/crm"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          maxLength={2000}
-          required
-          spellCheck={false}
-          aria-invalid={fields.url ? true : undefined}
-          aria-describedby="webhook-url-hint"
-        />
-        <FieldDescription id="webhook-url-hint">{t("urlHint")}</FieldDescription>
-        <FieldError errors={fields.url?.map((message) => ({ message }))} />
-      </Field>
+      <SecretField
+        id="webhook-url"
+        label={t("url")}
+        stored={hasUrl}
+        hint={editing?.urlHint}
+        value={url}
+        onChange={setUrl}
+        placeholder="https://hooks.example.org/crm"
+        description={t("urlHint")}
+        error={fields.url?.join(" ")}
+      />
       <TopicPicker value={topics} onChange={setTopics} error={fields.topics} />
       <Field orientation="horizontal">
         <Switch id="webhook-active" checked={isActive} onCheckedChange={setIsActive} />

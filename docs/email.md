@@ -49,7 +49,8 @@ User name and password are optional for servers that accept unauthenticated
 mail from the CRM's address.
 
 **Send test email** sends a message through the account to the administrator
-who clicks it, and shows the server's answer if it fails.
+who clicks it, and shows the server's answer, without the login, if it refuses
+the message.
 
 ### System email
 
@@ -71,9 +72,7 @@ After `?`, the URL may have these options: `requireTLS`, `ignoreTLS`, `name`,
 **Send test email** sends a message through the saved server to the
 administrator who clicks it. On the server:
 `cli settings apply system-email` and `cli settings test system-email`
-([Deployment](deployment.md#settings-from-the-command-line)). Earlier versions
-read `SMTP_URL` and `MAIL_FROM` instead
-([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
+([Deployment](deployment.md#settings-from-the-command-line)).
 
 If the saved URL can't be read because `ENCRYPTION_KEY` changed, messages wait
 until it is entered again; they don't fail.

@@ -337,9 +337,7 @@ The CRM sends mail through SMTP. Both places that configure it are under
   before the first account exists, and any other mail (one-to-one email,
   mailings, meeting invitations) while there is no default account.
 
-Without either, the CRM sends nothing, not even invitations. Earlier versions
-read the system email from `SMTP_URL` and `MAIL_FROM`
-([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
+Without either, the CRM sends nothing, not even invitations.
 
 For mail to arrive, the sending domain needs SPF and DKIM records that cover
 your SMTP server. Logging received mail relies on DKIM too. Details:
@@ -404,7 +402,7 @@ docker compose run --rm -T migrate cli settings list
 
 | Command                                              | What it does                                                                                                                                                                                     |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cli settings list [--json]`                         | Every setting: set, not set or incomplete, with hints; variables that can be deleted from `.env`                                                                                                 |
+| `cli settings list [--json]`                         | Every setting: set, not set or incomplete, with hints                                                                                                                                            |
 | `cli settings show <name> [--id <id>]`               | The setting as JSON, as the admin page reads it, without secrets                                                                                                                                 |
 | `cli settings apply <name> [--id <id>]`              | Saves a JSON body from stdin: what the page sends to the API. Lists: without `--id`, adds an entry. What the body leaves out stays, also a saved password                                        |
 | `cli settings remove <name> --id <id>`               | Removes an entry of a list                                                                                                                                                                       |
@@ -422,10 +420,12 @@ Run these with `exec`, into a new file that only you can read. Docker's log keep
 does not keep the output of `docker compose exec`:
 
 ```sh
-(umask 077; docker compose exec -T app cli tokens create api-key \
+(umask 077; set -C; docker compose exec -T app cli tokens create api-key \
   --name Automation --role member --scopes contacts:read > api-key.txt)
-(umask 077; docker compose exec -T app cli settings apply webhooks < webhook.json > created.json)
+(umask 077; set -C; docker compose exec -T app cli settings apply webhooks < webhook.json > created.json)
 ```
+
+`set -C` refuses to overwrite a file that is there already.
 
 The exit code is 0 on success, 1 when the CRM refuses (the page's message is on
 stderr) and 2 for a wrong command or a body that is not JSON.
@@ -439,7 +439,9 @@ stderr) and 2 for a wrong command or a body that is not JSON.
 
 The fields are those of the API
 ([OpenAPI document](api.md#openapi)). In `system-email` and
-`email-accounts`, `null` removes a saved secret.
+`email-accounts`, `null` removes a saved secret. In `webhooks`,
+`"isActive": false` pauses a webhook and `true` turns it back on, also one that
+was [disabled](webhooks.md#disabling-after-failures).
 
 Secrets go only on stdin, never in an argument, where `ps` and the shell
 history would show them. For AI with access to the server: the secret arrives
@@ -546,13 +548,20 @@ backup and the restore can be sent a second time.
    updates set up, run `git pull` and choose **Install anyway…** in the
    update button instead (see [Automatic updates](#automatic-updates)).
 
+`SMTP_URL` and `MAIL_FROM`, which version 0.2.2 and earlier sent with, are no
+longer read: a server that has these values only in `.env` runs version 0.2.3,
+which copies them into the database, once before a newer one; then the lines
+can go from `.env`.
+
 The deployment pulls the new image, runs `migrate`, and replaces `app` when
 the migration succeeded. If the migration fails, the new version does not
 start; see the log of `migrate` (`docker compose logs migrate`).
 
 Expect a short interruption while the container is replaced. With separate
 web and worker services, all of them are replaced in the same step; don't
-run old and new versions side by side for long.
+run old and new versions side by side for long. From version 0.2.3 or earlier,
+stop them all first: its worker can't deliver to a webhook whose URL the new
+version has encrypted.
 
 Patch releases bring the security fixes of the Node.js base image. Images you
 build yourself need `docker build --pull` regularly instead.
@@ -744,4 +753,4 @@ shuts down the web server and the worker cleanly, then exits.
 | The Updates settings say that the update service needs a token or refused the CRM's token  | `updater` and the CRM have different `UPDATER_TOKEN` values. Set it in `.env` only, run `git pull` (so that `compose.yaml` passes it to both), then `docker compose up -d`.                                             |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |
 | Everyone was signed out and two-factor codes are refused                                   | `AUTH_SECRET` changed. Put back the previous value.                                                                                                                                                                     |
-| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and the system email's SMTP URL and rotate the webhook secrets.                                                                        |
+| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords, the system email's SMTP URL and the webhook URLs, and rotate the webhook secrets.                                                     |

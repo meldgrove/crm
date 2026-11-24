@@ -7,6 +7,7 @@ import { logger } from "../../logger";
 import { config } from "../../config";
 import { networkPolicy, postToTarget, RefusedTargetError, resolveTarget } from "./network";
 import { signWebhook } from "./signature";
+import { quotedParts, readUrl } from "./url";
 
 /** Failed deliveries in a row (each after all its attempts) that disable a subscription. */
 export const FAILURE_THRESHOLD = 20;
@@ -89,7 +90,11 @@ export async function attemptDelivery(
   let error: string | null = null;
   let permanent = false;
   try {
-    const target = await resolveTarget(subscription.url, networkPolicy());
+    const url = readUrl(subscription.url);
+    if (url === null) {
+      throw new Error("The webhook's URL can't be read with this ENCRYPTION_KEY: enter it again");
+    }
+    const target = await resolveTarget(url, networkPolicy());
     const timestamp = Math.floor(Date.now() / 1000);
     const response = await postToTarget(
       target,
@@ -106,10 +111,13 @@ export async function attemptDelivery(
         ),
       },
       body,
-      { timeoutMs: DELIVERY_TIMEOUT_MS, maxResponseBytes: RESPONSE_BODY_LIMIT },
+      // More than is kept: a path quoted at the cut is then complete.
+      { timeoutMs: DELIVERY_TIMEOUT_MS, maxResponseBytes: 2 * RESPONSE_BODY_LIMIT },
     );
     responseStatus = response.status;
-    responseBody = response.body.slice(0, RESPONSE_BODY_LIMIT);
+    responseBody = quotedParts(url)
+      .reduce((text, part) => text.replaceAll(part, "***"), response.body)
+      .slice(0, RESPONSE_BODY_LIMIT);
     if (response.status < 200 || response.status >= 300) {
       error =
         response.status >= 300 && response.status < 400
