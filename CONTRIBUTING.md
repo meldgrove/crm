@@ -86,8 +86,10 @@ npm run build             # production build of the web app and the server
   them.
 - The CI workflow runs the checks on every pull
   request, together with a check that migrations match the schema, a
-  dependency audit, the integration tests and a Docker image build. A pull
-  request needs green checks before it can be merged.
+  dependency audit, the integration tests and a Docker image build. It also
+  starts the new image with the compose files of the newest release (branch
+  `stable`), as a server does after an automatic update. A pull request needs
+  green checks before it can be merged.
 
 ## Database changes
 
