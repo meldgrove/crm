@@ -17,6 +17,9 @@ function help(): string {
   const width = Math.max(...SETTINGS.map((setting) => setting.name.length));
   return `Meldgrove CRM: the operator command. On a server with compose.yaml:
   docker compose run --rm -T migrate cli <command>
+Commands that print a secret (cli tokens create, adding a webhook), whose output
+Docker's log must not keep:
+  (umask 077; docker compose exec -T app cli <command> > file)
 In a terminal of the app's container (Coolify): cli <command>
 
 Settings:
@@ -45,7 +48,7 @@ Setting names:
 ${SETTINGS.map((setting) => `  ${setting.name.padEnd(width)}  ${setting.label}`).join("\n")}
 
 Secrets go only on stdin, never in an argument; output shows hints only.
-Adding a webhook prints its signing secret once, as "secret".
+Adding a webhook prints its signing secret once, as "secret": run it with exec.
 Exit codes: 0 done, 1 refused (the page's message on stderr), 2 wrong command
 or a body that is not JSON. Example bodies: ${DOCS}
 `;

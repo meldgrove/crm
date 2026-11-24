@@ -30,7 +30,8 @@ security).
 
 On the server, the
 [operator command](deployment.md#settings-from-the-command-line) does the same
-as `cli settings apply webhooks`.
+as `cli settings apply webhooks`; adding one prints its secret, so use
+`docker compose exec -T app cli settings apply webhooks < webhook.json > created.json`.
 
 ## Topics
 
@@ -238,7 +239,7 @@ The delivery log keeps finished deliveries for 30 days.
 **Rotate secret** creates a new secret and shows it once. The old secret stops
 working immediately, so deliveries fail verification until the receiver uses
 the new one; failed deliveries can be sent again afterwards. On the server:
-`cli tokens create webhook-secret --webhook <id>`.
+`docker compose exec -T app cli tokens create webhook-secret --webhook <id> > secret.txt`.
 
 ## Network rules
 

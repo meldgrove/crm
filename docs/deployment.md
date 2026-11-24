@@ -415,8 +415,19 @@ docker compose run --rm -T migrate cli settings list
 | `cli tokens list [--json]`, `cli tokens revoke <id>` | The API keys; revoke one                                                                                                                                                                         |
 | `cli help`                                           | The commands and setting names                                                                                                                                                                   |
 
-A token goes alone to stdout, once, so `> file` keeps only the token. The
-exit code is 0 on success, 1 when the CRM refuses (the page's message is on
+Some commands print a secret once: `cli tokens create …` (alone on stdout, so
+`> file` keeps only the token) and adding a webhook (`secret` in the JSON).
+Run these with `exec` and into a file. Docker's log keeps what
+`docker compose run` prints, depending on the log driver also after `--rm`; it
+does not keep the output of `docker compose exec`:
+
+```sh
+(umask 077; docker compose exec -T app cli tokens create api-key \
+  --name Automation --role member --scopes contacts:read > api-key.txt)
+(umask 077; docker compose exec -T app cli settings apply webhooks < webhook.json > created.json)
+```
+
+The exit code is 0 on success, 1 when the CRM refuses (the page's message is on
 stderr) and 2 for a wrong command or a body that is not JSON.
 
 | Setting          | Page (Administration) | Example body                                                                                                                                                                                                                                             |
@@ -428,8 +439,7 @@ stderr) and 2 for a wrong command or a body that is not JSON.
 
 The fields are those of the API
 ([OpenAPI document](api.md#openapi)). In `system-email` and
-`email-accounts`, `null` removes a saved secret. Adding a webhook prints its
-signing secret once, as `secret`.
+`email-accounts`, `null` removes a saved secret.
 
 Secrets go only on stdin, never in an argument, where `ps` and the shell
 history would show them. For AI with access to the server: the secret arrives
