@@ -5,6 +5,8 @@ import { getDb } from "../../db/client";
 import { auditLog, settings } from "../../db/schema";
 import { decryptSecret } from "../../core/crypto";
 import { mailTo, mailpitMessage, uniqueAddress } from "../../email/test-support";
+import { clearTransportCache } from "../../email/transport";
+import { fakeSmtp } from "../mailings/test-support";
 import { createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
 const PASSWORD = "long-enough-password";
@@ -28,11 +30,9 @@ describe("system email", () => {
       smtpUrlReadable: true,
       from: null,
       sender: { name: "Meldgrove CRM", email: "no-reply@localhost" },
-      environment: [],
     });
 
-    // The first save of a field counts, also of an empty one; the same again does not.
-    await request("PUT", PATH, { cookie, body: { from: null } });
+    // Nothing changed, nothing recorded.
     await request("PUT", PATH, { cookie, body: { from: null } });
 
     const url = "smtps://crm%40example.org:smtp-secret-123@smtp.example.org:465?requireTLS=true";
@@ -71,7 +71,6 @@ describe("system email", () => {
       .where(eq(auditLog.entityType, "system_email"))
       .orderBy(asc(auditLog.createdAt));
     expect(entries.map((entry) => [entry.action, entry.category, entry.changes])).toEqual([
-      ["system_email.updated", "security", { from: [null, null] }],
       [
         "system_email.updated",
         "security",
@@ -131,8 +130,25 @@ describe("system email", () => {
 
     await request("PUT", PATH, { cookie, body: { smtpUrl: "smtp://127.0.0.1:1" } });
     const failed = await request("POST", `${PATH}/test`, { cookie });
-    expect(failed.body.ok).toBe(false);
-    expect(failed.body.message).toContain("ECONNREFUSED");
+    expect(failed.body).toEqual({ ok: false, message: "The email was not sent (ECONNREFUSED)." });
+  });
+
+  it("shows what the mail server answered a test message, without the login", async () => {
+    const { cookie } = await adminCookie();
+    const smtp = await fakeSmtp(() => "550 5.7.1 Sender address rejected: not owned by user relay-user");
+    try {
+      const smtpUrl = `smtp://relay-user@127.0.0.1:${smtp.port}`;
+      await request("PUT", PATH, { cookie, body: { smtpUrl } });
+      const failed = await request("POST", `${PATH}/test`, { cookie });
+      expect(failed.body).toEqual({
+        ok: false,
+        message:
+          'The email was not sent: the mail server answered "550 5.7.1 Sender address rejected: not owned by user ***".',
+      });
+    } finally {
+      clearTransportCache();
+      await smtp.close();
+    }
   });
 
   it("is for administrators only, never for API keys", async () => {

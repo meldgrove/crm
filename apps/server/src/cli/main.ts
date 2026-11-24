@@ -19,7 +19,7 @@ function help(): string {
   docker compose run --rm -T migrate cli <command>
 Commands that print a secret (cli tokens create, adding a webhook), whose output
 Docker's log must not keep:
-  (umask 077; docker compose exec -T app cli <command> > file)
+  (umask 077; set -C; docker compose exec -T app cli <command> > file)
 In a terminal of the app's container (Coolify): cli <command>
 
 Settings:
@@ -27,7 +27,8 @@ Settings:
   cli settings show <name> [--id <id>]             the setting as JSON, as the admin page reads it
   cli settings apply <name> [--id <id>] < body.json
                                                    save the admin page's JSON body from stdin;
-                                                   a list without --id: add an entry
+                                                   a list without --id: add an entry;
+                                                   a webhook with "isActive": true: also enable it
   cli settings remove <name> --id <id>             remove an entry of a list
   cli settings test system-email --to <address>    send a test message
   cli settings test email-accounts --id <id> --to <address> | --imap

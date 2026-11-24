@@ -3,6 +3,7 @@ import { parseInput } from "../http/openapi";
 import {
   createWebhook,
   deleteWebhook,
+  enableWebhook,
   getWebhook,
   listWebhooks,
   sendTestEvent,
@@ -10,17 +11,20 @@ import {
 } from "../modules/webhooks/service";
 import type { Setting, SettingRow } from "./settings";
 
-/** What the webhook list shows at a glance. Only the receiver's address: a path can hold a token. */
+/** What the webhook list shows at a glance. */
 function row(webhook: Webhook): SettingRow {
   return {
     name: "webhooks",
     id: webhook.id,
-    state: "set",
+    state: webhook.urlHint === null ? "incomplete" : "set",
     hints: [
-      `"${webhook.name}" ${new URL(webhook.url).origin}`,
+      `"${webhook.name}" ${webhook.urlHint ?? "…"}`,
       webhook.status,
       webhook.topics.includes("*") ? "all topics" : `${webhook.topics.length} topics`,
       ...(webhook.lastDelivery ? [`last delivery ${webhook.lastDelivery.status}`] : []),
+      ...(webhook.urlHint === null
+        ? ["the saved URL can't be read with this ENCRYPTION_KEY: apply it again"]
+        : []),
     ],
   };
 }
@@ -39,7 +43,11 @@ export const webhooks: Setting = {
   show: (ctx, id) => (id === undefined ? listWebhooks(ctx) : getWebhook(ctx, id)),
   async apply(ctx, body, id) {
     if (id !== undefined) {
-      return { json: await updateWebhook(ctx, id, parseInput(updateWebhookSchema, body)) };
+      const input = parseInput(updateWebhookSchema, body);
+      const webhook = await updateWebhook(ctx, id, input);
+      // The page's Enable button.
+      const enable = input.isActive === true && webhook.status === "disabled";
+      return { json: enable ? await enableWebhook(ctx, id) : webhook };
     }
     const { webhook, secret } = await createWebhook(ctx, parseInput(createWebhookSchema, body));
     return {

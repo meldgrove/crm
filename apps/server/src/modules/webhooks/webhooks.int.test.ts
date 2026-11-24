@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { auditLog, webhookDeliveries, webhookSubscriptions } from "../../db/schema";
 import { decryptSecret } from "../../core/crypto";
 import { emitEvent } from "../../core/events";
 import { resetConfigForTests } from "../../config";
+import { logger } from "../../logger";
 import { createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
 const password = "long-enough-password";
@@ -43,7 +44,7 @@ describe("webhooks", () => {
     expect(secret).toMatch(/^whsec_[\w-]{43}$/);
     expect(webhook).toMatchObject({
       name: "Deal alerts",
-      url: "https://hooks.example.org/crm",
+      urlHint: "https://hooks.example.org",
       topics: ["deal.created", "deal.stage_changed"],
       isActive: true,
       status: "active",
@@ -97,6 +98,69 @@ describe("webhooks", () => {
     }
   });
 
+  it("keeps the URL encrypted and shows only its server", async () => {
+    const logged: unknown[] = [];
+    for (const level of ["debug", "info", "warn", "error"] as const) {
+      vi.spyOn(logger, level).mockImplementation((...args: unknown[]) => void logged.push(args));
+    }
+    const token = "path-token-4c1d";
+    const url = `https://hooks.example.org/in/${token}?key=${token}`;
+    const { webhook } = (await create({ url })).body;
+    const stored = async () => {
+      const [row] = await getDb()
+        .select()
+        .from(webhookSubscriptions)
+        .where(eq(webhookSubscriptions.id, webhook.id));
+      return row!.url;
+    };
+    expect(await stored()).not.toContain("example.org");
+    expect(decryptSecret(await stored())).toBe(url);
+
+    // Leaving it out keeps it, and so does the same URL again.
+    const before = await stored();
+    const patch = (body: Record<string, unknown>) =>
+      request("PATCH", `/api/v1/webhooks/${webhook.id}`, { cookie, body });
+    expect((await patch({ name: "Deals" })).body.urlHint).toBe("https://hooks.example.org");
+    expect((await patch({ url })).status).toBe(200);
+    expect((await patch({ url: "" })).status).toBe(422);
+    expect(await stored()).toBe(before);
+    expect((await patch({ url: `${url}2` })).body.urlHint).toBe("https://hooks.example.org");
+    expect(decryptSecret(await stored())).toBe(`${url}2`);
+    expect((await patch({ url: `https://other.example.org/${token}` })).status).toBe(200);
+
+    // With another key the page asks for it again.
+    const key = process.env.ENCRYPTION_KEY;
+    setEnv({ ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") });
+    try {
+      expect((await request("GET", "/api/v1/webhooks", { cookie })).body.items[0].urlHint).toBeNull();
+      expect((await patch({ url: "https://new.example.org/in" })).body.urlHint).toBe(
+        "https://new.example.org",
+      );
+    } finally {
+      setEnv({ ENCRYPTION_KEY: key });
+    }
+    await request("DELETE", `/api/v1/webhooks/${webhook.id}`, { cookie });
+
+    const entries = await getDb()
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.entityType, "webhook"))
+      .orderBy(asc(auditLog.createdAt));
+    expect(entries.map((entry) => entry.changes.url ?? null)).toEqual([
+      "https://hooks.example.org",
+      null,
+      ["https://hooks.example.org", "https://hooks.example.org"],
+      ["https://hooks.example.org", "https://other.example.org"],
+      [null, "https://new.example.org"],
+      null,
+    ]);
+    const audited = await request("GET", "/api/v1/audit?entityType=webhook", { cookie });
+    for (const text of [entries, logged, audited.body]) {
+      expect(JSON.stringify(text)).not.toContain(token);
+    }
+    vi.restoreAllMocks();
+  });
+
   it("validates topics", async () => {
     expect((await create({ topics: [] })).status).toBe(422);
     expect((await create({ topics: ["contact.exploded"] })).status).toBe(422);
@@ -142,7 +206,7 @@ describe("webhooks", () => {
       status: "paused",
       isActive: false,
       topics: ["*"],
-      url: "https://other.example.org/in",
+      urlHint: "https://other.example.org",
     });
 
     await getDb()

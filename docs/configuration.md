@@ -77,10 +77,10 @@ with your backups (but not in the same place as the database dumps). A
 database restored without them is only partly usable:
 
 - **Without the original `ENCRYPTION_KEY`**, stored SMTP and IMAP passwords,
-  the system email's SMTP URL and webhook signing secrets can't be decrypted.
-  Re-enter every email account password and the SMTP URL, and rotate every
-  webhook secret. Messages that go through the system email wait until its
-  URL is entered again.
+  the system email's SMTP URL, and webhook URLs and signing secrets can't be
+  decrypted. Re-enter every email account password, the SMTP URL and every
+  webhook URL, and rotate every webhook secret. Messages that go through the
+  system email wait until its URL is entered again.
 - **Without the original `AUTH_SECRET`**, or after changing it:
   - everyone is signed out;
   - two-factor authentication stops working for everyone who set it up (an
@@ -125,7 +125,7 @@ administrator saves the settings page, the stored settings win.
 | -------------------------- | ---------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SETUP_TOKEN`              | unset            | web     | yes             | At least 16 characters. When set, the first-run setup asks for this value, so nobody who finds a new installation first can claim it. Not needed after setup.                                                                                                                                                            |
 | `AUTH_SECRET`              | none             | all     | yes (required)  | At least 32 characters. Signs sessions, cookies and links, and encrypts two-factor secrets. See [above](#generating-auth_secret-and-encryption_key).                                                                                                                                                                     |
-| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL and webhook signing secrets (AES-256-GCM).                                                                                                                                                                                       |
+| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL, and webhook URLs and signing secrets (AES-256-GCM).                                                                                                                                                                             |
 | `TRUST_PROXY`              | `false`          | web     | yes, `true`     | How many reverse proxies in front of the CRM add to `X-Forwarded-For`: `true` (one), a number, or `false`. The CRM takes the client address from that many entries from the right of the header, the part your proxies wrote. Without it, all visitors appear with the proxy's address and share one rate-limit counter. |
 | `AUDIT_LOG_RETENTION_DAYS` | unset (keep all) | worker  | yes             | Delete audit log entries older than this many days (1–36500), every night at 03:41 UTC. See [Administration](administration.md#audit-log-retention).                                                                                                                                                                     |
 
@@ -140,20 +140,8 @@ No variables. Mail servers are set under **Administration → Email accounts**
 or with the [operator command](deployment.md#settings-from-the-command-line):
 [email accounts](email.md#email-accounts), and the
 [system email](email.md#system-email) for messages no account applies to.
-
-### SMTP_URL and MAIL_FROM of earlier versions
-
-Earlier versions read the system email from these variables. Each process
-that starts with them copies them into the database once, unchanged, where
-the system email has no value yet; the audit log shows it. From then on the
-database wins and the variables are ignored, so nothing has to be done for an
-upgrade. **Administration → Email accounts**, `cli settings list` and a
-warning in the log at each start name every variable that is still set.
-
-Delete them from `.env` after the first start of this version, once you don't
-plan to go back to a version before it: such a version reads them again.
-`SMTP_URL` is not copied if it is no SMTP URL; enter the server in the app
-instead.
+`SMTP_URL` and `MAIL_FROM` of earlier versions are no longer read
+([Upgrades](deployment.md#upgrades)).
 
 ## Single sign-on
 

@@ -93,6 +93,55 @@ describe("audit log", () => {
     expect((await request("GET", "/api/v1/audit", { cookie: memberCookie })).status).toBe(403);
   });
 
+  it("shows entries of 0.2.3: only a webhook's server, and what came from the environment", async () => {
+    const { cookie } = await adminSession();
+    const base = { category: "security", entityType: "webhook", actorKind: "user" };
+    await getDb()
+      .insert(auditLog)
+      .values([
+        {
+          ...base,
+          action: "webhook.created",
+          changes: { name: "Hook", url: "https://hooks.example.org/in/path-token?key=path-token" },
+        },
+        {
+          ...base,
+          action: "webhook.updated",
+          changes: { url: ["https://hooks.example.org/in/path-token", "http://10.0.0.5:8080/path-token"] },
+        },
+        { ...base, action: "webhook.deleted", changes: { url: "v1:path-token" } },
+        {
+          action: "system_email.imported",
+          category: "security",
+          entityType: "system_email",
+          actorKind: "environment",
+          actorLabel: "SMTP_URL, MAIL_FROM",
+          changes: { smtpUrl: "(set)", from: "crm@example.org" },
+        },
+        {
+          action: "create",
+          entityType: "organization",
+          actorKind: "user",
+          changes: { url: "example.org/a" },
+        },
+      ]);
+    const { items } = (await request("GET", "/api/v1/audit", { cookie })).body as {
+      items: { action: string; changes: unknown; actor: unknown }[];
+    };
+    const entry = (action: string) => items.find((item) => item.action === action)!;
+    expect(entry("webhook.created").changes).toEqual({ name: "Hook", url: "https://hooks.example.org" });
+    expect(entry("webhook.updated").changes).toEqual({
+      url: ["https://hooks.example.org", "http://10.0.0.5:8080"],
+    });
+    expect(entry("webhook.deleted").changes).toEqual({ url: null });
+    expect(JSON.stringify(items)).not.toContain("path-token");
+    expect(entry("system_email.imported")).toMatchObject({
+      actor: { kind: "environment", label: "SMTP_URL, MAIL_FROM" },
+      changes: { smtpUrl: "(set)", from: "crm@example.org" },
+    });
+    expect(entry("create").changes).toEqual({ url: "example.org/a" });
+  });
+
   it("formats record history with labels, options and resolved references", async () => {
     const { user, cookie } = await adminSession();
     const db = getDb();

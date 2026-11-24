@@ -81,10 +81,6 @@ export const systemEmailInputSchema = z
   .meta({ id: "SystemEmailInput" });
 export type SystemEmailInput = z.infer<typeof systemEmailInputSchema>;
 
-/** Variables of earlier versions that hold the system email. */
-export const SYSTEM_EMAIL_VARIABLES = ["SMTP_URL", "MAIL_FROM"] as const;
-export type SystemEmailVariable = (typeof SYSTEM_EMAIL_VARIABLES)[number];
-
 export const systemEmailSchema = z
   .object({
     /** A server is saved. Its URL is write-only. */
@@ -97,14 +93,6 @@ export const systemEmailSchema = z
     from: z.string().nullable(),
     /** The sender messages have. */
     sender: z.object({ name: z.string().nullable(), email: z.string() }),
-    /**
-     * Variables of earlier versions that are still set in the server's
-     * environment. `ignored`: no longer read, delete it. `not_copied`: its
-     * value was not taken over.
-     */
-    environment: z.array(
-      z.object({ name: z.enum(SYSTEM_EMAIL_VARIABLES), state: z.enum(["ignored", "not_copied"]) }),
-    ),
   })
   .meta({ id: "SystemEmail" });
 export type SystemEmail = z.infer<typeof systemEmailSchema>;

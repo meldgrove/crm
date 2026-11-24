@@ -3,6 +3,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { emailAccounts } from "../db/schema";
 import { decryptSecret } from "../core/crypto";
+import type { SmtpLogin } from "./smtp-reply";
 import { readSystemEmail, systemSender } from "./system-email";
 
 export type EmailAccount = typeof emailAccounts.$inferSelect;
@@ -104,6 +105,12 @@ function transportFor({ account, systemUrl }: Sender): Transporter {
   }
   transports.set(cacheKey, transport);
   return transport;
+}
+
+/** The login a sender's mail server gets. */
+export function loginOf(sender: Sender): SmtpLogin {
+  const { auth } = transportFor(sender).options as { auth?: { user?: unknown; pass?: unknown } };
+  return { user: String(auth?.user ?? ""), pass: String(auth?.pass ?? "") };
 }
 
 /**

@@ -189,7 +189,7 @@ export function WebhookDetailPage() {
       </div>
       <PageHeader
         title={data.name}
-        description={<span className="font-mono text-xs break-all">{data.url}</span>}
+        description={<span className="font-mono text-xs break-all">{data.urlHint}</span>}
         actions={
           <>
             <Button variant="outline" onClick={() => void test.run(data)} disabled={test.pending}>
@@ -200,6 +200,11 @@ export function WebhookDetailPage() {
           </>
         }
       />
+      {data.urlHint === null ? (
+        <Alert variant="destructive">
+          <AlertDescription>{t("urlUnreadable")}</AlertDescription>
+        </Alert>
+      ) : null}
       {data.status === "disabled" && data.disabledAt ? (
         <Alert variant="destructive">
           <AlertDescription>

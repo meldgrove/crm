@@ -14,3 +14,13 @@ export function mailErrorMessage(
     error.message || (inner instanceof Error ? inner.message : "") || (typeof code === "string" ? code : "");
   return message.replace(/\s+/g, " ").trim().slice(0, 500) || fallback;
 }
+
+/** The app's own sentence about a failure, with the error's code: never the error's text. */
+export function failureWithCode(sentence: string, error: unknown): string {
+  const { originalCode, code, authenticationFailed } = (error ?? {}) as Record<string, unknown>;
+  // The code of a refused IMAP login is the server's text: this is the one the protocol has for it.
+  const known = [originalCode, code, authenticationFailed === true ? "AUTHENTICATIONFAILED" : null].find(
+    (value) => typeof value === "string" && /^\w{1,60}$/.test(value),
+  );
+  return known ? `${sentence} (${String(known)}).` : `${sentence}.`;
+}

@@ -7,7 +7,6 @@ import { resetConfigForTests } from "../config";
 import { decryptSecret, sha256 } from "../core/crypto";
 import { getDb } from "../db/client";
 import { apiKeys, auditLog, emailAccounts, settings, webhookSubscriptions } from "../db/schema";
-import { importSystemEmail } from "../email/system-email";
 import { mailTo, uniqueAddress } from "../email/test-support";
 import { logger } from "../logger";
 import { startReceiver } from "../modules/webhooks/test-receiver";
@@ -62,9 +61,8 @@ afterEach(() => {
   // No secret in any output, message or log line of the test.
   for (const text of printed) for (const secret of SECRETS) expect(text).not.toContain(secret);
   vi.restoreAllMocks();
-  for (const name of ["SMTP_URL", "MAIL_FROM", "WEBHOOK_ALLOW_HTTP", "WEBHOOK_ALLOW_PRIVATE_NETWORKS"]) {
-    delete process.env[name];
-  }
+  delete process.env.WEBHOOK_ALLOW_HTTP;
+  delete process.env.WEBHOOK_ALLOW_PRIVATE_NETWORKS;
   resetConfigForTests();
 });
 
@@ -85,27 +83,6 @@ describe("cli settings list", () => {
       { name: "email-accounts", state: "not set" },
       { name: "webhooks", state: "not set" },
     ]);
-  });
-
-  it("names the variables of earlier versions that are still set", async () => {
-    process.env.SMTP_URL = SYSTEM_URL;
-    process.env.MAIL_FROM = "crm@example.org";
-    resetConfigForTests();
-    expect((await cli(["settings", "list"])).stdout).toContain(
-      "SMTP_URL is set in the environment and was not",
-    );
-    await cli(["settings", "apply", "system-email"], { smtpUrl: SYSTEM_URL, from: null });
-    const { stdout } = await cli(["settings", "list"]);
-    expect(stdout).toContain(
-      "SMTP_URL is still set in the environment and no longer read: delete it from .env",
-    );
-    expect(stdout).toContain(
-      "MAIL_FROM is still set in the environment and no longer read: delete it from .env",
-    );
-    // What was saved wins over a process that starts with the variables later, also an empty sender.
-    await importSystemEmail(getDb());
-    expect((await cli(["settings", "show", "system-email"])).json()).toMatchObject({ from: null });
-    expect(await audited()).toHaveLength(1);
   });
 });
 
@@ -323,7 +300,8 @@ describe("cli settings … webhooks", () => {
       expect((await row()).secretEncrypted).not.toContain(secret);
       expect(decryptSecret((await row()).secretEncrypted)).toBe(secret);
       expect((await cli(["settings", "show", "webhooks", "--id", id])).json()).toEqual(webhook);
-      // Only the origin: a path can hold a token.
+      expect(webhook.urlHint).toBe(`http://127.0.0.1:${receiver.port}`);
+      expect(decryptSecret((await row()).url)).toBe(receiver.url);
       expect((await cli(["settings", "list"])).stdout).toContain(
         `webhooks --id ${id}  set         "Hook" http://127.0.0.1:${receiver.port}; active; 2 topics\n`,
       );
@@ -342,6 +320,16 @@ describe("cli settings … webhooks", () => {
       expect(changed.json()).toMatchObject({ id, status: "paused" });
       expect(changed.stdout).not.toContain("whsec_");
 
+      // Disabled after repeated failures: saying it is active turns it back on, as the page's button.
+      await getDb()
+        .update(webhookSubscriptions)
+        .set({ disabledAt: new Date(), consecutiveFailures: 20 })
+        .where(eq(webhookSubscriptions.id, id));
+      const renamed = await cli(["settings", "apply", "webhooks", "--id", id], { name: "Hook" });
+      expect(renamed.json()).toMatchObject({ status: "disabled" });
+      const enabled = await cli(["settings", "apply", "webhooks", "--id", id], { isActive: true });
+      expect(enabled.json()).toMatchObject({ status: "active", consecutiveFailures: 0, disabledAt: null });
+
       const rotated = await cli(["tokens", "create", "webhook-secret", "--webhook", id]);
       expect(rotated.code).toBe(0);
       expect(rotated.stdout).toMatch(/^whsec_\S+\n$/);
@@ -353,11 +341,31 @@ describe("cli settings … webhooks", () => {
       expect(await audited()).toEqual([
         ["webhook.created", "operator", "cli settings apply webhooks", null],
         ["webhook.updated", "operator", "cli settings apply webhooks", null],
+        ["webhook.updated", "operator", "cli settings apply webhooks", null],
+        ["webhook.enabled", "operator", "cli settings apply webhooks", null],
         ["webhook.secret_rotated", "operator", "cli tokens create webhook-secret", null],
         ["webhook.deleted", "operator", "cli settings remove webhooks", null],
       ]);
       // Nothing but the two commands that hand a secret out printed one.
       expect(printed.filter((text) => text.includes("whsec_"))).toEqual([added.stdout, rotated.stdout]);
+      expect(printed.filter((text) => text.includes("/hooks/crm"))).toEqual([]);
+
+      // Another ENCRYPTION_KEY: the command asks for the URL again.
+      const second = await cli(["settings", "apply", "webhooks"], {
+        name: "Hook",
+        url: receiver.url,
+        topics: ["*"],
+      });
+      const key = process.env.ENCRYPTION_KEY;
+      process.env.ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
+      resetConfigForTests();
+      const listed = await cli(["settings", "list"]);
+      process.env.ENCRYPTION_KEY = key;
+      resetConfigForTests();
+      expect(listed.stdout).toContain(
+        `webhooks --id ${String(second.json().id)}  incomplete  "Hook" …; active; all topics; ` +
+          "the saved URL can't be read with this ENCRYPTION_KEY: apply it again\n",
+      );
     } finally {
       await receiver.close();
     }

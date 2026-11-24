@@ -6,10 +6,10 @@ import type { AdminContext, RequestInfo } from "./context";
 
 /**
  * Who an audit entry names. Besides the actors of records: the operator
- * command (the label is the command) and settings copied from the
- * environment (the label is the variables).
+ * command (the label is the command). Entries of 0.2.3 can also name
+ * `environment`, for settings it copied from there (the label is the variables).
  */
-export type AuditActor = Actor | { kind: "operator" | "environment"; id: null; label: string };
+export type AuditActor = Actor | { kind: "operator"; id: null; label: string };
 
 export type AuditEntry = {
   action: string;

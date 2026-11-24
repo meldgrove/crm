@@ -16,7 +16,12 @@ export const webhookSchema = z
   .object({
     id: z.uuid(),
     name: z.string(),
-    url: z.string(),
+    /**
+     * The receiver's server, e.g. `https://hooks.example.org`; the URL is
+     * write-only. Null: it was encrypted with another ENCRYPTION_KEY and has to
+     * be entered again.
+     */
+    urlHint: z.string().nullable(),
     /** Topics, or `*` for every topic. */
     topics: z.array(z.string()),
     /** False while paused by an administrator. */
@@ -63,6 +68,7 @@ export type CreateWebhook = z.infer<typeof createWebhookSchema>;
 export const updateWebhookSchema = z
   .object({
     name: z.string().trim().min(1).max(200).optional(),
+    /** Leaving it out keeps the saved URL. */
     url: z.string().trim().min(1).max(2000).optional(),
     topics: topicsInput.optional(),
     isActive: z.boolean().optional(),

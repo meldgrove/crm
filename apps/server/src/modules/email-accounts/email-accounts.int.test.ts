@@ -169,10 +169,10 @@ describe("email accounts", () => {
     });
     expect(broken.status).toBe(200);
     const failed = await request("POST", `/api/v1/email-accounts/${created.body.id}/test-smtp`, { cookie });
-    expect(failed.body.ok).toBe(false);
-    expect(failed.body.message).toMatch(/ECONNREFUSED|connect/i);
+    const refused = "The email was not sent (ECONNREFUSED).";
+    expect(failed.body).toEqual({ ok: false, message: refused });
     const detail = await request("GET", `/api/v1/email-accounts/${created.body.id}`, { cookie });
-    expect(detail.body.lastTestError).toBeTruthy();
+    expect(detail.body.lastTestError).toBe(refused);
   });
 
   it("tests IMAP by opening the mailbox", async () => {
@@ -206,9 +206,12 @@ describe("email accounts", () => {
     expect(result).toMatchObject({ ok: true, messageCount: 7 });
     expect(opened).toBe("Logged");
     const failed = await testImapAccount(contextFor(admin), account!.id, async () => {
-      throw new Error("Authentication failed");
+      throw Object.assign(new Error("Command failed"), { authenticationFailed: true });
     });
-    expect(failed).toMatchObject({ ok: false, message: "Authentication failed" });
+    expect(failed).toMatchObject({
+      ok: false,
+      message: "The mailbox could not be opened (AUTHENTICATIONFAILED).",
+    });
   });
 
   it("lists the accounts a member may send from", async () => {

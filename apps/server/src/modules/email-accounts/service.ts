@@ -21,7 +21,7 @@ import { fieldError, notFound } from "../../http/errors";
 import { config } from "../../config";
 import { accountSender, type EmailAccount } from "../../email/transport";
 import { sendTestMessage, testRecipient, type TestRecipient } from "../../email/test-message";
-import { mailErrorMessage } from "../../email/errors";
+import { failureWithCode } from "../../email/errors";
 import { testImap, type ImapConnector } from "../../email/inbound/imap";
 
 /**
@@ -300,7 +300,8 @@ export async function testImapAccount(
     const { messageCount } = await testImap(account, connector);
     result = { ok: true, message: `Connected. The mailbox has ${messageCount} messages.`, messageCount };
   } catch (error) {
-    result = { ok: false, message: mailErrorMessage(error), messageCount: null };
+    const message = failureWithCode("The mailbox could not be opened", error);
+    result = { ok: false, message, messageCount: null };
   }
   await ctx.db
     .update(emailAccounts)

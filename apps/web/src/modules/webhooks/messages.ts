@@ -12,6 +12,8 @@ export const messages = defineMessages({
     name: "Name",
     url: "Endpoint URL",
     urlHint: "Use an https:// address that answers with a 2xx status within 10 seconds.",
+    urlUnreadable:
+      "The saved URL can't be read with this server's ENCRYPTION_KEY. Enter it again and rotate the secret.",
     topics: "Events",
     topicsHint: "Choose the events to send.",
     allTopics: "All events",
@@ -117,6 +119,8 @@ export const messages = defineMessages({
     name: "Name",
     url: "Endpunkt-URL",
     urlHint: "Nutze eine https://-Adresse, die innerhalb von 10 Sekunden mit einem 2xx-Status antwortet.",
+    urlUnreadable:
+      "Die gespeicherte URL ist mit dem ENCRYPTION_KEY dieses Servers nicht lesbar. Gib sie neu ein und erneuere das Geheimnis.",
     topics: "Ereignisse",
     topicsHint: "Wähle die Ereignisse, die gesendet werden.",
     allTopics: "Alle Ereignisse",

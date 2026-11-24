@@ -17,26 +17,6 @@ import { common } from "@/i18n/common";
 import { useSaveSystemEmail, useSystemEmail, useTestSystemEmail } from "../api";
 import { messages } from "../messages";
 
-function Notices({ systemEmail }: { systemEmail: SystemEmail }) {
-  const t = useT(messages);
-  const names = (state: SystemEmail["environment"][number]["state"]) =>
-    systemEmail.environment
-      .filter((variable) => variable.state === state)
-      .map((variable) => variable.name)
-      .join(", ");
-  const notices = [
-    systemEmail.smtpUrlReadable ? "" : t("systemEmailUnreadable"),
-    names("not_copied") && t("environmentNotCopied", { names: names("not_copied") }),
-    names("ignored") && t("environmentIgnored", { names: names("ignored") }),
-  ].filter(Boolean);
-  return notices.map((notice) => (
-    <Alert key={notice}>
-      <CircleAlert aria-hidden />
-      <AlertDescription>{notice}</AlertDescription>
-    </Alert>
-  ));
-}
-
 function SystemEmailForm({ systemEmail }: { systemEmail: SystemEmail }) {
   const t = useT(messages);
   const tc = useT(common);
@@ -75,7 +55,12 @@ function SystemEmailForm({ systemEmail }: { systemEmail: SystemEmail }) {
 
   return (
     <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4" noValidate>
-      <Notices systemEmail={systemEmail} />
+      {systemEmail.smtpUrlReadable ? null : (
+        <Alert>
+          <CircleAlert aria-hidden />
+          <AlertDescription>{t("systemEmailUnreadable")}</AlertDescription>
+        </Alert>
+      )}
       <FieldGroup className="gap-4">
         <SecretField
           id={`${id}-smtpUrl`}

@@ -40,10 +40,6 @@ x-app-environment: &app-environment
   UPDATER_URL: ${UPDATER_URL:-http://updater:8080}
   UPDATER_TOKEN: ${UPDATER_TOKEN:-}
 
-# SMTP_URL and MAIL_FROM of earlier versions also reach the containers through
-# .env: each start copies them into the database once, then ignores them. The
-# system email is set in the app or with `cli settings apply system-email`
-# (docs/configuration.md#email).
 x-app: &app
   image: *image
   env_file:

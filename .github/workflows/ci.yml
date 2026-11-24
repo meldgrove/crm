@@ -176,11 +176,8 @@ jobs:
           docker run --rm crm:ci cli help | grep -q "cli settings apply"
           export DATABASE_URL=postgres://crm:crm@localhost:55433/crm APP_URL=http://localhost:3000
           export AUTH_SECRET="$(openssl rand -base64 32)" ENCRYPTION_KEY="$(openssl rand -base64 32)"
-          # A variable of earlier versions: migrate copies it.
-          export SMTP_URL=smtp://localhost:1025
-          run() { docker run --rm -i --network host -e DATABASE_URL -e APP_URL -e AUTH_SECRET -e ENCRYPTION_KEY -e SMTP_URL "$@"; }
+          run() { docker run --rm -i --network host -e DATABASE_URL -e APP_URL -e AUTH_SECRET -e ENCRYPTION_KEY "$@"; }
           run crm:ci migrate
-          run --entrypoint cli crm:ci settings list | tee settings.txt
-          grep -q "^system-email .*smtp://localhost:1025.*SMTP_URL is still set" settings.txt
+          run --entrypoint cli crm:ci settings list | grep "^system-email .*not set"
           echo '{"smtpUrl": "smtp://mail.example.org:587"}' | run crm:ci cli settings apply system-email
           run crm:ci cli settings list | grep -q "smtp://mail.example.org:587"

@@ -63,11 +63,6 @@ cli settings apply system-email
 Ctrl-D. Don't type a secret into the command line, where the shell keeps it
 in its history.
 
-Variables of earlier versions (`SMTP_URL`, `MAIL_FROM`) are copied into the
-database at the first start; delete them from the environment variables
-afterwards
-([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
-
 ## Upgrades
 
 1. Read the release notes of every

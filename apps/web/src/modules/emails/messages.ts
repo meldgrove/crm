@@ -186,10 +186,6 @@ export const messages = defineMessages({
     systemEmailSaved: "System email saved",
     systemEmailUnreadable:
       "The saved SMTP URL can't be read with this server's ENCRYPTION_KEY. Enter it again; emails wait until then.",
-    environmentIgnored:
-      "Still set in the server's environment, but no longer read: {names}. You can delete them there.",
-    environmentNotCopied:
-      "Set in the server's environment, but not taken over: {names}. Enter the mail server here, then delete the variable there.",
     defaultBadge: "Default",
     inactiveBadge: "Inactive",
     imapBadge: "IMAP",
@@ -411,10 +407,6 @@ export const messages = defineMessages({
     systemEmailSaved: "System-E-Mail gespeichert",
     systemEmailUnreadable:
       "Die gespeicherte SMTP-URL ist mit dem ENCRYPTION_KEY dieses Servers nicht lesbar. Gib sie neu ein; E-Mails warten bis dahin.",
-    environmentIgnored:
-      "Noch in der Umgebung des Servers gesetzt, aber nicht mehr gelesen: {names}. Du kannst sie dort löschen.",
-    environmentNotCopied:
-      "In der Umgebung des Servers gesetzt, aber nicht übernommen: {names}. Gib den Mailserver hier ein und lösche die Variable dann dort.",
     defaultBadge: "Standard",
     inactiveBadge: "Inaktiv",
     imapBadge: "IMAP",

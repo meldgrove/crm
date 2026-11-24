@@ -38,7 +38,7 @@ const schema = z
     DATABASE_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(200), 10),
     /** Signs sessions, tokens and links. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
-    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook secrets). 32 bytes, base64. */
+    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook URLs and secrets). 32 bytes, base64. */
     ENCRYPTION_KEY: z.string().min(1),
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
     DEFAULT_LOCALE: withDefault(z.enum(LOCALES), "en"),
@@ -74,12 +74,6 @@ const schema = z
     OIDC_AUTO_CREATE_USERS: flag(false),
     /** Hide the password form when single sign-on is configured. */
     DISABLE_PASSWORD_LOGIN: flag(false),
-    /**
-     * The system email of earlier versions: copied into the database once
-     * (email/system-email.ts), then ignored.
-     */
-    SMTP_URL: optional(z.string()),
-    MAIL_FROM: optional(z.string()),
     /**
      * Work of the public forms' security check: the largest number the browser
      * may have to try (half on average). The default takes well under a second
