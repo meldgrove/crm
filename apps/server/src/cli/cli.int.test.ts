@@ -560,6 +560,8 @@ function runProcess(
       printed.push(stdout, stderr);
       resolve({ code, stdout, stderr });
     });
+    // A body over the limit is refused before all of it is read.
+    child.stdin.on("error", () => undefined);
     child.stdin.end(options.stdin ?? "");
   });
 }
@@ -586,6 +588,7 @@ describe("the cli process", () => {
     for (const args of [
       ["settings", "list", "--nope"],
       ["settings", "apply", "system-email"],
+      ["settings", "test", "system-email"],
       ["tokens", "create", "api-key"],
     ]) {
       expect(await runProcess(args, { env: { AUTH_SECRET: "" } })).toMatchObject({ code: 2, stdout: "" });

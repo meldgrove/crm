@@ -417,7 +417,7 @@ docker compose run --rm -T migrate cli settings list
 
 Some commands print a secret once: `cli tokens create …` (alone on stdout, so
 `> file` keeps only the token) and adding a webhook (`secret` in the JSON).
-Run these with `exec` and into a file. Docker's log keeps what
+Run these with `exec`, into a new file that only you can read. Docker's log keeps what
 `docker compose run` prints, depending on the log driver also after `--rm`; it
 does not keep the output of `docker compose exec`:
 

@@ -145,8 +145,8 @@ log (category security).
 
 On the server, the
 [operator command](deployment.md#settings-from-the-command-line) creates keys
-(`docker compose exec -T app cli tokens create api-key … > api-key.txt`), lists
-and revokes them. The creator of such a key is empty.
+(`cli tokens create api-key`, with `exec` and into a private file, as shown
+there), lists and revokes them. The creator of such a key is empty.
 
 ## Requests and responses
 

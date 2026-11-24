@@ -52,8 +52,17 @@ const USAGE = "cli settings list|show|apply|remove|test <name> [--id <id>]";
 
 export const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-/** The operator running `command`, with an administrator's rights over the settings pages. */
-export const contextOf = (command: string): AdminContext => ({ db: getDb(), principal: operator(command) });
+/**
+ * The operator running `command`, with an administrator's rights over the
+ * settings pages. The database is read from the configuration only when a
+ * service asks for it: wrong arguments answer 2 also without one.
+ */
+export const contextOf = (command: string): AdminContext => ({
+  get db() {
+    return getDb();
+  },
+  principal: operator(command),
+});
 
 /** The options of a command. Messages never repeat what was typed: it could be a secret. */
 export function parse(args: string[], options: ParseArgsOptionsConfig, usage: string): OptionValues {
@@ -148,19 +157,18 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
     }
     return entryId(values.id, syntax);
   };
-  // Built only after the arguments and the body are checked: it needs the configuration.
-  const context = () => contextOf(`cli settings ${command} ${setting.name}`);
+  const ctx = contextOf(`cli settings ${command} ${setting.name}`);
 
   switch (command) {
     case "show": {
       const id = idOf(parse(optionArgs, idOption, idUsage), false);
-      io.out(json(await setting.show(context(), id)));
+      io.out(json(await setting.show(ctx, id)));
       return 0;
     }
     case "apply": {
       const id = idOf(parse(optionArgs, idOption, idUsage), false);
       const body = await readJsonBody(io, `${idUsage} < body.json`);
-      const applied = await setting.apply(context(), body, id);
+      const applied = await setting.apply(ctx, body, id);
       io.out(json(applied.json));
       if (applied.note) io.err(`${applied.note}\n`);
       return 0;
@@ -171,7 +179,7 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
       }
       const syntax = `cli settings remove ${setting.name} --id <id>`;
       const id = idOf(parse(optionArgs, idOption, syntax), true, syntax)!;
-      io.err(`${await setting.remove(context(), id)}\n`);
+      io.err(`${await setting.remove(ctx, id)}\n`);
       return 0;
     }
     case "test": {
@@ -180,7 +188,7 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
       const syntax = extra?.usage ?? `cli settings test ${setting.name}${setting.list ? " --id <id>" : ""}`;
       const values = parse(optionArgs, { ...idOption, ...extra?.options }, syntax);
       const id = idOf(values, setting.list, syntax);
-      const tested = await setting.test(context(), id, values);
+      const tested = await setting.test(ctx, id, values);
       io.out(json(tested));
       if (!tested.ok) io.err(`${tested.message}\n`);
       return tested.ok ? 0 : 1;
