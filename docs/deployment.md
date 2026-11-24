@@ -443,10 +443,10 @@ docker compose run --rm -T migrate cli settings test system-email --to it@exampl
 rm smtp-url.txt
 ```
 
-In a terminal, without a pipe, the command asks for the body: paste it (it is
-not shown) and press Ctrl-D. In a running container, `cli` is on the `PATH`
-(`docker compose exec app cli settings list`); on Coolify, see
-[Coolify](coolify.md#settings-in-a-terminal).
+Without a pipe, leave out `-T`: the command then asks for the body. Paste it
+(it is not shown) and press Ctrl-D. In a running container, `cli` is on the
+`PATH` (`docker compose exec app cli settings apply system-email`); on
+Coolify, see [Coolify](coolify.md#settings-in-a-terminal).
 
 ## Backups and restore
 

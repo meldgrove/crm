@@ -125,9 +125,10 @@ function usable(url: string): boolean {
 
 /**
  * Copies `SMTP_URL` and `MAIL_FROM`, which earlier versions sent with, into
- * the system email: each once, unchanged, into a field without a value. From then on the database wins and the variable is ignored, also
- * after an administrator clears the field. Every process runs this when it
- * starts; processes that start together wait for each other. Logs names only.
+ * the system email: each once, unchanged, into a field without a value. From
+ * then on the database wins and the variable is ignored, also after an
+ * administrator clears the field. Every process runs this when it starts;
+ * processes that start together wait for each other. Logs names only.
  */
 export async function importSystemEmail(db: Db): Promise<void> {
   const environment = variables();
