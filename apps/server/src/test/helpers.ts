@@ -8,6 +8,7 @@ import { systemPrincipal, type ApiKeyPrincipal, type UserPrincipal } from "../au
 import { loadUserPrincipal } from "../auth/resolve";
 import { generateApiKey } from "../auth/api-keys";
 import { auth } from "../auth/auth";
+import { changeSystemEmail, sealSmtpUrl } from "../email/system-email";
 import { createApp } from "../http/app";
 import { TASKS, type TaskName, type TaskPayload } from "../jobs/tasks";
 
@@ -24,6 +25,16 @@ export async function resetDatabase() {
   if (tables.length > 0) await db.execute(sql.raw(`truncate ${tables.join(", ")} restart identity cascade`));
   await db.execute(sql`delete from graphile_worker._private_jobs`);
   await db.execute(sql`delete from graphile_worker._private_job_queues`);
+}
+
+/** Saves a system email: by default Mailpit of compose.dev.yaml. */
+export async function setSystemEmail(
+  smtpUrl = "smtp://localhost:1025",
+  from: string | null = "CRM Test <crm@example.org>",
+) {
+  await getDb().transaction((tx) =>
+    changeSystemEmail(tx, null, (stored) => ({ ...stored, ...sealSmtpUrl(smtpUrl), from })),
+  );
 }
 
 export async function createTeam(name = `Team ${next()}`) {

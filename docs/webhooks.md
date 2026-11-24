@@ -28,6 +28,11 @@ edited and deleted. Deleting a webhook also deletes its delivery log; queued
 deliveries are not sent. Every change is recorded in the audit log (category
 security).
 
+On the server, the
+[operator command](deployment.md#settings-from-the-command-line) does the same
+as `cli settings apply webhooks`. Adding one prints its secret: use `exec` and
+a private file, as shown there.
+
 ## Topics
 
 | Topic                        | Sent when                                                                                      |
@@ -233,7 +238,9 @@ The delivery log keeps finished deliveries for 30 days.
 
 **Rotate secret** creates a new secret and shows it once. The old secret stops
 working immediately, so deliveries fail verification until the receiver uses
-the new one; failed deliveries can be sent again afterwards.
+the new one; failed deliveries can be sent again afterwards. On the server:
+`cli tokens create webhook-secret --webhook <id>`, with `exec` and into a
+private file ([Deployment](deployment.md#settings-from-the-command-line)).
 
 ## Network rules
 

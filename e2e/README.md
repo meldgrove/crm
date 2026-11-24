@@ -19,12 +19,14 @@ psql postgres://crm:crm@localhost:55433/postgres \
 
 secret() { node -p "require('node:crypto').randomBytes(32).toString('base64')"; }
 export DATABASE_URL=postgres://crm:crm@localhost:55433/crm_e2e APP_URL=http://localhost:3000 \
-  AUTH_SECRET="$(secret)" ENCRYPTION_KEY="$(secret)" \
-  SMTP_URL=smtp://localhost:1025 MAIL_FROM="Meldgrove CRM <crm@example.org>" PUBLIC_CAPTCHA_DIFFICULTY=1000 \
+  AUTH_SECRET="$(secret)" ENCRYPTION_KEY="$(secret)" PUBLIC_CAPTCHA_DIFFICULTY=1000 \
   WEBHOOK_ALLOW_HTTP=true WEBHOOK_ALLOW_PRIVATE_NETWORKS=true
 
 npm run build
 RUN_MIGRATIONS=true node apps/server/dist/main.mjs &
+# Once it listens: mail goes to the mail catcher.
+echo '{"smtpUrl": "smtp://localhost:1025", "from": "Meldgrove CRM <crm@example.org>"}' \
+  | node apps/server/dist/cli.mjs settings apply system-email
 npx playwright install            # once: downloads the browsers
 E2E_BASE_URL=http://localhost:3000 npm run test:e2e
 ```

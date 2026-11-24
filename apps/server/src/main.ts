@@ -2,8 +2,9 @@ import { serve } from "@hono/node-server";
 import type { Runner } from "graphile-worker";
 import { config } from "./config";
 import { logger } from "./logger";
-import { closeDb } from "./db/client";
+import { closeDb, getDb } from "./db/client";
 import { runAllMigrations } from "./db/migrate";
+import { importSystemEmail } from "./email/system-email";
 import { createApp } from "./http/app";
 import { startWorker } from "./jobs/worker";
 import { flushErrorReports, startErrorReporting } from "./error-reporting";
@@ -21,10 +22,18 @@ async function main() {
   const role = settings.APP_ROLE;
   if (role === "migrate") {
     await runAllMigrations();
+    await importSystemEmail(getDb());
     await closeDb();
     return;
   }
   if (settings.RUN_MIGRATIONS) await runAllMigrations();
+  try {
+    await importSystemEmail(getDb());
+  } catch (error) {
+    // A worker that sent without the system email would fail messages: it starts again instead.
+    if (role !== "web") throw error;
+    logger.warn({ err: error }, "system email not copied from the environment");
+  }
   let runner: Runner | undefined;
   let server: ReturnType<typeof serve> | undefined;
   if (role === "all" || role === "worker") runner = await startWorker();

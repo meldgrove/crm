@@ -15,7 +15,15 @@ import {
   webhookSubscriptions,
 } from "../../db/schema";
 import { encryptSecret } from "../../core/crypto";
-import { createApiKey, createTeam, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import {
+  createApiKey,
+  createTeam,
+  createUser,
+  request,
+  resetDatabase,
+  setSystemEmail,
+  signIn,
+} from "../../test/helpers";
 
 const PASSWORD = "long-enough-password";
 const DAY = 24 * 60 * 60 * 1000;
@@ -455,6 +463,7 @@ describe("meetings API", () => {
   });
 
   it("serves an iCalendar file and sends invitations to participants with an address", async () => {
+    await setSystemEmail();
     const { user, cookie } = await session({ name: "Mia Member", email: "mia@example.org" });
     const ada = await newContact(cookie, {
       firstName: "Ada",

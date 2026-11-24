@@ -1,4 +1,5 @@
 import { pino } from "pino";
+import { logTarget } from "./log-target";
 
 /** Keep the error type and code locations without logging query values or causes. */
 export function errorForLog(error: unknown): Error {
@@ -25,19 +26,40 @@ export function serializeLogError(value: unknown) {
   return { type: error.name, message: error.message, stack: error.stack };
 }
 
+const toStderr = logTarget() === "stderr";
+
 /**
  * Structured JSON logs. Never log request bodies, email contents, tokens or
- * other personal data; log identifiers instead.
+ * other personal data; log identifiers instead. The operator command (cli.ts)
+ * logs to stderr: its stdout carries only its output.
  */
-export const logger = pino({
-  level: process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info"),
-  base: { role: process.env.APP_ROLE?.trim() || "all" },
-  serializers: { err: serializeLogError },
-  redact: {
-    paths: ["password", "token", "secret", "*.password", "*.token", "*.secret", "authorization", "cookie"],
-    censor: "[redacted]",
+export const logger = pino(
+  {
+    level: process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info"),
+    base: { role: toStderr ? "cli" : process.env.APP_ROLE?.trim() || "all" },
+    serializers: { err: serializeLogError },
+    redact: {
+      paths: [
+        "password",
+        "token",
+        "secret",
+        "smtpUrl",
+        "smtpPassword",
+        "imapPassword",
+        "*.password",
+        "*.token",
+        "*.secret",
+        "*.smtpUrl",
+        "*.smtpPassword",
+        "*.imapPassword",
+        "authorization",
+        "cookie",
+      ],
+      censor: "[redacted]",
+    },
+    ...(process.env.NODE_ENV === "development" && process.stdout.isTTY && !toStderr
+      ? { transport: { target: "pino-pretty", options: { colorize: true, ignore: "pid,hostname" } } }
+      : {}),
   },
-  ...(process.env.NODE_ENV === "development" && process.stdout.isTTY
-    ? { transport: { target: "pino-pretty", options: { colorize: true, ignore: "pid,hostname" } } }
-    : {}),
-});
+  toStderr ? pino.destination({ fd: 2, sync: true }) : undefined,
+);

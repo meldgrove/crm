@@ -23,7 +23,8 @@ instead, see [Coolify](coolify.md).
 - **Caddy** (or another reverse proxy on the server) that terminates HTTPS
   in front of the application.
 - **An SMTP server** for invitations, password links, confirmations and
-  mailings. Without one, nobody can be invited.
+  mailings, entered in the app after the start. Without one, nobody can be
+  invited.
 
 ## What runs
 
@@ -40,12 +41,12 @@ newest. While the repository is private, so is the image: run
 
 The repository contains the files to run it:
 
-| File                    | Contains                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role.                  |
-| `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`. |
-| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                       |
-| `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                             |
+| File                    | Contains                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role; `cli` is the [operator command](#settings-from-the-command-line). |
+| `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`.                                                  |
+| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                                                                        |
+| `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                                                                              |
 
 The image runs as an unprivileged user (uid 1000) and listens on port 3000.
 `compose.yaml` publishes that port on `127.0.0.1` only, for a reverse proxy
@@ -86,8 +87,6 @@ run the commands as root (`sudo -i`).
    APP_URL=https://crm.example.org
    AUTH_SECRET=<generated>
    ENCRYPTION_KEY=<generated>
-   SMTP_URL=smtps://crm%40example.org:<password>@smtp.example.org:465
-   MAIL_FROM="Example Nonprofit <crm@example.org>"
    DEFAULT_TIME_ZONE=Europe/Amsterdam
    ```
 
@@ -148,10 +147,16 @@ run the commands as root (`sudo -i`).
    account. Set `SETUP_TOKEN` in `.env` to make the setup ask for that
    value, or do it before you announce the address.
 
-8. Continue with the [Administration guide](admin-guide.md): email accounts,
-   people, pipelines and settings.
+8. **Set up email**, so that people can be invited: the SMTP server of the
+   [system email](email.md#system-email) or an email account, under
+   **Administration → Email accounts** or
+   [with the operator command](#settings-from-the-command-line), which also
+   works before the first administrator exists.
 
-9. **Automatic updates:** [set them up](#setup-on-the-server).
+9. Continue with the [Administration guide](admin-guide.md): people,
+   pipelines and settings.
+
+10. **Automatic updates:** [set them up](#setup-on-the-server).
 
 ### Building the image yourself
 
@@ -221,6 +226,8 @@ Docker: the container command) picks what a process does:
 | `web`     | The web server: the web app, the REST API, MCP and the public pages.   |
 | `worker`  | Background jobs: sending email, webhooks, IMAP polling, schedules.     |
 | `migrate` | Applies database migrations, then exits.                               |
+
+The operator command (`cli …`, below) is no role: it runs once and exits.
 
 **Single process.** `compose.yaml` runs one `all` process. That is the
 simplest setup and suits most small organizations.
@@ -319,15 +326,20 @@ backup you made before the upgrade.
 
 ## Email
 
-The CRM sends mail through SMTP. Two places configure it:
+The CRM sends mail through SMTP. Both places that configure it are under
+**Administration → Email accounts** and in the
+[operator command](#settings-from-the-command-line):
 
-- `SMTP_URL` and `MAIL_FROM` in the environment: a fallback server for
-  system mail (invitations, password links), needed before anyone can be
-  invited.
-- **Email accounts** in the app (Administration → Email accounts): sender
-  addresses with their SMTP server, optionally an IMAP mailbox for logging
-  mail, and send limits. They take over from the fallback once a default
-  account exists.
+- **Email accounts** (`email-accounts`): sender addresses with their SMTP
+  server, optionally an IMAP mailbox for logging mail, and send limits.
+- The **system email** (`system-email`): the SMTP server and sender of
+  messages no email account applies to. Invitations and password links
+  before the first account exists, and any other mail (one-to-one email,
+  mailings, meeting invitations) while there is no default account.
+
+Without either, the CRM sends nothing, not even invitations. Earlier versions
+read the system email from `SMTP_URL` and `MAIL_FROM`
+([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
 
 For mail to arrive, the sending domain needs SPF and DKIM records that cover
 your SMTP server. Logging received mail relies on DKIM too. Details:
@@ -377,6 +389,74 @@ to (or instead of) passwords.
 
 What people see, and how it works with two-factor authentication:
 [Users and access](users-and-access.md#single-sign-on).
+
+## Settings from the command line
+
+The operator command sets what administrators set on the settings pages, and
+issues their keys, without a browser. It runs the same checks, stores the
+same values and writes the same audit entries (as `operator`, with the
+command). Whoever can run it on the server has an administrator's rights over
+these settings. In `/srv/crm`:
+
+```sh
+docker compose run --rm -T migrate cli settings list
+```
+
+| Command                                              | What it does                                                                                                                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cli settings list [--json]`                         | Every setting: set, not set or incomplete, with hints; variables that can be deleted from `.env`                                                                                                 |
+| `cli settings show <name> [--id <id>]`               | The setting as JSON, as the admin page reads it, without secrets                                                                                                                                 |
+| `cli settings apply <name> [--id <id>]`              | Saves a JSON body from stdin: what the page sends to the API. Lists: without `--id`, adds an entry. What the body leaves out stays, also a saved password                                        |
+| `cli settings remove <name> --id <id>`               | Removes an entry of a list                                                                                                                                                                       |
+| `cli settings test <name> …`                         | What the page's test button does: `system-email --to <address>`, `email-accounts --id <id> --to <address>` or `--imap`, `webhooks --id <id>`                                                     |
+| `cli tokens create api-key …`                        | An [API key](api.md#managing-api-keys): `--name`, `--role viewer\|member\|manager`, `--scopes contacts:read,deals:read`, `--description`, `--expires <ISO date-time>\|never` (default: one year) |
+| `cli tokens create inbound-secret --account <id>`    | A new secret for the [inbound webhooks](email.md#inbound-webhook) of an email account; the old one stops working                                                                                 |
+| `cli tokens create webhook-secret --webhook <id>`    | A new [signing secret](webhooks.md#rotating-the-secret) of a webhook; the old one stops working                                                                                                  |
+| `cli tokens list [--json]`, `cli tokens revoke <id>` | The API keys; revoke one                                                                                                                                                                         |
+| `cli help`                                           | The commands and setting names                                                                                                                                                                   |
+
+Some commands print a secret once: `cli tokens create …` (alone on stdout, so
+`> file` keeps only the token) and adding a webhook (`secret` in the JSON).
+Run these with `exec`, into a new file that only you can read. Docker's log keeps what
+`docker compose run` prints, depending on the log driver also after `--rm`; it
+does not keep the output of `docker compose exec`:
+
+```sh
+(umask 077; docker compose exec -T app cli tokens create api-key \
+  --name Automation --role member --scopes contacts:read > api-key.txt)
+(umask 077; docker compose exec -T app cli settings apply webhooks < webhook.json > created.json)
+```
+
+The exit code is 0 on success, 1 when the CRM refuses (the page's message is on
+stderr) and 2 for a wrong command or a body that is not JSON.
+
+| Setting          | Page (Administration) | Example body                                                                                                                                                                                                                                             |
+| ---------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organization`   | Settings              | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam"}`                                                                                                                                                                       |
+| `system-email`   | Email accounts        | `{"smtpUrl": "smtps://crm%40example.org:<password>@smtp.example.org:465", "from": "Example Nonprofit <crm@example.org>"}`                                                                                                                                |
+| `email-accounts` | Email accounts        | `{"name": "Office", "fromName": "Example Nonprofit", "fromEmail": "office@example.org", "smtpHost": "smtp.example.org", "smtpPort": 587, "smtpSecurity": "starttls", "smtpUser": "office@example.org", "smtpPassword": "<password>", "isDefault": true}` |
+| `webhooks`       | Webhooks              | `{"name": "Automation", "url": "https://hooks.example.org/crm", "topics": ["contact.created", "contact.updated"]}`                                                                                                                                       |
+
+The fields are those of the API
+([OpenAPI document](api.md#openapi)). In `system-email` and
+`email-accounts`, `null` removes a saved secret.
+
+Secrets go only on stdin, never in an argument, where `ps` and the shell
+history would show them. For AI with access to the server: the secret arrives
+as a file; pipe the body into `cli settings apply`, run `cli settings test`,
+and delete the file:
+
+```sh
+jq -n --rawfile url smtp-url.txt '{smtpUrl: ($url | rtrimstr("\n")), from: "Example Nonprofit <crm@example.org>"}' \
+  | docker compose run --rm -T migrate cli settings apply system-email
+docker compose run --rm -T migrate cli settings test system-email --to it@example.org
+rm smtp-url.txt
+```
+
+Without a pipe, leave out `-T`: the command then asks for the body. Paste it
+(it is not shown) and press Ctrl-D. In a running container, `cli` is on the
+`PATH` (`docker compose exec app cli settings apply system-email`); on
+Coolify, see [Coolify](coolify.md#settings-in-a-terminal).
 
 ## Backups and restore
 
@@ -638,6 +718,9 @@ APP_ROLE=migrate node --env-file=.env apps/server/dist/main.mjs
 node --env-file=.env apps/server/dist/main.mjs
 ```
 
+The operator command is
+`node --env-file=.env apps/server/dist/cli.mjs settings list`.
+
 Variables set on the command line win over the file, so the first command
 runs the migrations and exits. Run the second one under a service manager
 that restarts it when it stops. To stop it, send `SIGTERM`; the process
@@ -653,7 +736,7 @@ shuts down the web server and the worker cleanly, then exits.
 | Sign-in loops back to the sign-in page, or changes fail with `Cross-site request rejected` | `APP_URL` doesn't match the address in the browser (scheme, host or port), or the proxy changes the `Host` header.                                                                                                      |
 | The page says "The web app is not built"                                                   | Without Docker, run `npm run build`, or set `WEB_DIST_DIR`.                                                                                                                                                             |
 | All visitors hit "Too many requests" at once                                               | The CRM sees every request coming from the proxy. Set `TRUST_PROXY=true` and make the proxy set `X-Forwarded-For`.                                                                                                      |
-| Invitations and other emails don't arrive                                                  | No email account and no `SMTP_URL`, or the server refuses them. Check **Administration → Status** (Messages, Recent errors) and use **Send test email** on the email account.                                           |
+| Invitations and other emails don't arrive                                                  | No email account and no system email, or the server refuses them. Check **Administration → Status** (Messages, Recent errors) and use **Send test email** under **Administration → Email accounts**.                    |
 | Jobs wait and the status page shows a growing wait time                                    | No worker is running. Run a process with `APP_ROLE=all` or `APP_ROLE=worker`.                                                                                                                                           |
 | Single sign-on fails with a redirect error at the provider                                 | The redirect URI registered at the provider must be exactly `<APP_URL>/api/auth/callback/oidc`.                                                                                                                         |
 | The single sign-on button does nothing or shows an error                                   | The CRM can't read the provider's discovery document. Check `OIDC_ISSUER` and the logs for a discovery error.                                                                                                           |
@@ -661,4 +744,4 @@ shuts down the web server and the worker cleanly, then exits.
 | The Updates settings say that the update service needs a token or refused the CRM's token  | `updater` and the CRM have different `UPDATER_TOKEN` values. Set it in `.env` only, run `git pull` (so that `compose.yaml` passes it to both), then `docker compose up -d`.                                             |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |
 | Everyone was signed out and two-factor codes are refused                                   | `AUTH_SECRET` changed. Put back the previous value.                                                                                                                                                                     |
-| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and rotate the webhook secrets.                                                                                                        |
+| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and the system email's SMTP URL and rotate the webhook secrets.                                                                        |

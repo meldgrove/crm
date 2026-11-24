@@ -80,6 +80,7 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL and a local mail catcher
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev
 ```
 
@@ -97,12 +98,15 @@ Each release publishes the image `ghcr.io/meldgrove/crm`; the Docker Compose
 files run it. In short:
 
 ```sh
-cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, SMTP_URL, …
+cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, …
 docker compose -f compose.yaml -f compose.postgres.yaml up -d
 ```
 
-Put a reverse proxy with HTTPS in front of port 3000, open your `APP_URL`
-and create the first administrator right away. Leave out
+Put a reverse proxy with HTTPS in front of port 3000, open your `APP_URL`,
+create the first administrator right away, and enter your mail server under
+**Administration → Email accounts**. Operators and AI can set everything the
+settings pages hold on the server instead
+([operator command](docs/deployment.md#settings-from-the-command-line)). Leave out
 `compose.postgres.yaml` when you use a PostgreSQL server of your own.
 
 Read [Deployment](docs/deployment.md) before you go live: it covers the

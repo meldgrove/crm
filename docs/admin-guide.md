@@ -105,9 +105,15 @@ with deals can be deactivated but not deleted. See
 - the **Suppressions** tab: addresses mailings skip (unsubscribed, bounced,
   complained, or added by hand).
 
-Before the first account exists, invitations and password links go through
-the server's fallback (`SMTP_URL`). Everything about sending, logging,
-sender authentication and unsubscribes: [Email](email.md).
+The **System email** below the accounts is the mail server for messages no
+account applies to: invitations and password links before the first account
+exists, and any other mail while there is no default account. Everything
+about sending, logging, sender authentication and unsubscribes:
+[Email](email.md).
+
+Email accounts, the system email, settings, webhooks and API keys can also be
+set on the server, without a browser: see the
+[operator command](deployment.md#settings-from-the-command-line).
 
 ## Settings, branding and public pages
 

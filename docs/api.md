@@ -52,8 +52,8 @@ replace it. The list shows when each key was last used (updated at most once a
 minute).
 
 API keys can never use account or administration endpoints: managing users,
-teams, settings, API keys, webhooks or the audit log needs a signed-in
-administrator.
+teams, settings, email accounts, the system email, API keys, webhooks or the
+audit log needs a signed-in administrator.
 
 The web app authenticates with a session cookie instead of a key. Requests
 with a cookie that change data must come from the app's own origin. When the
@@ -142,6 +142,11 @@ Administrators manage keys in the app, or with these endpoints while signed in
 Leave out `expiresAt` for the default of one year; send `null` for a key that
 never expires. Creating, changing and revoking keys is recorded in the audit
 log (category security).
+
+On the server, the
+[operator command](deployment.md#settings-from-the-command-line) creates keys
+(`cli tokens create api-key`, with `exec` and into a private file, as shown
+there), lists and revokes them. The creator of such a key is empty.
 
 ## Requests and responses
 

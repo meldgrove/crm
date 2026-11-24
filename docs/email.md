@@ -35,8 +35,7 @@ empty to keep it, or remove it explicitly.
 **Which account sends a message:** the account chosen in the compose dialog;
 otherwise the default account of one of the sender's teams; otherwise the
 organization's default. When no account applies (for example before the
-first account exists), mail goes through `SMTP_URL` and `MAIL_FROM` from the
-environment (see [Configuration](configuration.md#email)).
+first account exists), mail goes through the [system email](#system-email).
 
 ### SMTP
 
@@ -51,6 +50,33 @@ mail from the CRM's address.
 
 **Send test email** sends a message through the account to the administrator
 who clicks it, and shows the server's answer if it fails.
+
+### System email
+
+The **System email** card under **Administration → Email accounts** holds the
+mail server of every message no account applies to: invitations and password
+links before the first account exists, and one-to-one email, mailings and
+meeting invitations while there is no default account.
+
+| Field    | Meaning                                                                                                                                                                                                                                                                                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SMTP URL | `smtps://user:password@smtp.example.org:465` (TLS) or `smtp://user:password@smtp.example.org:587` (STARTTLS when the server offers it; add `?requireTLS=true` to insist). Encode special characters in the user name and password: `@` as `%40`, `/` as `%2F`. Stored encrypted; the page shows only the server. |
+| Sender   | `Example Nonprofit <crm@example.org>` or a bare address. Without one: `no-reply@<host of APP_URL>`, named `APP_NAME`.                                                                                                                                                                                            |
+
+After `?`, the URL may have these options: `requireTLS`, `ignoreTLS`, `name`,
+`authMethod`, `pool`, `maxConnections`, `maxMessages`, `connectionTimeout`,
+`greetingTimeout`, `socketTimeout`, `tls.rejectUnauthorized` and
+`tls.servername` (see [Nodemailer](https://nodemailer.com/smtp)).
+
+**Send test email** sends a message through the saved server to the
+administrator who clicks it. On the server:
+`cli settings apply system-email` and `cli settings test system-email`
+([Deployment](deployment.md#settings-from-the-command-line)). Earlier versions
+read `SMTP_URL` and `MAIL_FROM` instead
+([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
+
+If the saved URL can't be read because `ENCRYPTION_KEY` changed, messages wait
+until it is entered again; they don't fail.
 
 ### IMAP
 

@@ -10,14 +10,14 @@ import {
   type UpdateApiKey,
 } from "@crm/shared/api/api-keys";
 import { apiKeys, users } from "../../db/schema";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireAdminOrOperator, type AdminContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { fieldError, notFound } from "../../http/errors";
 import { apiKeyStatus, generateApiKey } from "../../auth/api-keys";
 
 const known = new Set<string>(API_SCOPES);
 
-async function loadKeys(ctx: ServiceContext, id?: string): Promise<ApiKey[]> {
+async function loadKeys(ctx: AdminContext, id?: string): Promise<ApiKey[]> {
   const rows = await ctx.db
     .select({
       key: apiKeys,
@@ -45,20 +45,20 @@ async function loadKeys(ctx: ServiceContext, id?: string): Promise<ApiKey[]> {
   }));
 }
 
-async function loadKey(ctx: ServiceContext, id: string): Promise<ApiKey> {
+async function loadKey(ctx: AdminContext, id: string): Promise<ApiKey> {
   const [key] = await loadKeys(ctx, id);
   if (!key) throw notFound("API key not found");
   return key;
 }
 
-export async function listApiKeys(ctx: ServiceContext): Promise<ApiKeyList> {
-  requireAdmin(ctx);
+export async function listApiKeys(ctx: AdminContext): Promise<ApiKeyList> {
+  requireAdminOrOperator(ctx);
   return { items: await loadKeys(ctx) };
 }
 
 /** Creates a key and returns its token, the only time the token is available. */
-export async function createApiKey(ctx: ServiceContext, input: CreateApiKey): Promise<CreatedApiKey> {
-  const admin = requireAdmin(ctx);
+export async function createApiKey(ctx: AdminContext, input: CreateApiKey): Promise<CreatedApiKey> {
+  const admin = requireAdminOrOperator(ctx);
   const scopes = API_SCOPES.filter((scope) => input.scopes.includes(scope));
   if (input.role === "viewer" && scopes.some(isWriteScope)) {
     throw fieldError("scopes", "Viewer keys can only have read scopes");
@@ -105,8 +105,8 @@ export async function createApiKey(ctx: ServiceContext, input: CreateApiKey): Pr
   return { apiKey: await loadKey(ctx, id), token: key.token };
 }
 
-export async function updateApiKey(ctx: ServiceContext, id: string, input: UpdateApiKey): Promise<ApiKey> {
-  requireAdmin(ctx);
+export async function updateApiKey(ctx: AdminContext, id: string, input: UpdateApiKey): Promise<ApiKey> {
+  requireAdminOrOperator(ctx);
   const [before] = await ctx.db.select().from(apiKeys).where(eq(apiKeys.id, id));
   if (!before) throw notFound("API key not found");
   const next: { name?: string; description?: string | null } = {};
@@ -129,8 +129,8 @@ export async function updateApiKey(ctx: ServiceContext, id: string, input: Updat
 }
 
 /** Revokes a key at once. Revoking a revoked key changes nothing. */
-export async function revokeApiKey(ctx: ServiceContext, id: string): Promise<ApiKey> {
-  requireAdmin(ctx);
+export async function revokeApiKey(ctx: AdminContext, id: string): Promise<ApiKey> {
+  requireAdminOrOperator(ctx);
   const [before] = await ctx.db.select().from(apiKeys).where(eq(apiKeys.id, id));
   if (!before) throw notFound("API key not found");
   if (!before.revokedAt) {

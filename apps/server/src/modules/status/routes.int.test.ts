@@ -5,7 +5,7 @@ import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
 import { outboundMessages } from "../../db/schema";
 import { enqueue } from "../../jobs/queue";
-import { createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { createApiKey, createUser, request, resetDatabase, setSystemEmail, signIn } from "../../test/helpers";
 
 const PASSWORD = "correct-horse-battery";
 
@@ -20,6 +20,7 @@ describe("status", () => {
     const admin = await createUser({ role: "admin", password: PASSWORD });
     const cookie = await signIn(admin.email, PASSWORD);
     const db = getDb();
+    await setSystemEmail();
     await enqueue(db, "audit.retention", {});
     await enqueue(db, "audit.retention", {}, { runAt: new Date(Date.now() + 3_600_000) });
     await enqueue(db, "maintenance.cleanup", {}, { maxAttempts: 1 });
@@ -62,6 +63,7 @@ describe("status", () => {
       appUrl: "http://localhost:3000",
       singleSignOn: false,
       smtpFallback: true,
+      mailFrom: true,
       auditRetentionDays: null,
     });
     expect(JSON.stringify(response.body)).not.toMatch(/test-secret|smtp:\/\//);

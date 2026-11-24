@@ -35,3 +35,14 @@ export function validationError(fields: Record<string, string[]>, message = "Che
 export function fieldError(field: string, message: string) {
   return validationError({ [field]: [message] }, message);
 }
+
+/** The SQLSTATE of a database error, also when Drizzle wrapped it (`cause`). */
+export function databaseErrorCode(error: unknown): string | undefined {
+  let current = error;
+  for (let depth = 0; depth < 3 && current instanceof Error; depth += 1) {
+    const { code } = current as { code?: unknown };
+    if (typeof code === "string") return code;
+    current = current.cause;
+  }
+  return undefined;
+}

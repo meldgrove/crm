@@ -7,10 +7,9 @@ import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
 import { actorOf } from "../../auth/principal";
-import { config } from "../../config";
 import { fieldError } from "../../http/errors";
 import { senderMergeData, validateMergeFields } from "../../email/merge";
-import { resolveSender, type Sender } from "../../email/transport";
+import { accountSender, canSend, resolveSender, type Sender } from "../../email/transport";
 import { resolveRecipients, suppressionsOf } from "./audience";
 import { completeIfDone, enqueueDelivery } from "./delivery";
 import type { MailingRow } from "./dto";
@@ -105,10 +104,10 @@ async function senderFor(db: DbOrTx, mailing: MailingRow): Promise<Sender> {
     const [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, mailing.accountId));
     if (!account?.isActive)
       throw fieldError("accountId", "This email account is not active. Choose another one.");
-    return { account, fromEmail: account.fromEmail, fromName: account.fromName };
+    return accountSender(account);
   }
   const sender = await resolveSender(db, mailing.teamId, null);
-  if (!sender.account && !config().SMTP_URL) throw fieldError("accountId", "No email account is set up yet");
+  if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
   return sender;
 }
 

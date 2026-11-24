@@ -57,8 +57,8 @@ it starts:
 - `migrate`: applies the SQL migrations and the job queue's schema under an
   advisory lock, then exits.
 
-The production build bundles the server into `apps/server/dist/main.mjs`;
-the web app is built into `apps/web/dist` and served by the same server.
+The production build bundles the server into `apps/server/dist/main.mjs` and
+the operator command into `dist/cli.mjs`; the web app is built into `apps/web/dist` and served by the same server.
 One Docker image runs every role.
 
 PostgreSQL is the only stateful dependency. There is no cache, message
@@ -120,6 +120,12 @@ principal and request metadata for the audit log. Helpers check the role
 (`requireRole`), an API key's scope (`requireScope`), and that the caller
 is a signed-in person (`requireUser`, `requireAdmin`) for account and
 administration endpoints that API keys must never use.
+
+The **operator command** (`cli.ts`, `src/cli/`) calls the services of the
+settings pages as an `OperatorPrincipal`: an object only the command can
+create (a symbol, so no request can carry one) and only services with
+`requireAdminOrOperator` accept. It is no `Principal`: record services never
+see it.
 
 ## The access rule
 
@@ -233,11 +239,12 @@ and failed jobs, schedules and recent errors.
 **Sending.** `queueMessage` stores the message (with its Message-ID, so
 retries keep it) and enqueues `email.send-outbound`. The job picks the
 sender (the chosen account, a team default, the organization default, or the
-`SMTP_URL` fallback), takes a slot of the account's per-minute send limit
+system email, `email/system-email.ts`), takes a slot of the account's per-minute send limit
 (`email/throttle.ts`, counted in PostgreSQL so all workers share it; no
 slot means the job is rescheduled, not failed) and hands the message to the
 SMTP server. Sent messages can be stored in the email log and on contacts'
-timelines.
+timelines. A message whose system email can't be decrypted (another
+`ENCRYPTION_KEY`) is rescheduled, not failed.
 
 **Mailings** freeze their recipients when they start: the audience's
 contacts the sender can read, one message per address, minus the
