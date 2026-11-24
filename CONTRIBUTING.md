@@ -23,6 +23,7 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL 18 and a mail catcher
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev
 ```
 
@@ -42,6 +43,8 @@ Other commands:
 
 - `npm run dev:server` or `npm run dev:web` start one side only.
 - `npm run worker` starts a separate background worker.
+- `npm run cli -- help` runs the operator command against the development
+  database.
 - `docker compose -f compose.dev.yaml down -v` removes the development
   database; run `npm run db:migrate` again afterwards.
 

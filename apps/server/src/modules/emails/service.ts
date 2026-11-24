@@ -19,9 +19,8 @@ import { getSetting } from "../../core/settings";
 import { hasRemoteImages, sanitizeEmailHtml } from "../../core/sanitize";
 import { searchCondition } from "../../core/search-text";
 import { fieldError, notFound, validationError } from "../../http/errors";
-import { config } from "../../config";
 import { queueMessage } from "../../email/outbox";
-import { resolveSender } from "../../email/transport";
+import { canSend, resolveSender } from "../../email/transport";
 import { snippetOf } from "../../email/log";
 import {
   mergeDataForAddress,
@@ -181,7 +180,7 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
 
   const { accountId, teamId } = await chooseAccount(ctx, input.accountId);
   const sender = await resolveSender(ctx.db, teamId, accountId);
-  if (!sender.account && !config().SMTP_URL) {
+  if (!canSend(sender)) {
     throw validationError(
       { accountId: ["No email account is set up yet"] },
       "No email account is set up yet",

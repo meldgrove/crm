@@ -4,7 +4,7 @@ import { getDb } from "../../db/client";
 import { contacts, eventRegistrations, events, settings } from "../../db/schema";
 import { createApp } from "../../http/app";
 import { resetConfigForTests } from "../../config";
-import { createTeam, request, resetDatabase } from "../../test/helpers";
+import { createTeam, request, resetDatabase, setSystemEmail } from "../../test/helpers";
 import { mailpitMessage, mailTo, runJobs, uniqueAddress } from "../../email/test-support";
 import { CAPTCHA_FIELD } from "../../public/captcha";
 import { HONEYPOT_FIELD } from "../../public/intake";
@@ -140,6 +140,7 @@ describe("public event pages", () => {
   });
 
   it("runs the double opt-in: register, confirm, manage, change answers and cancel", async () => {
+    await setSystemEmail();
     await subscribeAll();
     const team = await createTeam();
     const { user, cookie } = await session();

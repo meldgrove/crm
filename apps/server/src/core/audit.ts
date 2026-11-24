@@ -1,8 +1,15 @@
 import type { DbOrTx } from "../db/client";
 import { auditLog } from "../db/schema";
-import { actorOf } from "../auth/principal";
+import { actorOf, isOperator } from "../auth/principal";
 import type { Actor } from "@crm/shared/attribution";
-import type { RequestInfo, ServiceContext } from "./context";
+import type { AdminContext, RequestInfo } from "./context";
+
+/**
+ * Who an audit entry names. Besides the actors of records: the operator
+ * command (the label is the command) and settings copied from the
+ * environment (the label is the variables).
+ */
+export type AuditActor = Actor | { kind: "operator" | "environment"; id: null; label: string };
 
 export type AuditEntry = {
   action: string;
@@ -15,12 +22,16 @@ export type AuditEntry = {
 };
 
 /** Writes one audit entry in the caller's transaction. */
-export async function audit(db: DbOrTx, ctx: ServiceContext, entry: AuditEntry) {
-  await auditBy(db, actorOf(ctx.principal), entry, ctx.request);
+export async function audit(db: DbOrTx, ctx: AdminContext, entry: AuditEntry) {
+  const { principal } = ctx;
+  const actor: AuditActor = isOperator(principal)
+    ? { kind: "operator", id: null, label: principal.command }
+    : actorOf(principal);
+  await auditBy(db, actor, entry, ctx.request);
 }
 
 /** `audit` for work without a principal (public pages, email logging), by the record's actor. */
-export async function auditBy(db: DbOrTx, actor: Actor, entry: AuditEntry, request?: RequestInfo) {
+export async function auditBy(db: DbOrTx, actor: AuditActor, entry: AuditEntry, request?: RequestInfo) {
   await db.insert(auditLog).values({
     category: entry.category ?? "record",
     action: entry.action,

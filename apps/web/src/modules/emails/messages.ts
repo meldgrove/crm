@@ -119,7 +119,8 @@ export const messages = defineMessages({
     addAccount: "Add account",
     editAccount: "Edit account",
     accountsEmptyTitle: "No email account yet",
-    accountsEmptyText: "Add the SMTP server the CRM sends through. Until then, system mail uses SMTP_URL.",
+    accountsEmptyText:
+      "Add the SMTP server the CRM sends through. Until then, mail goes through the system email below.",
     accountName: "Name",
     accountNameHint: "Shown to people choosing a sender.",
     accountTeam: "Used by",
@@ -175,6 +176,20 @@ export const messages = defineMessages({
     inboundUrl: "Inbound URL (raw messages)",
     eventsUrl: "Delivery events URL",
     curlExample: "Example",
+    systemEmail: "System email",
+    systemEmailDescription:
+      "The mail server used when no email account applies: invitations and password links before the first account exists, and any other email while there is no default account.",
+    smtpUrl: "SMTP URL",
+    smtpUrlHint: "Encode special characters in the user name and password, e.g. @ as %40.",
+    systemFrom: "Sender",
+    systemFromHint: "Without one, messages come from {sender}.",
+    systemEmailSaved: "System email saved",
+    systemEmailUnreadable:
+      "The saved SMTP URL can't be read with this server's ENCRYPTION_KEY. Enter it again; emails wait until then.",
+    environmentIgnored:
+      "Still set in the server's environment, but no longer read: {names}. You can delete them there.",
+    environmentNotCopied:
+      "Set in the server's environment, but not taken over: {names}. Enter the mail server here, then delete the variable there.",
     defaultBadge: "Default",
     inactiveBadge: "Inactive",
     imapBadge: "IMAP",
@@ -327,7 +342,7 @@ export const messages = defineMessages({
     editAccount: "Konto bearbeiten",
     accountsEmptyTitle: "Noch kein E-Mail-Konto",
     accountsEmptyText:
-      "Füge den SMTP-Server hinzu, über den das CRM sendet. Bis dahin nutzt Systemmail SMTP_URL.",
+      "Füge den SMTP-Server hinzu, über den das CRM sendet. Bis dahin gehen E-Mails über die System-E-Mail unten.",
     accountName: "Name",
     accountNameHint: "Wird angezeigt, wenn jemand einen Absender wählt.",
     accountTeam: "Verwendet von",
@@ -386,6 +401,20 @@ export const messages = defineMessages({
     inboundUrl: "Eingangs-URL (Rohnachrichten)",
     eventsUrl: "URL für Zustellereignisse",
     curlExample: "Beispiel",
+    systemEmail: "System-E-Mail",
+    systemEmailDescription:
+      "Der Mailserver für Nachrichten, für die kein E-Mail-Konto gilt: Einladungen und Passwort-Links vor dem ersten Konto und alle anderen E-Mails, solange es kein Standardkonto gibt.",
+    smtpUrl: "SMTP-URL",
+    smtpUrlHint: "Sonderzeichen in Benutzername und Passwort kodieren, z. B. @ als %40.",
+    systemFrom: "Absender",
+    systemFromHint: "Ohne Angabe kommen Nachrichten von {sender}.",
+    systemEmailSaved: "System-E-Mail gespeichert",
+    systemEmailUnreadable:
+      "Die gespeicherte SMTP-URL ist mit dem ENCRYPTION_KEY dieses Servers nicht lesbar. Gib sie neu ein; E-Mails warten bis dahin.",
+    environmentIgnored:
+      "Noch in der Umgebung des Servers gesetzt, aber nicht mehr gelesen: {names}. Du kannst sie dort löschen.",
+    environmentNotCopied:
+      "In der Umgebung des Servers gesetzt, aber nicht übernommen: {names}. Gib den Mailserver hier ein und lösche die Variable dann dort.",
     defaultBadge: "Standard",
     inactiveBadge: "Inaktiv",
     imapBadge: "IMAP",

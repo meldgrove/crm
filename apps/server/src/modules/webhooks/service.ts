@@ -13,7 +13,7 @@ import type {
   WebhookWithSecret,
 } from "@crm/shared/api/webhooks";
 import { users, webhookDeliveries, webhookSubscriptions } from "../../db/schema";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireAdminOrOperator, type AdminContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { encryptSecret } from "../../core/crypto";
 import { enqueueWebhookDelivery, webhookPayload } from "../../core/events";
@@ -48,7 +48,7 @@ function toDelivery(row: DeliveryRow): WebhookDelivery {
 }
 
 /** Webhooks with their creator and last delivery, newest first. */
-async function loadWebhooks(ctx: ServiceContext, where?: SQL): Promise<Webhook[]> {
+async function loadWebhooks(ctx: AdminContext, where?: SQL): Promise<Webhook[]> {
   const rows = await ctx.db
     .select({ subscription: webhookSubscriptions, creator: { id: users.id, name: users.name } })
     .from(webhookSubscriptions)
@@ -98,13 +98,13 @@ async function loadWebhooks(ctx: ServiceContext, where?: SQL): Promise<Webhook[]
   });
 }
 
-async function loadWebhook(ctx: ServiceContext, id: string): Promise<Webhook> {
+async function loadWebhook(ctx: AdminContext, id: string): Promise<Webhook> {
   const [webhook] = await loadWebhooks(ctx, eq(webhookSubscriptions.id, id));
   if (!webhook) throw notFound("Webhook not found");
   return webhook;
 }
 
-async function subscriptionRow(ctx: ServiceContext, id: string): Promise<SubscriptionRow> {
+async function subscriptionRow(ctx: AdminContext, id: string): Promise<SubscriptionRow> {
   const [row] = await ctx.db.select().from(webhookSubscriptions).where(eq(webhookSubscriptions.id, id));
   if (!row) throw notFound("Webhook not found");
   return row;
@@ -122,18 +122,18 @@ function normalizeTopics(topics: string[]): string[] {
   return [...new Set(topics)];
 }
 
-export async function listWebhooks(ctx: ServiceContext): Promise<WebhookList> {
-  requireAdmin(ctx);
+export async function listWebhooks(ctx: AdminContext): Promise<WebhookList> {
+  requireAdminOrOperator(ctx);
   return { items: await loadWebhooks(ctx) };
 }
 
-export async function getWebhook(ctx: ServiceContext, id: string): Promise<Webhook> {
-  requireAdmin(ctx);
+export async function getWebhook(ctx: AdminContext, id: string): Promise<Webhook> {
+  requireAdminOrOperator(ctx);
   return loadWebhook(ctx, id);
 }
 
-export async function createWebhook(ctx: ServiceContext, input: CreateWebhook): Promise<WebhookWithSecret> {
-  const admin = requireAdmin(ctx);
+export async function createWebhook(ctx: AdminContext, input: CreateWebhook): Promise<WebhookWithSecret> {
+  const admin = requireAdminOrOperator(ctx);
   const url = validUrl(input.url);
   const topics = normalizeTopics(input.topics);
   const secret = generateWebhookSecret();
@@ -161,8 +161,8 @@ export async function createWebhook(ctx: ServiceContext, input: CreateWebhook): 
   return { webhook: await loadWebhook(ctx, id), secret };
 }
 
-export async function updateWebhook(ctx: ServiceContext, id: string, input: UpdateWebhook): Promise<Webhook> {
-  requireAdmin(ctx);
+export async function updateWebhook(ctx: AdminContext, id: string, input: UpdateWebhook): Promise<Webhook> {
+  requireAdminOrOperator(ctx);
   const before = await subscriptionRow(ctx, id);
   const next: Partial<Pick<SubscriptionRow, "name" | "url" | "topics" | "isActive">> = {};
   if (input.name !== undefined) next.name = input.name;
@@ -194,8 +194,8 @@ export async function updateWebhook(ctx: ServiceContext, id: string, input: Upda
 }
 
 /** Deletes a webhook and its delivery log. Queued deliveries are dropped. */
-export async function deleteWebhook(ctx: ServiceContext, id: string): Promise<void> {
-  requireAdmin(ctx);
+export async function deleteWebhook(ctx: AdminContext, id: string): Promise<void> {
+  requireAdminOrOperator(ctx);
   const before = await subscriptionRow(ctx, id);
   await ctx.db.transaction(async (tx) => {
     await tx.delete(webhookSubscriptions).where(eq(webhookSubscriptions.id, id));
@@ -210,8 +210,8 @@ export async function deleteWebhook(ctx: ServiceContext, id: string): Promise<vo
 }
 
 /** A new signing secret, effective for the next attempt. The old one stops working at once. */
-export async function rotateWebhookSecret(ctx: ServiceContext, id: string): Promise<WebhookWithSecret> {
-  requireAdmin(ctx);
+export async function rotateWebhookSecret(ctx: AdminContext, id: string): Promise<WebhookWithSecret> {
+  requireAdminOrOperator(ctx);
   await subscriptionRow(ctx, id);
   const secret = generateWebhookSecret();
   await ctx.db.transaction(async (tx) => {
@@ -230,8 +230,8 @@ export async function rotateWebhookSecret(ctx: ServiceContext, id: string): Prom
 }
 
 /** Turns a paused or disabled webhook back on and resets its failure count. */
-export async function enableWebhook(ctx: ServiceContext, id: string): Promise<Webhook> {
-  requireAdmin(ctx);
+export async function enableWebhook(ctx: AdminContext, id: string): Promise<Webhook> {
+  requireAdminOrOperator(ctx);
   const before = await subscriptionRow(ctx, id);
   await ctx.db.transaction(async (tx) => {
     await tx
@@ -256,8 +256,8 @@ export async function enableWebhook(ctx: ServiceContext, id: string): Promise<We
  * Sends a `webhook.test` event now (one attempt, also to a paused or disabled
  * webhook) and returns the recorded delivery. Tests never count as failures.
  */
-export async function sendTestEvent(ctx: ServiceContext, id: string): Promise<WebhookDelivery> {
-  requireAdmin(ctx);
+export async function sendTestEvent(ctx: AdminContext, id: string): Promise<WebhookDelivery> {
+  requireAdminOrOperator(ctx);
   const subscription = await subscriptionRow(ctx, id);
   const payload = webhookPayload(WEBHOOK_TEST_TOPIC, {
     webhook: { id: subscription.id, name: subscription.name },
@@ -273,11 +273,11 @@ export async function sendTestEvent(ctx: ServiceContext, id: string): Promise<We
 }
 
 export async function listDeliveries(
-  ctx: ServiceContext,
+  ctx: AdminContext,
   webhookId: string,
   query: WebhookDeliveryListQuery,
 ): Promise<WebhookDeliveryList> {
-  requireAdmin(ctx);
+  requireAdminOrOperator(ctx);
   await subscriptionRow(ctx, webhookId);
   const where = and(
     eq(webhookDeliveries.subscriptionId, webhookId),
@@ -299,14 +299,14 @@ export async function listDeliveries(
   };
 }
 
-async function deliveryRow(ctx: ServiceContext, deliveryId: string): Promise<DeliveryRow> {
+async function deliveryRow(ctx: AdminContext, deliveryId: string): Promise<DeliveryRow> {
   const [row] = await ctx.db.select().from(webhookDeliveries).where(eq(webhookDeliveries.id, deliveryId));
   if (!row) throw notFound("Delivery not found");
   return row;
 }
 
-export async function getDelivery(ctx: ServiceContext, deliveryId: string): Promise<WebhookDeliveryDetail> {
-  requireAdmin(ctx);
+export async function getDelivery(ctx: AdminContext, deliveryId: string): Promise<WebhookDeliveryDetail> {
+  requireAdminOrOperator(ctx);
   const row = await deliveryRow(ctx, deliveryId);
   let nextAttemptAt: string | null = null;
   if (row.status === "pending") {
@@ -330,8 +330,8 @@ export async function getDelivery(ctx: ServiceContext, deliveryId: string): Prom
  * Sends a delivery again: same event id and body, a new signature with the
  * current time, and a fresh set of attempts.
  */
-export async function redeliver(ctx: ServiceContext, deliveryId: string): Promise<WebhookDelivery> {
-  requireAdmin(ctx);
+export async function redeliver(ctx: AdminContext, deliveryId: string): Promise<WebhookDelivery> {
+  requireAdminOrOperator(ctx);
   const before = await deliveryRow(ctx, deliveryId);
   const subscription = await subscriptionRow(ctx, before.subscriptionId);
   if (statusOf(subscription) !== "active") {

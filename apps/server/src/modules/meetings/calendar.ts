@@ -18,7 +18,7 @@ import { getSettings } from "../../core/settings";
 import { requireAccess } from "../../access/records";
 import { fieldError, validationError } from "../../http/errors";
 import { queueMessage } from "../../email/outbox";
-import { resolveSender } from "../../email/transport";
+import { canSend, resolveSender } from "../../email/transport";
 import { isValidTimeZone } from "../../records/sql";
 import { config } from "../../config";
 import { loadMeetingRow, participantsOf, requireWriter, type MeetingRow } from "./service";
@@ -219,7 +219,7 @@ export async function inviteParticipants(
   }
 
   const sender = await resolveSender(ctx.db, meeting.teamId);
-  if (!sender.account && !config().SMTP_URL) {
+  if (!canSend(sender)) {
     throw validationError(
       { accountId: ["No email account is set up yet"] },
       "No email account is set up yet",

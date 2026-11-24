@@ -1,6 +1,6 @@
 import { roleAtLeast, type ApiScope, type Role } from "@crm/shared/roles";
 import type { Db } from "../db/client";
-import type { Principal, UserPrincipal } from "../auth/principal";
+import { isOperator, type OperatorPrincipal, type Principal, type UserPrincipal } from "../auth/principal";
 import { forbidden } from "../http/errors";
 
 export type RequestInfo = { ip: string | null; userAgent: string | null; requestId: string };
@@ -11,6 +11,9 @@ export type RequestInfo = { ip: string | null; userAgent: string | null; request
  * with `systemContext()`.
  */
 export type ServiceContext = { db: Db; principal: Principal; request?: RequestInfo };
+
+/** The context of the settings pages: a request's, or the operator command's (`cli settings`, `cli tokens`). */
+export type AdminContext = Omit<ServiceContext, "principal"> & { principal: Principal | OperatorPrincipal };
 
 /** Throws 403 unless the principal has at least `role`. */
 export function requireRole(ctx: ServiceContext, role: Role) {
@@ -35,4 +38,12 @@ export function requireAdmin(ctx: ServiceContext): UserPrincipal {
   const user = requireUser(ctx);
   if (user.role !== "admin") throw forbidden();
   return user;
+}
+
+/** Signed-in administrator (never an API key), or the operator command on the server. */
+export function requireAdminOrOperator({
+  principal,
+  ...ctx
+}: AdminContext): UserPrincipal | OperatorPrincipal {
+  return isOperator(principal) ? principal : requireAdmin({ ...ctx, principal });
 }

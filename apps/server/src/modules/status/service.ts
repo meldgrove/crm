@@ -4,6 +4,7 @@ import type { Db } from "../../db/client";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { config } from "../../config";
 import { CRON } from "../../jobs/tasks";
+import { readSystemEmail } from "../../email/system-email";
 import { iso } from "../users/service";
 import { logger } from "../../logger";
 
@@ -102,6 +103,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
   const migrations = await attempt("migrations", () => migrationCount(db), null);
   const worker = await attempt("worker", () => workerQueues(db), null);
   const counts = await attempt("messages", () => messageCounts(db), null);
+  const systemEmail = await attempt("system email", () => readSystemEmail(db), null);
 
   const queues = (worker.value?.queues ?? []).map((row) => ({
     task: row.task,
@@ -171,8 +173,8 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
       singleSignOn: settings.oidcEnabled,
       singleSignOnName: settings.oidcEnabled ? settings.OIDC_PROVIDER_NAME : null,
       passwordLogin: !settings.DISABLE_PASSWORD_LOGIN,
-      smtpFallback: Boolean(settings.SMTP_URL),
-      mailFrom: Boolean(settings.MAIL_FROM),
+      smtpFallback: Boolean(systemEmail.value?.smtpUrlEncrypted),
+      mailFrom: Boolean(systemEmail.value?.from),
       trustProxy: settings.TRUST_PROXY > 0,
       auditRetentionDays: settings.AUDIT_LOG_RETENTION_DAYS ?? null,
     },

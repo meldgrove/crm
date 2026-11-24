@@ -51,6 +51,7 @@ import { messages } from "../messages";
 import { SuppressionBadge } from "../components/labels";
 import { useDebounced } from "../components/recipient-input";
 import { AccountForm } from "./account-form";
+import { SystemEmailCard } from "./system-email-card";
 
 export type EmailAccountsSearch = {
   tab?: "accounts" | "suppressions";
@@ -266,6 +267,7 @@ function AccountsTab() {
           ))}
         </div>
       )}
+      <SystemEmailCard />
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
           {editing !== null ? (
@@ -557,7 +559,7 @@ function SuppressionsTab({ search }: { search: EmailAccountsSearch }) {
   );
 }
 
-/** /admin/email-accounts: email accounts (SMTP, IMAP, webhook) and the suppression list. */
+/** /admin/email-accounts: email accounts (SMTP, IMAP, webhook), the system email and the suppression list. */
 export function EmailAccountsPage({ search }: { search: EmailAccountsSearch }) {
   const t = useT(messages);
   const navigate = useNavigate({ from: "/admin/email-accounts" });

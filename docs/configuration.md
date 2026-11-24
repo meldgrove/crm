@@ -5,10 +5,12 @@ starts. The source of truth is `apps/server/src/config.ts`; this page lists
 every variable it reads, plus the few that other parts of the code read
 directly.
 
-Organization settings such as the organization name, brand color or the
-two-factor requirement are not environment variables. Administrators change
-them in the app under **Administration → Settings**, and they apply at once
-(see [Administration](administration.md#organization-settings)).
+Settings of the organization are not environment variables: its name, brand
+color and sign-in rules, the mail servers, webhooks and API keys. They are in
+the database and apply at once. Administrators change them in the app
+(see [Administration](administration.md#organization-settings)); operators
+can also use the
+[operator command](deployment.md#settings-from-the-command-line).
 
 ## How variables are read
 
@@ -74,9 +76,11 @@ Store both values in your password manager or secret store, and keep them
 with your backups (but not in the same place as the database dumps). A
 database restored without them is only partly usable:
 
-- **Without the original `ENCRYPTION_KEY`**, stored SMTP and IMAP passwords
-  and webhook signing secrets can't be decrypted. Re-enter every email
-  account password and rotate every webhook secret.
+- **Without the original `ENCRYPTION_KEY`**, stored SMTP and IMAP passwords,
+  the system email's SMTP URL and webhook signing secrets can't be decrypted.
+  Re-enter every email account password and the SMTP URL, and rotate every
+  webhook secret. Messages that go through the system email wait until its
+  URL is entered again.
 - **Without the original `AUTH_SECRET`**, or after changing it:
   - everyone is signed out;
   - two-factor authentication stops working for everyone who set it up (an
@@ -98,7 +102,7 @@ rotation procedure for either value.
 | `NODE_ENV`          | `development`           | all     | set by the image | `development`, `test` or `production`. The Docker image sets `production`. Set it yourself when you run the build without Docker: in `development` the example `AUTH_SECRET` is accepted and `http://` webhook URLs are allowed.                                                                                                                     |
 | `APP_ROLE`          | `all`                   | all     | yes (command)    | What the process runs: `all` (web server and worker), `web`, `worker`, or `migrate` (apply migrations, then exit). In Docker the container command sets it (`all`, `web`, `worker` or `migrate`).                                                                                                                                                    |
 | `APP_URL`           | `http://localhost:3000` | all     | yes (required)   | The address people use for the staff app, for example `https://crm.example.org`, without a path. It must match the address in the browser exactly. Used for links in emails, the allowed origin of browser requests, secure cookies (when it starts with `https://`), passkeys (bound to its host name), the OpenAPI server address and Message-IDs. |
-| `APP_NAME`          | `Meldgrove CRM`         | all     | yes              | Up to 100 characters. Shown in authenticator apps (two-factor), passkey prompts, the API document title, calendar files and the webhook `User-Agent`; the sender name of system mail when `MAIL_FROM` has none; and the organization name until the first-run setup sets one.                                                                        |
+| `APP_NAME`          | `Meldgrove CRM`         | all     | yes              | Up to 100 characters. Shown in authenticator apps (two-factor), passkey prompts, the API document title, calendar files and the webhook `User-Agent`; the sender name of the [system email](email.md#system-email) when none is set; and the organization name until the first-run setup sets one.                                                   |
 | `PORT`              | `3000`                  | web     | set by the image | The port the web server listens on.                                                                                                                                                                                                                                                                                                                  |
 | `HOST`              | `0.0.0.0`               | web     | set by the image | The address the web server binds to. Use `127.0.0.1` to accept only local connections when you run without Docker.                                                                                                                                                                                                                                   |
 | `DEFAULT_LOCALE`    | `en`                    | all     | yes              | `en` or `de`. The default of the organization's default language (Administration → Settings), and the language of public pages and emails when nothing else decides.                                                                                                                                                                                 |
@@ -121,7 +125,7 @@ administrator saves the settings page, the stored settings win.
 | -------------------------- | ---------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SETUP_TOKEN`              | unset            | web     | yes             | At least 16 characters. When set, the first-run setup asks for this value, so nobody who finds a new installation first can claim it. Not needed after setup.                                                                                                                                                            |
 | `AUTH_SECRET`              | none             | all     | yes (required)  | At least 32 characters. Signs sessions, cookies and links, and encrypts two-factor secrets. See [above](#generating-auth_secret-and-encryption_key).                                                                                                                                                                     |
-| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords and webhook signing secrets (AES-256-GCM).                                                                                                                                                                                                                    |
+| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL and webhook signing secrets (AES-256-GCM).                                                                                                                                                                                       |
 | `TRUST_PROXY`              | `false`          | web     | yes, `true`     | How many reverse proxies in front of the CRM add to `X-Forwarded-For`: `true` (one), a number, or `false`. The CRM takes the client address from that many entries from the right of the header, the part your proxies wrote. Without it, all visitors appear with the proxy's address and share one rate-limit counter. |
 | `AUDIT_LOG_RETENTION_DAYS` | unset (keep all) | worker  | yes             | Delete audit log entries older than this many days (1–36500), every night at 03:41 UTC. See [Administration](administration.md#audit-log-retention).                                                                                                                                                                     |
 
@@ -132,14 +136,24 @@ reach it. If you publish the port on a public address, set
 
 ## Email
 
-| Variable    | Default                                        | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                               |
-| ----------- | ---------------------------------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SMTP_URL`  | unset                                          | all     | yes             | Fallback SMTP server, used when no email account applies to a message: invitations and password links before an account exists, and any other mail when no default account is set. `smtps://user:password@smtp.example.org:465` (TLS) or `smtp://user:password@smtp.example.org:587` (STARTTLS when the server offers it). |
-| `MAIL_FROM` | `no-reply@<host of APP_URL>`, named `APP_NAME` | all     | yes             | Sender of mail sent through `SMTP_URL`: `Meldgrove CRM <crm@example.org>` or a bare address.                                                                                                                                                                                                                               |
+No variables. Mail servers are set under **Administration → Email accounts**
+or with the [operator command](deployment.md#settings-from-the-command-line):
+[email accounts](email.md#email-accounts), and the
+[system email](email.md#system-email) for messages no account applies to.
 
-Without an email account and without `SMTP_URL`, the CRM cannot send
-anything, not even invitations. Email accounts (SMTP for sending, IMAP for
-logging) are set up in the app; see [Email](email.md#email-accounts).
+### SMTP_URL and MAIL_FROM of earlier versions
+
+Earlier versions read the system email from these variables. Each process
+that starts with them copies them into the database once, unchanged, where
+the system email has no value yet; the audit log shows it. From then on the
+database wins and the variables are ignored, so nothing has to be done for an
+upgrade. **Administration → Email accounts**, `cli settings list` and a
+warning in the log at each start name every variable that is still set.
+
+Delete them from `.env` after the first start of this version, once you don't
+plan to go back to a version before it: such a version reads them again.
+`SMTP_URL` is not copied if it is no SMTP URL; enter the server in the app
+instead.
 
 ## Single sign-on
 

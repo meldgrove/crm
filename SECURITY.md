@@ -49,6 +49,10 @@ these points before you go live and after every change to your setup.
   CRM is in use: changing `AUTH_SECRET` signs everyone out, breaks two-factor
   authentication and invalidates links in emails already sent.
 - Restrict who can read `.env` on the server (`chmod 600 .env`).
+- Whoever can run the operator command (`cli …`) in a container of the CRM can
+  change its settings and issue API keys, as an administrator. Pass secrets to
+  it only on stdin (see
+  [Settings from the command line](docs/deployment.md#settings-from-the-command-line)).
 
 **HTTPS and addresses**
 

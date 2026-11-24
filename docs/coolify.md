@@ -29,8 +29,7 @@ variable is described in [Configuration](configuration.md).
 4. **Environment variables** of the resource: `CRM_VERSION` (a series such
    as `0.1`, or `preview`; see [Automatic updates](#automatic-updates)),
    `APP_URL` (the domain), `DATABASE_URL` (the database's internal URL),
-   `AUTH_SECRET` and `ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM` and
-   `DEFAULT_TIME_ZONE`. Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as
+   `AUTH_SECRET` and `ENCRYPTION_KEY`, and `DEFAULT_TIME_ZONE`. Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as
    described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
    and keep a copy of both in a safe place: you need them to restore a
@@ -43,9 +42,31 @@ variable is described in [Configuration](configuration.md).
    the administrator account. Set `SETUP_TOKEN` in the environment variables
    to make the setup ask for that value, or do it before you announce the
    address.
-6. Continue with the [Administration guide](admin-guide.md): email accounts,
-   people, pipelines and settings.
+6. **Set up email** under **Administration → Email accounts**, or
+   [in a terminal](#settings-in-a-terminal), so that people can be invited.
+   Then continue with the [Administration guide](admin-guide.md): people,
+   pipelines and settings.
 7. **Automatic updates:** set them up as [below](#automatic-updates).
+
+## Settings in a terminal
+
+The [operator command](deployment.md#settings-from-the-command-line) sets the
+settings pages without a browser. Open a terminal of the container `app` in
+Coolify:
+
+```sh
+cli settings list
+cli settings apply system-email
+```
+
+`apply` asks for the JSON body: paste it (it is not shown), then press
+Ctrl-D. Don't type a secret into the command line, where the shell keeps it
+in its history.
+
+Variables of earlier versions (`SMTP_URL`, `MAIL_FROM`) are copied into the
+database at the first start; delete them from the environment variables
+afterwards
+([Configuration](configuration.md#smtp_url-and-mail_from-of-earlier-versions)).
 
 ## Upgrades
 

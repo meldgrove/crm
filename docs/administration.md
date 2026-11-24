@@ -34,7 +34,9 @@ The same settings are available to administrators through the REST API:
 `GET /api/v1/settings` returns every setting with its default, and
 `PUT /api/v1/settings` changes only the keys you send. Unknown keys and
 invalid values are rejected (422) without changing anything. API keys can't
-use these endpoints.
+use these endpoints. On the server, `cli settings apply organization` takes
+the same body
+([Deployment](deployment.md#settings-from-the-command-line)).
 
 ## Status page
 
@@ -62,8 +64,8 @@ old it is.
 - **Configuration:** the version of a release image ("Not set" for an image
   built from source, see [`APP_VERSION`](configuration.md#error-reports)),
   the application and public addresses, the process role, whether single
-  sign-on, password sign-in, a fallback mail server and a sender address are
-  set, whether a trusted proxy is configured, and the audit log retention.
+  sign-on, password sign-in, and the [system email](email.md#system-email)'s
+  server and sender are set, whether a trusted proxy is configured, and the audit log retention.
   Secrets are never shown, only whether a setting is present.
 
 The same data is available as `GET /api/v1/status` for monitoring by an

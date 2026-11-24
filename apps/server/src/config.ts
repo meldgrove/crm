@@ -74,7 +74,10 @@ const schema = z
     OIDC_AUTO_CREATE_USERS: flag(false),
     /** Hide the password form when single sign-on is configured. */
     DISABLE_PASSWORD_LOGIN: flag(false),
-    /** Fallback SMTP server for system emails before an email account is configured. */
+    /**
+     * The system email of earlier versions: copied into the database once
+     * (email/system-email.ts), then ignored.
+     */
     SMTP_URL: optional(z.string()),
     MAIL_FROM: optional(z.string()),
     /**

@@ -2,7 +2,7 @@ import sanitizeHtml from "sanitize-html";
 import type { OrganizationSettings, SettingsResponse } from "@crm/shared/api/settings";
 import { settings as settingsTable } from "../../db/schema";
 import { audit, diff } from "../../core/audit";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireAdminOrOperator, type AdminContext } from "../../core/context";
 import { getSettings, SETTINGS, type SettingKey } from "../../core/settings";
 import { validationError } from "../../http/errors";
 import { zodFieldErrors } from "../../http/openapi";
@@ -83,8 +83,8 @@ function defaults(): Record<string, unknown> {
   return Object.fromEntries(Object.entries(SETTINGS).map(([key, definition]) => [key, definition.default()]));
 }
 
-export async function getOrganizationSettings(ctx: ServiceContext): Promise<SettingsResponse> {
-  requireAdmin(ctx);
+export async function getOrganizationSettings(ctx: AdminContext): Promise<SettingsResponse> {
+  requireAdminOrOperator(ctx);
   return { values: (await getSettings(ctx.db)) as OrganizationSettings, defaults: defaults() };
 }
 
@@ -93,10 +93,10 @@ export async function getOrganizationSettings(ctx: ServiceContext): Promise<Sett
  * value must pass its schema; otherwise nothing changes (422 per key).
  */
 export async function updateOrganizationSettings(
-  ctx: ServiceContext,
+  ctx: AdminContext,
   input: Record<string, unknown>,
 ): Promise<SettingsResponse> {
-  const admin = requireAdmin(ctx);
+  const admin = requireAdminOrOperator(ctx);
   const fields: Record<string, string[]> = {};
   const values: Partial<Record<SettingKey, unknown>> = {};
   for (const [key, raw] of Object.entries(input)) {

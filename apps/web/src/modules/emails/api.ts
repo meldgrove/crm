@@ -27,6 +27,7 @@ import type {
   EmailTemplateListQuery,
   EmailTemplatePatch,
 } from "@crm/shared/api/email-templates";
+import type { SystemEmail, SystemEmailInput } from "@crm/shared/api/system-email";
 import type { Team } from "@crm/shared/api/teams";
 import { api } from "@/lib/api";
 
@@ -41,6 +42,7 @@ export const emailKeys = {
   templateList: (query: Partial<EmailTemplateListQuery>) => ["emails", "templates", "list", query] as const,
   categories: () => ["emails", "templates", "categories"] as const,
   accounts: () => ["emails", "accounts"] as const,
+  systemEmail: () => ["emails", "system-email"] as const,
   suppressions: (query: Partial<SuppressionListQuery>) => ["emails", "suppressions", query] as const,
   teams: () => ["emails", "teams"] as const,
 };
@@ -188,6 +190,27 @@ export function useRotateInboundSecret() {
     mutationFn: (id: string) => api.post<InboundSecret>(`/email-accounts/${id}/inbound-secret`),
     onSuccess: invalidate,
   });
+}
+
+/* The system email (administrators) */
+
+export function useSystemEmail() {
+  return useQuery({
+    queryKey: emailKeys.systemEmail(),
+    queryFn: () => api.get<SystemEmail>("/system-email"),
+  });
+}
+
+export function useSaveSystemEmail() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SystemEmailInput) => api.put<SystemEmail>("/system-email", input),
+    onSuccess: (saved) => client.setQueryData(emailKeys.systemEmail(), saved),
+  });
+}
+
+export function useTestSystemEmail() {
+  return useMutation({ mutationFn: () => api.post<EmailAccountTestResult>("/system-email/test") });
 }
 
 export function useTeams(enabled = true) {

@@ -28,6 +28,7 @@ the web server, the worker, or both (`APP_ROLE`).
 ```
 apps/server/src/
   main.ts            entry; APP_ROLE = all | web | worker | migrate
+  cli.ts, cli/       the operator command: `cli settings …`, `cli tokens …`
   config.ts          every environment variable (zod); read only via config()
   db/schema/*.ts     Drizzle schema, one file per domain; db/client.ts
   auth/              Better Auth setup, principals, API keys
@@ -37,7 +38,7 @@ apps/server/src/
   http/              app factory, middleware, OpenAPI helpers, errors, rate limits
   modules/<name>/    routes.ts (thin) · service.ts (logic) · tasks.ts · public.tsx · tests
   public/            layout and assets of the public site (/public/*)
-  email/             SMTP transport, transactional outbox, system mail
+  email/             SMTP transport, system email, transactional outbox, system mail
   mcp/               MCP endpoint (/mcp)
 apps/web/src/
   routes/            root, signed-in app route, sign-in pages
@@ -89,8 +90,16 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
 - **Jobs:** define tasks with `defineTask` in the module's `tasks.ts` and list
   them in `jobs/tasks.ts`. Handlers must be idempotent; throwing retries.
 - **Settings** of the organization: `getSettings(db)` (catalog in
-  `core/settings.ts`). Environment: `config()` only; document new variables in
-  `docs/configuration.md`.
+  `core/settings.ts`). Environment: `config()` only, for what the CRM needs
+  before it can read its database; document new variables in
+  `docs/configuration.md`. Credentials of outside services live in the
+  database, encrypted.
+- **Operator command** (`src/cli/`): everything an administrator sets on a
+  settings page can also be set with `cli settings` or `cli tokens`, with the
+  same services. Such a service takes an `AdminContext` and calls
+  `requireAdminOrOperator`; only `src/cli` creates an operator. A new settings
+  page gets a `Setting` there and a row in
+  `docs/deployment.md#settings-from-the-command-line`.
 - **Public pages** (`/public/...`) are server-rendered with hono/jsx inside
   `PublicLayout`, work without JavaScript (plain form posts and redirects),
   are translated (en, de), rate-limited, and never reveal whether an email
@@ -157,6 +166,7 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL 18 (port 55433) and Mail
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev                                # web app http://localhost:5173, server :3000 (web + worker)
 
 npm run lint && npm run typecheck && npm test

@@ -162,6 +162,10 @@ Security events include:
 | Passkey added, Passkey removed                       | Passkey changes.                                                                      |
 | Team created, changed, archived, unarchived, deleted | Team administration.                                                                  |
 | Settings changed                                     | Organization settings (security-relevant ones are marked Security).                   |
+| System email changed, copied from the environment    | The mail server when no email account applies.                                        |
+
+Changes with the [operator command](deployment.md#settings-from-the-command-line)
+on the server name the command as the actor, of the kind `operator`.
 
 The **action** filter matches exactly, or a whole family when it ends with a
 dot (`user.`, `team.`, `sign_in.`).

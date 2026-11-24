@@ -26,7 +26,8 @@
     "test:e2e": "playwright test",
     "db:generate": "npm run db:generate --workspace @crm/server",
     "db:migrate": "npm run db:migrate --workspace @crm/server",
-    "worker": "npm run worker --workspace @crm/server"
+    "worker": "npm run worker --workspace @crm/server",
+    "cli": "npm run --silent cli --workspace @crm/server --"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
