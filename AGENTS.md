@@ -53,6 +53,10 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`createRoute` + `c.req.valid`), builds the context with `ctx(c)` (throws 401
   for anonymous requests), calls a service, and returns `c.json(result, 200)`.
   Put logic in `service.ts`. Mount new routers in `src/modules/index.ts`.
+- **In-app updates** (`modules/updates/`): the answers come from
+  `@meldgrove/ui/updates/server`; the CRM adds the admin check and the audit
+  entries. The server bundles it (scripts/build.mjs): keep `@meldgrove/ui` a
+  root devDependency, never one of `apps/server`, or the image installs React.
 - **One API for everyone.** The web app, integrations and AI agents use the
   same REST endpoints. Never add endpoints only the web app can use unless
   they are inherently interactive (sign-in, setup).

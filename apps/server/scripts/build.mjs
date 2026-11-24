@@ -1,6 +1,7 @@
 // Bundles the server into dist/main.mjs. npm dependencies stay external (they
 // are installed in the image); workspace packages (@crm/shared) and the
 // imported devDependencies (@sentry/node, whose package tree is ~85 MB) are bundled.
+// So is @meldgrove/ui/updates/server: a root devDependency, so the image installs no React with it.
 import { build } from "esbuild";
 import { cp, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";

@@ -103,6 +103,10 @@ until a release is newer. Where the server's platform decides the channel,
 the setting is locked and says why. Installations and channel changes
 appear in the audit log (**Update requested**, **Update channel changed**).
 
+While the update service takes requests without a token, the settings say
+so (updater 0.2.4 and later). Whoever runs the server sets `UPDATER_TOKEN`:
+see [Protect the update service](deployment.md#protect-the-update-service).
+
 ## Audit log retention
 
 By default the audit log keeps every entry. To delete old entries, set

@@ -1,7 +1,7 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { ServerErrorStatusCode } from "hono/utils/http-status";
-import { installUpdateSchema, updateChannelSchema, updatesResponseSchema } from "@crm/shared/api/updates";
+import { UPDATE_CHANNELS, UPDATE_VERSION_PATTERN } from "@meldgrove/ui/updates/core";
 import { createRouter, errors, json, jsonBody } from "../../http/openapi";
 import { ctx } from "../../http/context";
 import type { AppEnv } from "../../http/env";
@@ -9,7 +9,8 @@ import { checkUpdates, getUpdates, installUpdate, setUpdateChannel, type Updates
 
 /**
  * In-app updates (docs/deployment.md, Automatic updates), mounted under
- * /api/v1. Signed-in administrators only; API keys can never use them.
+ * /api/v1. Signed-in administrators only; API keys can never use them. The
+ * answers come from @meldgrove/ui (./service.ts).
  */
 const router = createRouter();
 const tags = ["Updates"];
@@ -18,6 +19,28 @@ const description =
   "Answers 200 with `reachable: false` when no update service answers at UPDATER_URL, " +
   "409 with the service's reason in `error` and its latest status when it refuses, " +
   "and passes on the service's own failures (5xx), with the reason in `error`.";
+
+/** For the OpenAPI document only: the answer is @meldgrove/ui's `UpdatesResponse`. */
+const updatesResponseSchema = z
+  .object({
+    /** The running CRM; `version` is null for images built from source and in development. */
+    app: z.object({ version: z.string().nullable() }),
+    /** False: no update service answers at UPDATER_URL, or UPDATER_URL is empty. */
+    reachable: z.boolean(),
+    updater: z
+      .looseObject({})
+      .nullable()
+      .describe("The update service's status (https://github.com/meldgrove/updater#the-apps-update-button)."),
+    /** Why the update service refused or could not be reached. */
+    error: z.string().nullable(),
+  })
+  .meta({ id: "UpdatesResponse" });
+
+const installUpdateSchema = z.object({
+  version: z.string().max(100).regex(UPDATE_VERSION_PATTERN, "Use a version such as 0.2.1"),
+});
+const updateChannelSchema = z.object({ channel: z.enum(UPDATE_CHANNELS) });
+
 const responses = {
   200: json(updatesResponseSchema),
   ...errors,
@@ -25,7 +48,7 @@ const responses = {
   "5XX": json(updatesResponseSchema, "The update service failed; `error` says why"),
 } as const;
 
-/** 200; 409 with the reason when the update service refused; its own 5xx when it failed. */
+/** 200; 409 with the reason when the update service refused; its own 5xx when it failed. Never cached. */
 function reply(c: Context<AppEnv>, result: UpdatesResult) {
   c.header("cache-control", "no-store");
   if (result.status === 409) return c.json(result.body, 409);
@@ -52,7 +75,7 @@ router.openapi(
     path: "/updates/check",
     tags,
     summary: "Check for updates now (administrators)",
-    description: `Takes up to 35 seconds. ${description}`,
+    description: `Takes up to 40 seconds. ${description}`,
     security,
     responses,
   }),

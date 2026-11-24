@@ -98,7 +98,9 @@ run the commands as root (`sudo -i`).
    `ENCRYPTION_KEY` as described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
    and keep a copy of both in a safe place: you need them to restore a
-   backup.
+   backup. Also recommended: `UPDATER_TOKEN=` followed by the output of
+   `openssl rand -hex 32`, so that the update service takes only the CRM's
+   requests ([Protect the update service](#protect-the-update-service)).
 
 4. **Choose the database.**
    - _Your own PostgreSQL:_ create a user and a database owned by it, and set
@@ -510,8 +512,9 @@ the server, it still shows new releases, but nothing installs from the CRM.
 Updates** shows the installed version and when updates install, and
 switches the channel. The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in
-`compose.yaml`; the updater's API has no authentication, so never publish
-its port.
+`compose.yaml`; never publish its port. With `UPDATER_TOKEN` set, the
+updater takes only requests that carry it
+([Protect the update service](#protect-the-update-service)).
 
 1. Schedule backups (see above): migrations run without anyone watching.
 2. While the image is private, set `UPDATE_REGISTRY_USERNAME` and
@@ -568,6 +571,29 @@ docker compose run --rm -T --pull always updater host-setup > updater-setup.sh &
 The second command starts that release of the CRM, not only the new
 updater. Until the setup runs again, the updater follows the tag in
 `CRM_VERSION` as before, and the settings say that the channel needs it.
+
+### Protect the update service
+
+Recommended, not required: without it, everything works as before. With
+`UPDATER_TOKEN` set, the updater takes only requests that carry this token,
+and the CRM sends it. Without it, the updater takes requests from anything on
+the CRM's Docker network. **Administration → Settings → Updates** warns
+while the token is missing (updater 0.2.4 and later).
+
+First run the release that brings `UPDATER_TOKEN` or a newer one (the update
+button installs it, or see [Upgrades](#upgrades)): an older CRM sends no
+token, and its update button then stops working. Then, as root in
+`/srv/crm`:
+
+```sh
+echo "UPDATER_TOKEN=$(openssl rand -hex 32)" >> .env
+git pull
+docker compose up -d --pull always
+```
+
+`git pull` brings the `compose.yaml` that passes the token to both the CRM
+and `updater`; `--pull always` also brings the newest updater 0.2. The
+warning in the settings then goes away.
 
 ## Logs
 
@@ -632,6 +658,7 @@ shuts down the web server and the worker cleanly, then exits.
 | Single sign-on fails with a redirect error at the provider                                 | The redirect URI registered at the provider must be exactly `<APP_URL>/api/auth/callback/oidc`.                                                                                                                         |
 | The single sign-on button does nothing or shows an error                                   | The CRM can't read the provider's discovery document. Check `OIDC_ISSUER` and the logs for a discovery error.                                                                                                           |
 | The update button says "No update service"                                                 | The CRM can't reach the `updater` service at `UPDATER_URL`. Check `docker compose ps updater` and its log; `compose.yaml` from an older release has no `updater` 0.2 (run `git pull`).                                  |
+| The Updates settings say that the update service needs a token or refused the CRM's token  | `updater` and the CRM have different `UPDATER_TOKEN` values. Set it in `.env` only, run `git pull` (so that `compose.yaml` passes it to both), then `docker compose up -d`.                                             |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |
 | Everyone was signed out and two-factor codes are refused                                   | `AUTH_SECRET` changed. Put back the previous value.                                                                                                                                                                     |
 | Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and rotate the webhook secrets.                                                                                                        |

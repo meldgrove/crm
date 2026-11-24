@@ -1,60 +1,54 @@
-import type { ServerErrorStatusCode } from "hono/utils/http-status";
-import type { UpdateChannel, UpdatesResponse } from "@crm/shared/api/updates";
+import { createUpdatesHandler, type UpdatesAction } from "@meldgrove/ui/updates/server";
+import type { UpdateChannel, UpdatesResponse } from "@meldgrove/ui/updates/core";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { config } from "../../config";
-import { callUpdater, type UpdaterCall, type UpdaterResult } from "./client";
+import { logger } from "../../logger";
 
 /**
- * In-app updates for administrators
- * (https://github.com/meldgrove/updater#the-apps-update-button): the routes
- * pass the updater's status on, together with the CRM's own version. A
- * refusal of the updater (4xx) answers 409 with its message and the latest
- * status; a failure of the updater (5xx) keeps its status code, so that the
- * button never takes it for a refusal (the request may have been taken); an
- * updater that does not answer, 200 with `reachable: false`.
+ * In-app updates for administrators (docs/deployment.md, Automatic updates).
+ * The four routes of the updater contract come from @meldgrove/ui: it asks
+ * the update service at UPDATER_URL with UPDATER_TOKEN and answers as the
+ * update button expects (a refusal is a 409 with the reason, a failure of the
+ * update service keeps its 5xx, no answer is 200 with `reachable: false`).
+ * The CRM adds the admin check and the audit entries.
  */
-export type UpdatesResult = { status: 200 | 202 | 409 | ServerErrorStatusCode; body: UpdatesResponse };
+export type UpdatesResult = { status: number; body: UpdatesResponse };
 
-function response(result: UpdaterResult): UpdatesResponse {
-  return {
-    app: { version: config().APP_VERSION ?? null },
-    reachable: result.kind !== "unreachable",
-    updater: result.kind === "ok" ? result.status : null,
-    error: result.kind === "ok" ? null : result.error,
-  };
+const updates = createUpdatesHandler(() => {
+  const { UPDATER_URL, UPDATER_TOKEN, APP_VERSION } = config();
+  return { url: UPDATER_URL, token: UPDATER_TOKEN, appVersion: APP_VERSION ?? null, logger };
+});
+
+/** Asks the update service; `body` is the JSON body the route already validated. */
+async function ask(action: UpdatesAction, body?: object): Promise<UpdatesResult> {
+  const request =
+    body &&
+    new Request(`${config().APP_URL}/api/v1/updates/${action}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const response = await updates.respond(action, request);
+  return { status: response.status, body: (await response.json()) as UpdatesResponse };
 }
 
-async function run(ctx: ServiceContext, call: UpdaterCall, success: 200 | 202 = 200): Promise<UpdatesResult> {
-  requireAdmin(ctx);
-  const result = await callUpdater(call);
-  if (result.kind !== "refused" || call.call === "status") {
-    return { status: result.kind === "ok" ? success : 200, body: response(result) };
-  }
-  // A failure of the updater stays one; an answer it took (2xx) that is not a status stays taken.
-  if (result.code >= 500) return { status: result.code as ServerErrorStatusCode, body: response(result) };
-  if (result.code < 300) return { status: success, body: response(result) };
-  // Refused: answer with the updater's reason and its current status.
-  const latest = await callUpdater({ call: "status" });
-  return {
-    status: 409,
-    body: { ...response(latest), reachable: true, error: result.error },
-  };
-}
-
-/** The updater's status as it is now (no network on the updater's side). */
+/** The update service's status as it is now (no network on its side). */
 export function getUpdates(ctx: ServiceContext) {
-  return run(ctx, { call: "status" });
+  requireAdmin(ctx);
+  return ask("status");
 }
 
-/** Asks the updater to check for new versions now (up to 30 seconds). */
+/** Asks the update service to check for new versions now (up to 35 seconds). */
 export function checkUpdates(ctx: ServiceContext) {
-  return run(ctx, { call: "check" });
+  requireAdmin(ctx);
+  return ask("check");
 }
 
-/** Asks the updater to install `version` now; it answers 202 and installs in the background. */
+/** Asks the update service to install `version` now; 202 when it took it (it installs in the background). */
 export async function installUpdate(ctx: ServiceContext, version: string) {
-  const result = await run(ctx, { call: "install", version }, 202);
+  requireAdmin(ctx);
+  const result = await ask("install", { version });
   if (result.status === 202) {
     await audit(ctx.db, ctx, {
       category: "security",
@@ -66,10 +60,12 @@ export async function installUpdate(ctx: ServiceContext, version: string) {
   return result;
 }
 
-/** Switches the updater to another channel; it checks at once. */
+/** Switches the update service to another channel; it checks at once. */
 export async function setUpdateChannel(ctx: ServiceContext, channel: UpdateChannel) {
-  const result = await run(ctx, { call: "channel", channel });
-  if (result.status === 200 && result.body.updater) {
+  requireAdmin(ctx);
+  const result = await ask("channel", { channel });
+  // A 200 with an error is no switch: the service did not answer in time, or not at all.
+  if (result.status === 200 && result.body.updater && result.body.error === null) {
     await audit(ctx.db, ctx, {
       category: "security",
       action: "update.channel_changed",
