@@ -21,23 +21,24 @@ export async function updateSystemEmail(ctx: AdminContext, input: SystemEmailInp
   await ctx.db.transaction((tx) =>
     changeSystemEmail(tx, admin.id, async (stored) => {
       const from = input.from === undefined ? stored.from : input.from || null;
-      const changes: Record<string, unknown> = {};
-      if (input.smtpUrl !== undefined) changes.smtpUrl = input.smtpUrl === null ? "(removed)" : "(set)";
-      if (from !== stored.from) changes.from = [stored.from, from];
       // A saved field, also an empty one, is never filled from the environment again.
       const imported = new Set(stored.imported);
-      if (input.smtpUrl !== undefined) imported.add("SMTP_URL");
-      if (input.from !== undefined) imported.add("MAIL_FROM");
-      if (Object.keys(changes).length > 0) {
-        await audit(tx, ctx, {
-          action: "system_email.updated",
-          category: "security",
-          entityType: "system_email",
-          changes,
-        });
-      } else if (imported.size === stored.imported.length) {
-        return null;
+      const changes: Record<string, unknown> = {};
+      if (input.smtpUrl !== undefined) {
+        changes.smtpUrl = input.smtpUrl === null ? "(removed)" : "(set)";
+        imported.add("SMTP_URL");
       }
+      if (from !== stored.from || (input.from !== undefined && !imported.has("MAIL_FROM"))) {
+        changes.from = [stored.from, from];
+        imported.add("MAIL_FROM");
+      }
+      if (Object.keys(changes).length === 0) return null;
+      await audit(tx, ctx, {
+        action: "system_email.updated",
+        category: "security",
+        entityType: "system_email",
+        changes,
+      });
       return {
         ...stored,
         ...(input.smtpUrl === undefined ? {} : sealSmtpUrl(input.smtpUrl)),

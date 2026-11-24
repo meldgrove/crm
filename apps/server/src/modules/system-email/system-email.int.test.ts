@@ -31,6 +31,10 @@ describe("system email", () => {
       environment: [],
     });
 
+    // The first save of a field counts, also of an empty one; the same again does not.
+    await request("PUT", PATH, { cookie, body: { from: null } });
+    await request("PUT", PATH, { cookie, body: { from: null } });
+
     const url = "smtps://crm%40example.org:smtp-secret-123@smtp.example.org:465?requireTLS=true";
     const saved = await request("PUT", PATH, {
       cookie,
@@ -67,6 +71,7 @@ describe("system email", () => {
       .where(eq(auditLog.entityType, "system_email"))
       .orderBy(asc(auditLog.createdAt));
     expect(entries.map((entry) => [entry.action, entry.category, entry.changes])).toEqual([
+      ["system_email.updated", "security", { from: [null, null] }],
       [
         "system_email.updated",
         "security",
