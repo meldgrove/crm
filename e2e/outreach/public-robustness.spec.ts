@@ -11,6 +11,10 @@ import { expect, test } from "./fixtures";
  * content people write themselves.
  */
 async function axeViolations(page: Page) {
+  // A button that was just enabled fades in from half its opacity: measured then, its contrast is too low.
+  await page.waitForFunction(
+    () => !document.getAnimations().some((animation) => animation instanceof CSSTransition),
+  );
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .exclude("iframe[srcdoc]")
@@ -217,6 +221,8 @@ test.describe("staff pages", () => {
       await page.goto(`/mailings/${mailing.id}?step=${step}`);
       await expect(page.getByRole("button", { name: "Back" })).toBeVisible();
       await expect(page.getByText("Counting…")).toHaveCount(0);
+      // The review step counts the recipients too, and enables the button once it knows them.
+      if (step === "review") await expect(page.getByRole("button", { name: "Send mailing" })).toBeEnabled();
       expect(await axeViolations(page), step).toEqual([]);
     }
 
