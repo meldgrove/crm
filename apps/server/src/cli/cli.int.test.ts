@@ -7,6 +7,7 @@ import { resetConfigForTests } from "../config";
 import { decryptSecret, sha256 } from "../core/crypto";
 import { getDb } from "../db/client";
 import { apiKeys, auditLog, emailAccounts, settings, webhookSubscriptions } from "../db/schema";
+import { importSystemEmail } from "../email/system-email";
 import { mailTo, uniqueAddress } from "../email/test-support";
 import { logger } from "../logger";
 import { startReceiver } from "../modules/webhooks/test-receiver";
@@ -93,11 +94,7 @@ describe("cli settings list", () => {
     expect((await cli(["settings", "list"])).stdout).toContain(
       "SMTP_URL is set in the environment and was not",
     );
-    await cli(["settings", "apply", "system-email"], { from: "crm@example.org" });
-    await getDb()
-      .update(settings)
-      .set({ value: { from: "crm@example.org", imported: ["SMTP_URL", "MAIL_FROM"] } })
-      .where(eq(settings.key, "systemEmail"));
+    await cli(["settings", "apply", "system-email"], { smtpUrl: SYSTEM_URL, from: null });
     const { stdout } = await cli(["settings", "list"]);
     expect(stdout).toContain(
       "SMTP_URL is still set in the environment and no longer read: delete it from .env",
@@ -105,6 +102,10 @@ describe("cli settings list", () => {
     expect(stdout).toContain(
       "MAIL_FROM is still set in the environment and no longer read: delete it from .env",
     );
+    // What was saved wins over a process that starts with the variables later, also an empty sender.
+    await importSystemEmail(getDb());
+    expect((await cli(["settings", "show", "system-email"])).json()).toMatchObject({ from: null });
+    expect(await audited()).toHaveLength(1);
   });
 });
 
@@ -581,6 +582,14 @@ describe("the cli process", () => {
     });
     expect(unreachable).toMatchObject({ code: 1, stdout: "" });
     expect(unreachable.stderr).toContain("Something went wrong. Try again.");
+    // A wrong command answers 2 also where the configuration is missing.
+    for (const args of [
+      ["settings", "list", "--nope"],
+      ["settings", "apply", "system-email"],
+      ["tokens", "create", "api-key"],
+    ]) {
+      expect(await runProcess(args, { env: { AUTH_SECRET: "" } })).toMatchObject({ code: 2, stdout: "" });
+    }
     const tooLarge = await runProcess(["settings", "apply", "organization"], {
       stdin: JSON.stringify({ emailSignatureHtml: "x".repeat(600 * 1024) }),
     });

@@ -25,7 +25,7 @@ const storedSchema = z.object({
   smtpUrlEncrypted: z.string().nullable().catch(null),
   smtpUrlHint: z.string().nullable().catch(null),
   from: z.string().nullable().catch(null),
-  /** Environment variables that were copied, or found a value here: never read again. */
+  /** Environment variables whose field was copied, had a value or was saved: never read again. */
   imported: z.array(z.enum(SYSTEM_EMAIL_VARIABLES)).catch([]),
 });
 export type StoredSystemEmail = z.infer<typeof storedSchema>;

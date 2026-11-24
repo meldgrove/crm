@@ -148,18 +148,19 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
     }
     return entryId(values.id, syntax);
   };
-  const ctx = contextOf(`cli settings ${command} ${setting.name}`);
+  // Built only after the arguments and the body are checked: it needs the configuration.
+  const context = () => contextOf(`cli settings ${command} ${setting.name}`);
 
   switch (command) {
     case "show": {
       const id = idOf(parse(optionArgs, idOption, idUsage), false);
-      io.out(json(await setting.show(ctx, id)));
+      io.out(json(await setting.show(context(), id)));
       return 0;
     }
     case "apply": {
       const id = idOf(parse(optionArgs, idOption, idUsage), false);
       const body = await readJsonBody(io, `${idUsage} < body.json`);
-      const applied = await setting.apply(ctx, body, id);
+      const applied = await setting.apply(context(), body, id);
       io.out(json(applied.json));
       if (applied.note) io.err(`${applied.note}\n`);
       return 0;
@@ -170,7 +171,7 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
       }
       const syntax = `cli settings remove ${setting.name} --id <id>`;
       const id = idOf(parse(optionArgs, idOption, syntax), true, syntax)!;
-      io.err(`${await setting.remove(ctx, id)}\n`);
+      io.err(`${await setting.remove(context(), id)}\n`);
       return 0;
     }
     case "test": {
@@ -179,7 +180,7 @@ export async function settingsCommand(args: string[], io: CliIo, settings: Setti
       const syntax = extra?.usage ?? `cli settings test ${setting.name}${setting.list ? " --id <id>" : ""}`;
       const values = parse(optionArgs, { ...idOption, ...extra?.options }, syntax);
       const id = idOf(values, setting.list, syntax);
-      const tested = await setting.test(ctx, id, values);
+      const tested = await setting.test(context(), id, values);
       io.out(json(tested));
       if (!tested.ok) io.err(`${tested.message}\n`);
       return tested.ok ? 0 : 1;

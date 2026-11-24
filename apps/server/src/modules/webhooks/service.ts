@@ -13,7 +13,12 @@ import type {
   WebhookWithSecret,
 } from "@crm/shared/api/webhooks";
 import { users, webhookDeliveries, webhookSubscriptions } from "../../db/schema";
-import { requireAdminOrOperator, type AdminContext } from "../../core/context";
+import {
+  requireAdmin,
+  requireAdminOrOperator,
+  type AdminContext,
+  type ServiceContext,
+} from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { encryptSecret } from "../../core/crypto";
 import { enqueueWebhookDelivery, webhookPayload } from "../../core/events";
@@ -230,8 +235,8 @@ export async function rotateWebhookSecret(ctx: AdminContext, id: string): Promis
 }
 
 /** Turns a paused or disabled webhook back on and resets its failure count. */
-export async function enableWebhook(ctx: AdminContext, id: string): Promise<Webhook> {
-  requireAdminOrOperator(ctx);
+export async function enableWebhook(ctx: ServiceContext, id: string): Promise<Webhook> {
+  requireAdmin(ctx);
   const before = await subscriptionRow(ctx, id);
   await ctx.db.transaction(async (tx) => {
     await tx
@@ -273,11 +278,11 @@ export async function sendTestEvent(ctx: AdminContext, id: string): Promise<Webh
 }
 
 export async function listDeliveries(
-  ctx: AdminContext,
+  ctx: ServiceContext,
   webhookId: string,
   query: WebhookDeliveryListQuery,
 ): Promise<WebhookDeliveryList> {
-  requireAdminOrOperator(ctx);
+  requireAdmin(ctx);
   await subscriptionRow(ctx, webhookId);
   const where = and(
     eq(webhookDeliveries.subscriptionId, webhookId),
@@ -305,8 +310,8 @@ async function deliveryRow(ctx: AdminContext, deliveryId: string): Promise<Deliv
   return row;
 }
 
-export async function getDelivery(ctx: AdminContext, deliveryId: string): Promise<WebhookDeliveryDetail> {
-  requireAdminOrOperator(ctx);
+export async function getDelivery(ctx: ServiceContext, deliveryId: string): Promise<WebhookDeliveryDetail> {
+  requireAdmin(ctx);
   const row = await deliveryRow(ctx, deliveryId);
   let nextAttemptAt: string | null = null;
   if (row.status === "pending") {
@@ -330,8 +335,8 @@ export async function getDelivery(ctx: AdminContext, deliveryId: string): Promis
  * Sends a delivery again: same event id and body, a new signature with the
  * current time, and a fresh set of attempts.
  */
-export async function redeliver(ctx: AdminContext, deliveryId: string): Promise<WebhookDelivery> {
-  requireAdminOrOperator(ctx);
+export async function redeliver(ctx: ServiceContext, deliveryId: string): Promise<WebhookDelivery> {
+  requireAdmin(ctx);
   const before = await deliveryRow(ctx, deliveryId);
   const subscription = await subscriptionRow(ctx, before.subscriptionId);
   if (statusOf(subscription) !== "active") {

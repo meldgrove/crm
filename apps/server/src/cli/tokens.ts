@@ -21,7 +21,7 @@ const USAGE = "cli tokens create|list|revoke";
 /** Issues a token. It goes alone to stdout, so that `> file` keeps only the token. */
 async function create(kind: TokenKind, args: string[], io: CliIo): Promise<void> {
   const usage = USAGES[kind];
-  const ctx = contextOf(`cli tokens create ${kind}`);
+  const context = () => contextOf(`cli tokens create ${kind}`);
   const text = { type: "string" } as const;
   if (kind === "api-key") {
     const options = { name: text, role: text, scopes: text, description: text, expires: text };
@@ -37,7 +37,7 @@ async function create(kind: TokenKind, args: string[], io: CliIo): Promise<void>
       description: values.description,
       expiresAt: values.expires === "never" ? null : values.expires,
     });
-    const { apiKey, token } = await createApiKey(ctx, input);
+    const { apiKey, token } = await createApiKey(context(), input);
     io.out(`${token}\n`);
     io.err(
       `Created the API key ${apiKey.name} (${apiKey.role}), ` +
@@ -48,7 +48,7 @@ async function create(kind: TokenKind, args: string[], io: CliIo): Promise<void>
   }
   if (kind === "inbound-secret") {
     const id = entryId(parse(args, { account: text }, usage).account, usage);
-    const { secret, inboundUrl, eventsUrl } = await rotateInboundSecret(ctx, id);
+    const { secret, inboundUrl, eventsUrl } = await rotateInboundSecret(context(), id);
     io.out(`${secret}\n`);
     io.err(
       `A secret the account had before stops working now. The mail server sends this one to ${inboundUrl} ` +
@@ -57,7 +57,7 @@ async function create(kind: TokenKind, args: string[], io: CliIo): Promise<void>
     return;
   }
   const id = entryId(parse(args, { webhook: text }, usage).webhook, usage);
-  const { webhook, secret } = await rotateWebhookSecret(ctx, id);
+  const { webhook, secret } = await rotateWebhookSecret(context(), id);
   io.out(`${secret}\n`);
   io.err(
     `New signing secret for the webhook ${webhook.name}; the old one stops working now. ` +
