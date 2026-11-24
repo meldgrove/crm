@@ -34,8 +34,11 @@ x-app-environment: &app-environment
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
   # The reverse proxy in front of the app sets X-Forwarded-For.
   TRUST_PROXY: ${TRUST_PROXY:-true}
-  # The update button and the "Updates" settings ask `updater` (below).
+  # The update button and the "Updates" settings ask `updater` (below), with
+  # UPDATER_TOKEN (recommended; openssl rand -hex 32), which `updater` then
+  # requires.
   UPDATER_URL: ${UPDATER_URL:-http://updater:8080}
+  UPDATER_TOKEN: ${UPDATER_TOKEN:-}
 
 x-app: &app
   image: *image
@@ -74,17 +77,20 @@ services:
 
   # Automatic updates and the update button (docs/deployment.md). It checks
   # for new versions and answers the CRM on port 8080 of the Compose network
-  # (never publish it: it has no authentication). It installs nothing until
-  # the server runs `updater host-setup`: then admins choose Stable or Preview
-  # in the CRM, and for each installation the server writes the version into
-  # CRM_VERSION, pulls it, runs `docker compose up --wait`, and goes back to
-  # the version before when it does not become healthy.
+  # (never publish it). It installs nothing until the server runs `updater
+  # host-setup`: then admins choose Stable or Preview in the CRM, and for each
+  # installation the server writes the version into CRM_VERSION, pulls it,
+  # runs `docker compose up --wait`, and goes back to the version before when
+  # it does not become healthy.
   updater:
     image: ghcr.io/meldgrove/updater:0.2
     restart: unless-stopped
     environment:
       IMAGE: *image
       VERSION_VARIABLE: CRM_VERSION
+      # With UPDATER_TOKEN set, the API takes only requests that carry it, as
+      # the CRM's do. Empty: requests from anything on the Compose network.
+      API_TOKEN: ${UPDATER_TOKEN:-}
       # A release installs once it has been out this long, and only inside
       # the window, if one is set (e.g. 02:00-05:00, in the time zone TZ).
       COOLDOWN: ${UPDATE_COOLDOWN:-3d}

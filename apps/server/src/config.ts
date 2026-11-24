@@ -103,6 +103,17 @@ const schema = z
       (value) => (typeof value === "string" ? value.trim().replace(/\/+$/, "") : value),
       z.union([z.literal(""), z.url({ protocol: /^https?$/ })]).default("http://updater:8080"),
     ),
+    /**
+     * The update service's API token, the same value as its API_TOKEN
+     * (compose.yaml passes it to both). Sent as `Authorization: Bearer`.
+     * Unset: no token, and the update service takes requests from anything
+     * on its network.
+     */
+    UPDATER_TOKEN: optional(
+      z
+        .string()
+        .regex(/^[\x21-\x7e]+$/, "Only visible ASCII characters, without spaces (openssl rand -hex 32)"),
+    ),
     /** Error reports to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     /** Environment name in error reports. Defaults to NODE_ENV. */

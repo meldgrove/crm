@@ -34,7 +34,8 @@ variable is described in [Configuration](configuration.md).
    described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
    and keep a copy of both in a safe place: you need them to restore a
-   backup.
+   backup. Also recommended: `UPDATER_TOKEN`, from `openssl rand -hex 32`
+   ([Protect the update service](#protect-the-update-service)).
 5. **Deploy**, then **create the first administrator right away.** Open
    `APP_URL`: the CRM shows **Set up your CRM** until the first account
    exists. Enter the organization name, your name, email address and a
@@ -91,3 +92,23 @@ image is private, also set `UPDATE_REGISTRY_USERNAME` and
 The `updater` log then names the tag it watches. `UPDATE_COOLDOWN` and
 `UPDATE_WINDOW` work as on a server
 ([Automatic updates](deployment.md#automatic-updates)).
+
+### Protect the update service
+
+Recommended, not required: without it, everything works as before. With
+`UPDATER_TOKEN` set, the updater takes only requests that carry this token,
+and the CRM sends it. Without it, the updater takes requests from anything on
+the CRM's Docker network. **Administration → Settings → Updates** warns
+while the token is missing (updater 0.2.4 and later).
+
+1. Make sure that `CRM_VERSION` gives the release that brings
+   `UPDATER_TOKEN` or a newer one: a series or `latest` that contains it, or
+   `preview`. Coolify reads `compose.coolify.yaml` from `stable`, so the
+   updater asks for the token at once, and an older CRM sends none: its
+   update button would stop working. If `CRM_VERSION` names an older series
+   or version, [upgrade](#upgrades) first.
+2. In the resource's environment variables, set `UPDATER_TOKEN` to the
+   output of `openssl rand -hex 32`, then redeploy. Each deploy pulls the
+   CRM and the newest updater 0.2.
+
+The warning in the settings then goes away.

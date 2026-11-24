@@ -115,6 +115,8 @@ these points before you go live and after every change to your setup.
 **Updates**
 
 - Install new releases promptly; they may contain security fixes.
+- Set `UPDATER_TOKEN`, so that the update service takes only the CRM's
+  requests ([Deployment](docs/deployment.md#protect-the-update-service)).
 - Rebuild the image regularly (`docker compose build --pull`) so it picks up
   fixes of the Node.js base image, and keep PostgreSQL, Docker and the
   server's operating system updated.
