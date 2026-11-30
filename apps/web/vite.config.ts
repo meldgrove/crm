@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const server = process.env.CRM_SERVER_URL ?? "http://localhost:3000";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   // Separate caches let several dev servers of this project run at once.
   cacheDir: process.env.VITE_CACHE_DIR ?? "node_modules/.vite",
@@ -21,10 +21,17 @@ export default defineConfig({
       "/-": { target: server, changeOrigin: false },
     },
   },
-  build: { outDir: "dist", sourcemap: true, chunkSizeWarningLimit: 1500 },
+  build: {
+    outDir: "dist",
+    // Security best practice: no source maps in the production bundle —
+    // /assets/* serves everything in dist, so .map files would be public and
+    // reveal the original source structure. Dev builds keep them for debugging.
+    sourcemap: mode !== "production",
+    chunkSizeWarningLimit: 1500,
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
   },
-});
+}));

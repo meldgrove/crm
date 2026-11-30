@@ -34,7 +34,12 @@ export function EmailFrame(props: { html: string; title: string; className?: str
     <iframe
       ref={frame}
       title={props.title}
-      // Same origin lets the app measure the height; without allow-scripts nothing inside can run.
+      // Security: no allow-scripts, so no JavaScript can execute inside the
+      // frame (the server also sanitizes the HTML with sanitizeEmailHtml, which
+      // strips script/style/iframe/event handlers). allow-same-origin is safe
+      // under that condition: it only lets the parent measure the frame's height
+      // via contentDocument — the frame's content cannot run code to abuse it.
+      // allow-popups lets <base target="_blank"> links open normally.
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}

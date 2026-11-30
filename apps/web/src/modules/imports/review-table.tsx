@@ -137,6 +137,7 @@ export function ReviewTable(props: {
                       <Link
                         to={`/${RECORD_PATHS[props.type]}/${result.existingId}`}
                         target="_blank"
+                        rel="noopener noreferrer"
                         className="text-primary inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
                       >
                         {t("openExisting")}
