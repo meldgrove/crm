@@ -18,7 +18,6 @@ describe("organization settings", () => {
       defaultCurrency: "EUR",
       brandColor: "#2563eb",
       requireTwoFactor: false,
-      publicEventsPage: true,
     });
     expect(Object.keys(current.body.defaults)).toEqual(Object.keys(current.body.values));
 
@@ -69,13 +68,12 @@ describe("organization settings", () => {
         defaultCurrency: "euro",
         defaultTimeZone: "Nowhere/Town",
         logoUrl: "not a url",
-        publicEventsPage: "yes",
         madeUp: 1,
       },
     });
     expect(response.status).toBe(422);
     expect(Object.keys(response.body.error.fields).sort()).toEqual(
-      ["brandColor", "defaultCurrency", "defaultTimeZone", "logoUrl", "madeUp", "publicEventsPage"].sort(),
+      ["brandColor", "defaultCurrency", "defaultTimeZone", "logoUrl", "madeUp"].sort(),
     );
     expect(await getDb().select().from(settings)).toHaveLength(0);
     const cleared = await request("PUT", "/api/v1/settings", { cookie, body: { logoUrl: "" } });

@@ -20,8 +20,6 @@ export const SETTINGS = {
   brandColor: { schema: z.string().regex(/^#[0-9a-fA-F]{6}$/), default: () => "#2563eb" },
   logoUrl: { schema: z.url().or(z.literal("")), default: () => "" },
   privacyPolicyUrl: { schema: z.url().or(z.literal("")), default: () => "" },
-  /** Show published, listed events on the public events page. */
-  publicEventsPage: { schema: z.boolean(), default: () => true },
   /** Create contacts for unknown recipients of logged emails. */
   createContactsFromEmail: { schema: z.boolean(), default: () => true },
   /** People who sign in with a password must set up two-factor authentication. */

@@ -25,13 +25,6 @@ export type StartMailingInput = {
   ownerId?: string | null;
   teamId?: string | null;
   audience: MailingAudience;
-  /** Set when an event schedule creates the mailing. */
-  eventId?: string | null;
-  /**
-   * Extra merge data per recipient (e.g. `event.*`, `registration.*`),
-   * computed once when the mailing starts and stored with each recipient.
-   */
-  recipientMergeData?: (db: DbOrTx, contactIds: string[]) => Promise<Map<string, Record<string, string>>>;
   /** Count opens with an invisible image (default off). */
   trackOpens?: boolean;
   /** Count clicks through redirect links (default off). */
@@ -50,11 +43,10 @@ export type StartMailingResult = {
  * Creates a mailing and starts sending it now, inside the caller's
  * transaction. Recipients are the audience's contacts the principal can read,
  * with a usable address; suppressed addresses are recorded as suppressed.
- * Used by the mailings module and by event email schedules.
  *
  * An empty audience is not an error here: the mailing is recorded and
  * completes at once (status `sent`, no recipients). Unknown merge fields,
- * an unusable audience (filter, unreadable segment or event) or a missing
+ * an unusable audience (filter, unreadable segment) or a missing
  * email account throw readable errors (422/404) and the caller's transaction
  * should roll back.
  */
@@ -73,7 +65,6 @@ export async function startMailing(
       templateId: input.templateId ?? null,
       accountId: input.accountId ?? null,
       audience: input.audience,
-      eventId: input.eventId ?? null,
       ownerId:
         input.ownerId !== undefined ? input.ownerId : ctx.principal.kind === "user" ? ctx.principal.id : null,
       teamId: input.teamId ?? null,
@@ -86,14 +77,13 @@ export async function startMailing(
     action: "create",
     entityType: "mailing",
     entityId: row!.id,
-    changes: { name: row!.name, subject: row!.subject, eventId: row!.eventId, teamId: row!.teamId },
+    changes: { name: row!.name, subject: row!.subject, teamId: row!.teamId },
   });
-  const result = await launchMailing(db, ctx, row!, { recipientMergeData: input.recipientMergeData });
+  const result = await launchMailing(db, ctx, row!);
   return { mailingId: row!.id, ...result };
 }
 
 export type LaunchOptions = {
-  recipientMergeData?: StartMailingInput["recipientMergeData"];
   /** Refuse an audience without deliverable recipients (people sending; scheduled starts). */
   requireRecipients?: boolean;
 };
@@ -125,15 +115,12 @@ async function senderPerson(db: DbOrTx, ctx: ServiceContext, mailing: MailingRow
 }
 
 /** Checks a mailing's content before it is sent or scheduled. */
-export function checkContent(
-  mailing: Pick<MailingRow, "subject" | "bodyHtml">,
-  extraKeys: Iterable<string> = [],
-) {
+export function checkContent(mailing: Pick<MailingRow, "subject" | "bodyHtml">) {
   if (!mailing.subject.trim()) throw fieldError("subject", "Enter a subject");
   if (!mailing.bodyHtml.trim()) throw fieldError("bodyHtml", "Write the message");
-  const unknown = validateMergeFields([mailing.subject, mailing.bodyHtml], extraKeys);
+  const unknown = validateMergeFields([mailing.subject, mailing.bodyHtml]);
   if (unknown.length > 0) {
-    const inBody = validateMergeFields([mailing.bodyHtml], extraKeys).length > 0;
+    const inBody = validateMergeFields([mailing.bodyHtml]).length > 0;
     throw fieldError(
       inBody ? "bodyHtml" : "subject",
       `Unknown merge fields: ${unknown.map((key) => `{{${key}}}`).join(", ")}`,
@@ -155,15 +142,7 @@ export async function launchMailing(
   requireScope(ctx, "mailings:write");
   if (!mailing.audience) throw fieldError("audience", "Choose who receives the mailing");
   const recipients = await resolveRecipients(db, ctx, mailing.audience);
-  const extra = options.recipientMergeData
-    ? await options.recipientMergeData(
-        db,
-        recipients.map((recipient) => recipient.contactId),
-      )
-    : new Map<string, Record<string, string>>();
-  const extraKeys = new Set<string>();
-  for (const values of extra.values()) for (const key of Object.keys(values)) extraKeys.add(key);
-  checkContent(mailing, extraKeys);
+  checkContent(mailing);
   const sender = await senderFor(db, mailing);
   const person = await senderPerson(db, ctx, mailing);
   const senderData = await senderMergeData(db, person);
@@ -190,7 +169,6 @@ export async function launchMailing(
       "organization.name": recipient.organizationName ?? "",
     };
     for (const [key, value] of Object.entries(senderData)) data[key] = value ?? "";
-    Object.assign(data, extra.get(recipient.contactId) ?? {});
     const reason = suppressed.get(recipient.email);
     return {
       mailingId: mailing.id,

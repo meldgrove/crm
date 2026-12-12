@@ -13,7 +13,6 @@ import type { Activity } from "@crm/shared/api/activities";
 import type { CreatedApiKey } from "@crm/shared/api/api-keys";
 import type { Contact } from "@crm/shared/api/contacts";
 import type { Deal, Pipeline } from "@crm/shared/api/deals";
-import type { Event } from "@crm/shared/api/events";
 import type { Organization } from "@crm/shared/api/organizations";
 import type { Team } from "@crm/shared/api/teams";
 import type { Webhook } from "@crm/shared/api/webhooks";
@@ -199,7 +198,6 @@ type Created = {
   "/contacts": Contact;
   "/organizations": Organization;
   "/deals": Deal;
-  "/events": Event;
   "/pipelines": Pipeline;
   "/teams": Team;
   "/activities": Activity;

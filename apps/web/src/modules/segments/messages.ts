@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n";
 export const segmentMessages = defineMessages({
   en: {
     title: "Segments",
-    description: "Groups of contacts for mailings and event invitations.",
+    description: "Groups of contacts for mailings.",
     newSegment: "New segment",
     searchPlaceholder: "Search segments…",
     typeFilter: "Type",
@@ -78,13 +78,9 @@ export const segmentMessages = defineMessages({
     emailStatus_complained: "Complained",
 
     usage: "Used by",
-    usageNone: "No mailing or event email uses this segment.",
+    usageNone: "No mailing uses this segment.",
     usageHidden: "{count} more that you can't see",
     usageMailing: "Mailing",
-    usageEvent: "Event email",
-    kind_invitation: "Invitation",
-    kind_reminder: "Reminder",
-    kind_followup: "Follow-up",
 
     addToSegment: "Add to segment",
     addToSegmentTitle: "Add {count} contacts to a segment",
@@ -99,7 +95,7 @@ export const segmentMessages = defineMessages({
   },
   de: {
     title: "Segmente",
-    description: "Gruppen von Kontakten für Mailings und Einladungen zu Veranstaltungen.",
+    description: "Gruppen von Kontakten für Mailings.",
     newSegment: "Neues Segment",
     searchPlaceholder: "Segmente suchen…",
     typeFilter: "Art",
@@ -175,13 +171,9 @@ export const segmentMessages = defineMessages({
     emailStatus_complained: "Beschwerde",
 
     usage: "Verwendet von",
-    usageNone: "Kein Mailing und keine Veranstaltungs-E-Mail verwendet dieses Segment.",
+    usageNone: "Kein Mailing verwendet dieses Segment.",
     usageHidden: "{count} weitere, die du nicht sehen kannst",
     usageMailing: "Mailing",
-    usageEvent: "Veranstaltungs-E-Mail",
-    kind_invitation: "Einladung",
-    kind_reminder: "Erinnerung",
-    kind_followup: "Nachfassen",
 
     addToSegment: "Zu Segment hinzufügen",
     addToSegmentTitle: "{count} Kontakte zu einem Segment hinzufügen",

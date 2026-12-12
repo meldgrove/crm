@@ -1,7 +1,7 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { Tag, TagInput } from "@crm/shared/api/metadata";
 import type { DbOrTx } from "../../db/client";
-import { contacts, deals, events, organizations, tags } from "../../db/schema";
+import { contacts, deals, organizations, tags } from "../../db/schema";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { AppError, notFound } from "../../http/errors";
@@ -13,7 +13,7 @@ import { param } from "../../records/sql";
  * name once (case-insensitive) with a colour. Renaming or deleting a tag
  * rewrites the arrays of every record type that has tags.
  */
-const TAGGED_TABLES = [contacts, organizations, deals, events] as const;
+const TAGGED_TABLES = [contacts, organizations, deals] as const;
 
 function usageSql(): SQL {
   const parts = TAGGED_TABLES.map(

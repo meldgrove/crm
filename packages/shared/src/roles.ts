@@ -37,8 +37,6 @@ export const API_SCOPES = [
   "organizations:write",
   "deals:read",
   "deals:write",
-  "events:read",
-  "events:write",
   "forms:read",
   "forms:write",
   "segments:read",

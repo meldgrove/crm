@@ -2,11 +2,10 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ACTIVITY_TYPES, MANUAL_ACTIVITY_TYPES } from "@crm/shared/api/activities";
-import { EVENT_STATUSES, REGISTRATION_STATUSES } from "@crm/shared/api/events";
 import type { FieldCatalog } from "@crm/shared/api/records";
 import { SEARCH_TYPES } from "@crm/shared/api/search";
 import { RECORD_PATHS, RECORD_TYPES, type RecordType } from "@crm/shared/entities";
-import { FILTER_OPERATORS_BY_KIND, filterStateSchema, type FilterRule } from "@crm/shared/filters";
+import { FILTER_OPERATORS_BY_KIND, filterStateSchema } from "@crm/shared/filters";
 import { ApiCallError, type ApiClient } from "./client";
 import { requestSchemas } from "./openapi";
 
@@ -17,7 +16,7 @@ import { requestSchemas } from "./openapi";
  * `structuredContent`; API errors become tool errors with the API's message.
  */
 
-const recordType = z.enum(RECORD_TYPES).describe("Record type: contact, organization, deal or event");
+const recordType = z.enum(RECORD_TYPES).describe("Record type: contact, organization or deal");
 const uuid = z.uuid();
 const idempotencyKey = z
   .string()
@@ -93,7 +92,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Search the CRM",
       description:
-        "Finds contacts, organizations, deals, events and segments by name, title, email address or other searchable text. " +
+        "Finds contacts, organizations, deals and segments by name, title, email address or other searchable text. " +
         "Every word must appear (case and accents are ignored). Returns type, id, title and a subtitle per result, best matches first. " +
         "Use it to find the id of a record before reading or changing it.",
       inputSchema: {
@@ -224,7 +223,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Create a record",
       description:
-        "Creates a contact, organization, deal or event. `data` is the create body of the type (see input.create from describe_record_type), " +
+        "Creates a contact, organization or deal. `data` is the create body of the type (see input.create from describe_record_type), " +
         'e.g. a contact {"firstName":"Ada","lastName":"Moreno","email":"ada@example.org"}. ' +
         "Returns the new record. Validation errors name the fields.",
       inputSchema: {
@@ -269,7 +268,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Read a timeline",
       description:
-        "The timeline of a record, newest first, 30 entries per page: notes, calls, meetings, emails, stage changes, registrations, form submissions and system entries. " +
+        "The timeline of a record, newest first, 30 entries per page: notes, calls, meetings, emails, stage changes, form submissions and system entries. " +
         "Pass `nextCursor` of the previous page as `cursor` for older entries.",
       inputSchema: {
         entityType: recordType,
@@ -340,78 +339,5 @@ export function registerTools(server: McpServer, api: ApiClient) {
     },
     ({ dealId, stageId, pipelineId, version, idempotencyKey: key }) =>
       run(() => api.post(`/deals/${dealId}/move`, { stageId, pipelineId, version }, { idempotencyKey: key })),
-  );
-
-  registerEventTools(server, api);
-}
-
-/** Columns of list_events: what an agent needs to pick an event. */
-const EVENT_COLUMNS = [
-  "status",
-  "startAt",
-  "endAt",
-  "timeZone",
-  "locationName",
-  "isOnline",
-  "capacity",
-  "registrationCount",
-  "placesLeft",
-  "registrationOpen",
-];
-
-function registerEventTools(server: McpServer, api: ApiClient) {
-  server.registerTool(
-    "list_events",
-    {
-      title: "List events",
-      description:
-        "Lists events (with public registration) you may read: title, status, start and end, place, capacity and registration numbers. " +
-        "Upcoming events come soonest first, otherwise the latest first. For other filters use list_records with type event.",
-      inputSchema: {
-        q: z.string().trim().max(200).optional().describe("Search words"),
-        status: z.array(z.enum(EVENT_STATUSES)).optional().describe("Only these statuses"),
-        upcoming: z.boolean().optional().describe("Only events starting today or later"),
-        page: z.number().int().min(1).optional(),
-        pageSize: z.number().int().min(1).max(200).optional().describe("Rows per page (default 25)"),
-      },
-      annotations: READ,
-    },
-    ({ q, status, upcoming, page, pageSize }) => {
-      const rules: FilterRule[] = [];
-      if (status?.length) rules.push({ field: "status", operator: "in", value: status });
-      if (upcoming) rules.push({ field: "startAt", operator: "in_next_days", value: 3650 });
-      const filter = rules.length ? { connector: "and", groups: [{ connector: "and", rules }] } : undefined;
-      return run(() =>
-        api.get("/events", {
-          q,
-          filter: filter ? JSON.stringify(filter) : undefined,
-          sort: "startAt",
-          direction: upcoming ? "asc" : "desc",
-          columns: EVENT_COLUMNS.join(","),
-          page,
-          pageSize: pageSize ?? 25,
-        }),
-      );
-    },
-  );
-
-  server.registerTool(
-    "list_registrations",
-    {
-      title: "List registrations of an event",
-      description:
-        "The registrations of an event (contacts you may read; the key needs contacts:read): name, email, status (pending, registered, waitlisted, cancelled, attended, no_show) and when they registered. " +
-        "Search by name or email address with q.",
-      inputSchema: {
-        eventId: uuid,
-        status: z.enum(REGISTRATION_STATUSES).optional(),
-        q: z.string().trim().max(200).optional().describe("Name or email address"),
-        page: z.number().int().min(1).optional(),
-        pageSize: z.number().int().min(1).max(200).optional().describe("Rows per page (default 50)"),
-      },
-      annotations: READ,
-    },
-    ({ eventId, status, q, page, pageSize }) =>
-      run(() => api.get(`/events/${eventId}/registrations`, { status, q, page, pageSize })),
   );
 }

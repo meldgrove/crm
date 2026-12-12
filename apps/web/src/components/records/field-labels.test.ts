@@ -5,17 +5,17 @@ import { localizeCatalog, localizeImportFields } from "./field-labels";
 import { field } from "./test-utils";
 
 const catalog: FieldCatalog = {
-  entityType: "event",
+  entityType: "contact",
   groups: [],
   fields: [
-    field({ key: "title", kind: "text", label: "Title" }),
+    field({ key: "firstName", kind: "text", label: "First name" }),
     field({
-      key: "status",
+      key: "emailStatus",
       kind: "select",
       label: "Status",
       options: [
-        { value: "draft", label: "Draft", color: "blue", archived: false },
-        { value: "completed", label: "Completed", color: "green", archived: false },
+        { value: "active", label: "Active", color: "blue", archived: false },
+        { value: "bounced", label: "Bounced", color: "green", archived: false },
       ],
     }),
     field({ key: "ownerId", kind: "user", label: "Owner" }),
@@ -31,10 +31,10 @@ describe("localizeCatalog", () => {
 
   it("translates built-in labels and options, not custom fields", () => {
     const labels = localizeCatalog(catalog, "de").fields.map((item) => item.label);
-    expect(labels).toEqual(["Titel", "Status", "Verantwortlich", "Room", "Something new"]);
+    expect(labels).toEqual(["Vorname", "E-Mail-Status", "Verantwortlich", "Room", "Something new"]);
     const status = localizeCatalog(catalog, "de").fields[1]!;
-    expect(status.options?.map((option) => option.label)).toEqual(["Entwurf", "Abgeschlossen"]);
-    expect(status.options?.[0]).toMatchObject({ value: "draft", color: "blue" });
+    expect(status.options?.map((option) => option.label)).toEqual(["Aktiv", "Unzustellbar"]);
+    expect(status.options?.[0]).toMatchObject({ value: "active", color: "blue" });
   });
 
   it("translates a custom field never, even when its key looks built-in", () => {

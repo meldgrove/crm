@@ -16,7 +16,6 @@ export const organizationSettingsSchema = z
     brandColor: z.string(),
     logoUrl: z.string(),
     privacyPolicyUrl: z.string(),
-    publicEventsPage: z.boolean(),
     createContactsFromEmail: z.boolean(),
     /** People who sign in with a password must set up two-factor authentication. */
     requireTwoFactor: z.boolean(),
@@ -48,7 +47,6 @@ export const settingsFormSchema = z.object({
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #2563eb"),
   logoUrl: z.url().or(z.literal("")),
   privacyPolicyUrl: z.url().or(z.literal("")),
-  publicEventsPage: z.boolean(),
   createContactsFromEmail: z.boolean(),
   requireTwoFactor: z.boolean(),
 });

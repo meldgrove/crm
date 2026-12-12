@@ -52,7 +52,7 @@ const FIELDS: PublicFieldDescriptor[] = [
 
 const PATH = "/public/test-form";
 
-/** A tiny public form built from the shared pieces, like events and forms will. */
+/** A tiny public form built from the shared pieces. */
 function testApp() {
   const app = new Hono<AppEnv>();
   app.use("*", requestId);

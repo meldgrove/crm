@@ -102,8 +102,7 @@ export const contactMessages = defineMessages({
     value: "Value",
     useValueFrom: "Use the value of {name}",
     sameValue: "Same in both",
-    mergeNote:
-      "Tags, organizations, activities, registrations and other links of both contacts are combined.",
+    mergeNote: "Tags, organizations, activities and other links of both contacts are combined.",
     merge: "Merge",
     merged: "Contacts merged",
     loadingPair: "Loading both contacts…",
@@ -204,7 +203,7 @@ export const contactMessages = defineMessages({
     useValueFrom: "Wert von {name} übernehmen",
     sameValue: "In beiden gleich",
     mergeNote:
-      "Schlagwörter, Organisationen, Aktivitäten, Anmeldungen und andere Verknüpfungen beider Kontakte werden zusammengeführt.",
+      "Schlagwörter, Organisationen, Aktivitäten und andere Verknüpfungen beider Kontakte werden zusammengeführt.",
     merge: "Zusammenführen",
     merged: "Kontakte zusammengeführt",
     loadingPair: "Beide Kontakte werden geladen…",

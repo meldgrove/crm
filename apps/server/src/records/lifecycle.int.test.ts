@@ -19,12 +19,11 @@ import { registeredTypes } from "./registry";
 /**
  * Delete, restore and bulk actions (records/lifecycle.ts) for every
  * registered record type, through the REST API. Rules only one type has
- * (contact addresses, event addresses) are tested
+ * (contact addresses) are tested
  * in that type's module.
  */
 
 const PASSWORD = "long-enough-password";
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 async function session(options: Parameters<typeof createUser>[0] = {}) {
   const user = await createUser({ ...options, password: PASSWORD });
@@ -43,8 +42,6 @@ async function createBody(type: RecordType, title: string): Promise<Record<strin
     case "deal":
       pipeline ??= await pipelineFixture();
       return { title, pipelineId: pipeline.id, stageId: pipeline.stage("Research") };
-    case "event":
-      return { title, startAt: inDays(10), timeZone: "Europe/Vienna" };
   }
 }
 

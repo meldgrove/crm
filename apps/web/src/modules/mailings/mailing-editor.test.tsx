@@ -53,7 +53,6 @@ function draft(overrides: Partial<Mailing> = {}): Mailing {
     completedAt: null,
     counts,
     lastError: null,
-    event: null,
     owner: { id: "00000000-0000-4000-8000-0000000000a1", label: "Robin Example" },
     team: null,
     sentBy: null,

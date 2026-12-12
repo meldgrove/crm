@@ -10,7 +10,6 @@ export const navMessages = defineMessages({
     contacts: "Contacts",
     organizations: "Organizations",
     deals: "Deals",
-    events: "Events",
     forms: "Forms",
     segments: "Segments",
     mailings: "Mailings",
@@ -32,14 +31,12 @@ export const navMessages = defineMessages({
     newContact: "New contact",
     newOrganization: "New organization",
     newDeal: "New deal",
-    newEvent: "New event",
     newForm: "New form",
     newSegment: "New segment",
     newMailing: "New mailing",
     duplicates: "Duplicates",
     templates: "Templates",
     edit: "Edit",
-    checkIn: "Check-in",
     noSubject: "(no subject)",
   },
   de: {
@@ -50,7 +47,6 @@ export const navMessages = defineMessages({
     contacts: "Kontakte",
     organizations: "Organisationen",
     deals: "Deals",
-    events: "Veranstaltungen",
     forms: "Formulare",
     segments: "Segmente",
     mailings: "Mailings",
@@ -71,14 +67,12 @@ export const navMessages = defineMessages({
     newContact: "Neuer Kontakt",
     newOrganization: "Neue Organisation",
     newDeal: "Neuer Deal",
-    newEvent: "Neue Veranstaltung",
     newForm: "Neues Formular",
     newSegment: "Neues Segment",
     newMailing: "Neues Mailing",
     duplicates: "Duplikate",
     templates: "Vorlagen",
     edit: "Bearbeiten",
-    checkIn: "Check-in",
     noSubject: "(kein Betreff)",
   },
 });
@@ -105,7 +99,6 @@ export const NAVIGATION: NavGroup[] = [
       { key: "contacts", to: "/contacts", shortcut: "c", newKey: "newContact" },
       { key: "organizations", to: "/organizations", newKey: "newOrganization" },
       { key: "deals", to: "/deals", shortcut: "d", newKey: "newDeal" },
-      { key: "events", to: "/events", shortcut: "e", newKey: "newEvent" },
       { key: "forms", to: "/forms", newKey: "newForm" },
     ],
   },
@@ -145,7 +138,7 @@ const SUB_PAGES: Record<string, NavKey> = {
 };
 
 /** Pages of a record: its page, and the pages below it. */
-const RECORD_PAGES: Record<string, NavKey> = { edit: "edit", "check-in": "checkIn" };
+const RECORD_PAGES: Record<string, NavKey> = { edit: "edit" };
 
 export type Crumb = { label: string; href?: string };
 
@@ -163,7 +156,7 @@ function itemOf(pathname: string, items: CrumbItem[]): CrumbItem | undefined {
 
 /**
  * The record a path shows, if any: the sidebar item it belongs to and the
- * id after it ("/contacts/<id>", "/events/<id>/check-in").
+ * id after it ("/contacts/<id>").
  */
 export function recordOf(pathname: string, items: CrumbItem[]): { itemHref: string; id: string } | null {
   const item = itemOf(pathname, items);

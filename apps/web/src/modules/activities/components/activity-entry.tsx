@@ -3,8 +3,8 @@ import { useId, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRightLeft,
-  CalendarCheck,
   CalendarClock,
+  CalendarCheck,
   ClipboardList,
   Info,
   Mail,
@@ -51,7 +51,6 @@ export const ACTIVITY_ICONS: Record<ActivityType, LucideIcon> = {
   meeting: CalendarClock,
   email: Mail,
   stage_change: ArrowRightLeft,
-  registration: CalendarCheck,
   form_submission: ClipboardList,
   mailing: Send,
   system: Info,
@@ -59,7 +58,6 @@ export const ACTIVITY_ICONS: Record<ActivityType, LucideIcon> = {
 
 const OPEN_LABELS = {
   email: "open_email",
-  event: "open_event",
   form: "open_form",
   mailing: "open_mailing",
   deal: "open_deal",
@@ -68,9 +66,8 @@ const OPEN_LABELS = {
   segment: "open_segment",
 } as const;
 
-/** Metadata ids that point to a page when `related` names something else (e.g. a registration). */
+/** Metadata ids that point to a page when `related` names something else. */
 const METADATA_LINKS = [
-  ["eventId", "event"],
   ["formId", "form"],
   ["mailingId", "mailing"],
   ["dealId", "deal"],
@@ -121,16 +118,12 @@ const KNOWN_KEYS = [
 ] as const;
 type KnownKey = (typeof KNOWN_KEYS)[number];
 
-/** Values of those keys that have a translation (registration and email statuses, …). */
+/** Values of those keys that have a translation (email statuses, …). */
 const KNOWN_VALUES = {
   source: ["manual", "hub", "calendar"],
   status: [
     "pending",
-    "registered",
-    "waitlisted",
     "cancelled",
-    "attended",
-    "no_show",
     "queued",
     "sent",
     "failed",

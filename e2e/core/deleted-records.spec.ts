@@ -28,11 +28,6 @@ const RECORDS: { path: string; create: (api: Api) => Promise<string> }[] = [
       return deal.id;
     },
   },
-  {
-    path: "events",
-    create: async (api) =>
-      (await api.post("/events", { title: unique("Removed event"), startAt: "2030-05-04T09:00:00.000Z" })).id,
-  },
 ];
 
 test.describe("deleted records", () => {

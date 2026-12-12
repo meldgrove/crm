@@ -4,7 +4,7 @@ import { contacts } from "../db/schema";
 import { accessWhere } from "./rule";
 
 /**
- * Contacts inside other records. Event registrations, deal contacts,
+ * Contacts inside other records. Deal contacts,
  * form submissions and an organization's contacts show a
  * contact's name and email. People see the contacts they can read. An API
  * key sees them only with the `contacts:read` scope, whatever scope the

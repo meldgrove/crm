@@ -8,8 +8,6 @@ import {
   contactOrganizations,
   contacts,
   customFieldDefinitions,
-  eventRegistrations,
-  events,
   organizations,
   pipelines,
   pipelineStages,
@@ -53,17 +51,6 @@ describe("full export", () => {
       .values({ contactId: contact!.id, organizationId: organization!.id });
     const [pipeline] = await db.insert(pipelines).values({ name: "Grants" }).returning();
     await db.insert(pipelineStages).values({ pipelineId: pipeline!.id, name: "Applied" });
-    const [event] = await db
-      .insert(events)
-      .values({ title: "Spring fair", slug: "spring-fair", startAt: new Date(), timeZone: "UTC" })
-      .returning();
-    await db.insert(eventRegistrations).values({
-      eventId: event!.id,
-      contactId: contact!.id,
-      confirmationTokenHash: "secret-confirmation-hash",
-      manageTokenHash: "secret-manage-hash",
-    });
-
     const response = await request("POST", "/api/v1/exports/full", { cookie });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -73,7 +60,7 @@ describe("full export", () => {
     const file = response.body;
     expect(file).toMatchObject({
       format: FULL_EXPORT_FORMAT,
-      version: 1,
+      version: 2,
       exportedBy: { id: user.id, name: "Avery Admin" },
     });
     expect(Object.keys(file.data)).toEqual(SECTIONS.map((section) => section.name));
@@ -90,7 +77,6 @@ describe("full export", () => {
     expect(file.data.customFieldDefinitions[0]).toMatchObject({ key: "region" });
     expect(file.data.tags[0]).toMatchObject({ name: "Donor" });
     expect(file.data.pipelineStages[0]).toMatchObject({ name: "Applied", pipelineId: pipeline!.id });
-    expect(file.data.events[0]).toMatchObject({ slug: "spring-fair" });
     expect(file.data.users).toEqual([
       {
         id: user.id,
@@ -110,11 +96,9 @@ describe("full export", () => {
     expect(text).not.toContain(account!.password!);
     const [key] = await db.select().from(apiKeys);
     expect(text).not.toContain(key!.keyHash);
-    expect(text).not.toContain("secret-confirmation-hash");
-    expect(text).not.toContain("secret-manage-hash");
     expect(text).not.toContain("searchText");
     expect(text).not.toContain("ada moreno");
-    expect(file.data.eventRegistrations[0]).not.toHaveProperty("manageTokenHash");
+    expect(file.data).not.toHaveProperty("eventRegistrations");
 
     const [entry] = await db.select().from(auditLog).where(eq(auditLog.action, "export.full"));
     expect(entry).toMatchObject({ category: "security", actorId: user.id, entityType: "system" });

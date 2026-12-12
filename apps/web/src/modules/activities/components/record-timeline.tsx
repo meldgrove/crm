@@ -30,7 +30,7 @@ function previousDay(day: string): string {
 }
 
 /**
- * The activity timeline of a record: notes, calls, emails, registrations,
+ * The activity timeline of a record: notes, calls, emails,
  * stage changes, … newest first and grouped by day in the person's time
  * zone, with a composer for notes and calls, type filters and paging.
  * Organizations can include the entries of their linked contacts.

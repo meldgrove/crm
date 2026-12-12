@@ -6,7 +6,7 @@
  * dot. Namespaces: `contact` (the recipient), `organization` (the recipient's
  * primary organization), `sender` (who sends, and the organization that runs
  * the CRM) and `unsubscribe` (the recipient's unsubscribe link). Other modules
- * add their own namespaces (for example `event` for event emails).
+ * add their own namespaces.
  */
 export type MergeFieldDefinition = {
   key: string;

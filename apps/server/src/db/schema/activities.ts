@@ -8,7 +8,6 @@ export const ACTIVITY_TYPES = [
   "meeting",
   "email",
   "stage_change",
-  "registration",
   "form_submission",
   "mailing",
   "system",
@@ -29,7 +28,7 @@ export const activities = pgTable(
     body: text("body"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
-    /** The related email, registration, … */
+    /** The related record, if any. */
     relatedType: text("related_type"),
     relatedId: uuid("related_id"),
     actorKind: text("actor_kind").notNull(),

@@ -7,12 +7,10 @@ export const recordMessages = defineMessages({
     entity_contact: "Contact",
     entity_organization: "Organization",
     entity_deal: "Deal",
-    entity_event: "Event",
     entity_segment: "Segment",
     entities_contact: "Contacts",
     entities_organization: "Organizations",
     entities_deal: "Deals",
-    entities_event: "Events",
     entities_segment: "Segments",
 
     // Toolbar and list
@@ -250,12 +248,10 @@ export const recordMessages = defineMessages({
     entity_contact: "Kontakt",
     entity_organization: "Organisation",
     entity_deal: "Deal",
-    entity_event: "Veranstaltung",
     entity_segment: "Segment",
     entities_contact: "Kontakte",
     entities_organization: "Organisationen",
     entities_deal: "Deals",
-    entities_event: "Veranstaltungen",
     entities_segment: "Segmente",
 
     searchList: "Diese Liste durchsuchen",

@@ -1,15 +1,10 @@
 import { useId } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { TriangleAlert, Users } from "lucide-react";
-import {
-  MAILING_EVENT_STATUSES,
-  type MailingAudienceKind,
-  type MailingAudiencePreview,
-} from "@crm/shared/api/mailings";
+import { type MailingAudienceKind, type MailingAudiencePreview } from "@crm/shared/api/mailings";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Badge } from "@meldgrove/ui/badge";
-import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
   Field,
   FieldContent,
@@ -24,7 +19,7 @@ import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { FilterBuilder } from "@/components/records/filter-builder";
-import { RecordMultiPicker, RecordPicker } from "@/components/records/pickers";
+import { RecordMultiPicker } from "@/components/records/pickers";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
@@ -32,7 +27,7 @@ import { useSegments } from "@/modules/segments/api";
 import type { AudienceDraft } from "../audience-draft";
 import { mailingMessages } from "../messages";
 
-const KINDS: MailingAudienceKind[] = ["segment", "event", "filter", "contacts"];
+const KINDS: MailingAudienceKind[] = ["segment", "filter", "contacts"];
 
 /** The live counts and warnings of the audience being edited. */
 function AudienceSummary(props: { complete: boolean; preview: UseQueryResult<MailingAudiencePreview> }) {
@@ -177,45 +172,6 @@ export function AudienceStep(props: {
               <FieldDescription>{t("noSegments")}</FieldDescription>
             ) : null}
           </Field>
-        ) : null}
-
-        {value.kind === "event" ? (
-          <>
-            <Field>
-              <FieldLabel htmlFor={`${ids}-event`}>{t("event")}</FieldLabel>
-              <RecordPicker
-                id={`${ids}-event`}
-                entityType="event"
-                value={value.event}
-                onChange={(ref) => set("event", ref)}
-                placeholder={t("chooseEvent")}
-              />
-            </Field>
-            <FieldSet>
-              <FieldLegend variant="label">{t("registrationStatuses")}</FieldLegend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {MAILING_EVENT_STATUSES.map((status) => (
-                  <Field key={status} orientation="horizontal">
-                    <Checkbox
-                      id={`${ids}-status-${status}`}
-                      checked={value.statuses.includes(status)}
-                      onCheckedChange={(checked) =>
-                        set(
-                          "statuses",
-                          checked
-                            ? [...value.statuses, status]
-                            : value.statuses.filter((current) => current !== status),
-                        )
-                      }
-                    />
-                    <FieldLabel htmlFor={`${ids}-status-${status}`} className="font-normal">
-                      {t(`registration_${status}`)}
-                    </FieldLabel>
-                  </Field>
-                ))}
-              </div>
-            </FieldSet>
-          </>
         ) : null}
 
         {value.kind === "filter" ? (

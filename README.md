@@ -1,13 +1,15 @@
 # Meldgrove CRM
 
 Meldgrove CRM is a self-hosted CRM for nonprofits and small teams. It keeps your contacts,
-organizations and deals in one place, runs your events and forms, sends
+organizations and deals in one place, runs your forms, sends
 mailings, logs the email you exchange with people, and connects to other
 systems through a REST API, webhooks and an MCP server for AI agents.
 
 It runs as one application with PostgreSQL as its only dependency, on your
 own server, with your data under your control. The interface and the public
 pages are available in English and German.
+
+Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/event-transfer.md) before the database upgrade.
 
 ## Features
 
@@ -16,7 +18,7 @@ pages are available in English and German.
 - Contacts with several email addresses, linked to organizations with roles
   and a primary organization; parent and child organizations.
 - Duplicate detection and merging of contacts.
-- Custom fields (properties) for contacts, organizations, deals and events,
+- Custom fields (properties) for contacts, organizations and deals,
   in groups, with field-level permissions.
 - Tags, global search that ignores accents and German spellings, and a
   timeline of notes, calls, emails and other activities on every record.
@@ -27,11 +29,8 @@ pages are available in English and German.
   (also by keyboard), weighted totals and stage history.
 - [Log a meeting](docs/guide/meeting-activities.md) on one contact after reviewing the text and audience. Calendars handle invitations.
 
-**Events and forms**
+**Forms**
 
-- Events with a public registration page, sessions, custom questions,
-  capacity and waitlist, confirmation by email (double opt-in), invitations
-  to a segment, door check-in, scheduled emails and a report.
 - Forms with a builder and live preview, publishing and embedding on other
   websites, and contacts created or matched from submissions.
 - Public pages work without JavaScript, set no cookies, load nothing from
@@ -41,7 +40,7 @@ pages are available in English and German.
 **Outreach**
 
 - Static and dynamic segments.
-- Mailings to segments, event registrants or filtered contacts, with
+- Mailings to segments or filtered contacts, with
   preview, test sends, scheduling, open and click counts, and a report per
   recipient.
 - One-to-one email with templates and merge fields.

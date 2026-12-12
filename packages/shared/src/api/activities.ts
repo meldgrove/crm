@@ -9,7 +9,6 @@ export const ACTIVITY_TYPES = [
   "meeting",
   "email",
   "stage_change",
-  "registration",
   "form_submission",
   "mailing",
   "system",
@@ -53,7 +52,7 @@ export const activitySchema = z
 export type Activity = z.infer<typeof activitySchema>;
 
 export const activityInputSchema = z.object({
-  entityType: z.enum(["contact", "organization", "deal", "event"]),
+  entityType: z.enum(["contact", "organization", "deal"]),
   entityId: z.uuid(),
   type: z.enum(MANUAL_ACTIVITY_TYPES),
   title: z.string().trim().max(500).nullable().optional(),

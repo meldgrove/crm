@@ -9,6 +9,7 @@ import { systemEmail } from "./system-email";
 import { tokensCommand } from "./tokens";
 import { staffCommand } from "./staff";
 import { webhooks } from "./webhooks";
+import { transferEvents } from "./transfer-events";
 
 /** The settings of the admin pages. */
 export const SETTINGS: Setting[] = [organization, systemEmail, emailAccounts, webhooks, attendance];
@@ -23,6 +24,11 @@ Commands that print a secret (cli tokens create, adding a webhook), whose output
 Docker's log must not keep:
   (umask 077; set -C; docker compose exec -T app cli <command> > file)
 In a terminal of the app's container (Coolify): cli <command>
+
+Legacy event transfer (with the old CRM stopped):
+  cli transfer-events inventory                    count records and deliveries
+  cli transfer-events export                       private JSON on stdout
+  cli transfer-events verify < receipt.json        verify the Event import before upgrading
 
 Staff sign-in:
   cli staff status                                 active revision and CRM IDs
@@ -104,6 +110,8 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         return 0;
       case "settings":
         return await settingsCommand(rest, io, SETTINGS);
+      case "transfer-events":
+        return await transferEvents(rest, io);
       case "staff":
         return await staffCommand(rest, io);
       case "tokens":

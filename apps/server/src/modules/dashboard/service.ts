@@ -1,24 +1,14 @@
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
   Dashboard,
   DashboardActivity,
   DashboardDeal,
-  DashboardEvent,
   DashboardRecord,
   DashboardStage,
 } from "@crm/shared/api/dashboard";
 import { ACTOR_KINDS, type ActorKind } from "@crm/shared/attribution";
 import { RECORD_TYPES, type RecordType } from "@crm/shared/entities";
-import {
-  activities,
-  contacts,
-  deals,
-  eventRegistrations,
-  events,
-  organizations,
-  pipelineStages,
-  pipelines,
-} from "../../db/schema";
+import { activities, contacts, deals, organizations, pipelineStages, pipelines } from "../../db/schema";
 import type { UserPrincipal } from "../../auth/principal";
 import { requireUser, type ServiceContext } from "../../core/context";
 import { relatedActivityVisible } from "../../core/activities";
@@ -28,13 +18,12 @@ import { contactNameSql } from "../../records/types/contact";
 
 /**
  * `GET /dashboard`: counts, the person's open deals, the first active
- * pipeline, upcoming events, recent activity and the records
+ * pipeline, recent activity and the records
  * they own. Every query is limited to what the person can read and stays
  * small (counts, aggregates and short, indexed top-N lists).
  */
 
 const NEXT_DEALS = 5;
-const UPCOMING = 5;
 const ACTIVITY = 15;
 const MY_RECORDS = 8;
 
@@ -173,58 +162,11 @@ async function pipelineSummary(ctx: ServiceContext): Promise<Dashboard["pipeline
   };
 }
 
-async function upcomingEvents(ctx: ServiceContext, now: Date): Promise<DashboardEvent[]> {
-  const rows = await ctx.db
-    .select({
-      id: events.id,
-      title: events.title,
-      startAt: events.startAt,
-      timeZone: events.timeZone,
-      capacity: events.capacity,
-    })
-    .from(events)
-    .where(
-      and(
-        visibleWhere(ctx, "event"),
-        eq(events.status, "published"),
-        or(gte(events.startAt, now), gte(events.endAt, now)),
-      ),
-    )
-    .orderBy(asc(events.startAt), asc(events.id))
-    .limit(UPCOMING);
-  if (rows.length === 0) return [];
-  const registrations = await ctx.db
-    .select({
-      eventId: eventRegistrations.eventId,
-      registered: sql<number>`count(*) filter (where ${eventRegistrations.status} in ('registered', 'attended'))::int`,
-      waitlisted: sql<number>`count(*) filter (where ${eventRegistrations.status} = 'waitlisted')::int`,
-    })
-    .from(eventRegistrations)
-    .where(
-      inArray(
-        eventRegistrations.eventId,
-        rows.map((row) => row.id),
-      ),
-    )
-    .groupBy(eventRegistrations.eventId);
-  const byEvent = new Map(registrations.map((row) => [row.eventId, row]));
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    startAt: row.startAt.toISOString(),
-    timeZone: row.timeZone,
-    capacity: row.capacity,
-    registered: toNumber(byEvent.get(row.id)?.registered),
-    waitlisted: toNumber(byEvent.get(row.id)?.waitlisted),
-  }));
-}
-
 /** The name or title of each record type, for labels. */
 const LABELS: Record<RecordType, SQL> = {
   contact: sql`${contactNameSql}`,
   organization: sql`${organizations.name}`,
   deal: sql`${deals.title}`,
-  event: sql`${events.title}`,
 };
 
 function actorKind(kind: string): ActorKind {
@@ -292,13 +234,12 @@ async function myRecords(ctx: ServiceContext, user: UserPrincipal): Promise<Dash
 }
 
 /** `GET /dashboard`. */
-export async function dashboard(ctx: ServiceContext, now = new Date()): Promise<Dashboard> {
+export async function dashboard(ctx: ServiceContext): Promise<Dashboard> {
   const user = requireUser(ctx);
-  const [countsResult, deals_, pipeline, events_, activity, records] = await Promise.all([
+  const [countsResult, deals_, pipeline, activity, records] = await Promise.all([
     counts(ctx),
     myDeals(ctx, user),
     pipelineSummary(ctx),
-    upcomingEvents(ctx, now),
     recentActivity(ctx),
     myRecords(ctx, user),
   ]);
@@ -306,7 +247,6 @@ export async function dashboard(ctx: ServiceContext, now = new Date()): Promise<
     counts: countsResult,
     myDeals: deals_,
     pipeline,
-    upcomingEvents: events_,
     recentActivity: activity,
     myRecords: records,
   };

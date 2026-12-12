@@ -21,8 +21,7 @@ export type RelatedSection = {
 const sections: RelatedSection[] = [];
 
 /**
- * Adds a section to record detail pages, e.g. a contact's deals or event
- * registrations. Call it at module load (in the module's routes file):
+ * Adds a section to record detail pages, e.g. a contact's deals. Call it at module load (in the module's routes file):
  *
  *   registerRelatedSection({ id: "deals.contact", entityTypes: ["contact"], component: ContactDeals });
  */

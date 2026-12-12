@@ -43,6 +43,13 @@
       "when": 1797074890781,
       "tag": "0005_attendance_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797075195793,
+      "tag": "0006_retire_events",
+      "breakpoints": true
     }
   ]
 }

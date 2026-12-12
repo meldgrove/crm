@@ -8,7 +8,6 @@ const empty: Dashboard = {
   counts: { contacts: 0, organizations: 0, openDeals: 0 },
   myDeals: { count: 0, totals: [], next: [] },
   pipeline: null,
-  upcomingEvents: [],
   recentActivity: [],
   myRecords: [],
 };
@@ -53,17 +52,6 @@ const filled: Dashboard = {
       },
     ],
   },
-  upcomingEvents: [
-    {
-      id: "00000000-0000-4000-8000-000000000e01",
-      title: "Spring fair",
-      startAt: "2027-04-01T10:00:00.000Z",
-      timeZone: "UTC",
-      capacity: 50,
-      registered: 20,
-      waitlisted: 0,
-    },
-  ],
   recentActivity: [
     {
       id: "00000000-0000-4000-8000-000000000a01",
@@ -134,7 +122,6 @@ describe("HomePage", () => {
     const table = screen.getByRole("table", { name: "Deals per stage" });
     expect(table).toHaveTextContent("Applied");
     expect(table).toHaveTextContent("Won (won)");
-    expect(screen.getByText("20 of 50 registered")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ada Moreno" })).toHaveAttribute(
       "href",
       "/contacts/00000000-0000-4000-8000-000000000c01",

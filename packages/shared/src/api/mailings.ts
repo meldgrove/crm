@@ -34,23 +34,11 @@ export const MAILING_RECIPIENT_STATUSES = [
 ] as const;
 export type MailingRecipientStatus = (typeof MAILING_RECIPIENT_STATUSES)[number];
 
-/** Registration statuses an event audience can choose (the events module's statuses). */
-export const MAILING_EVENT_STATUSES = [
-  "pending",
-  "registered",
-  "waitlisted",
-  "cancelled",
-  "attended",
-  "no_show",
-] as const;
-export type MailingEventStatus = (typeof MAILING_EVENT_STATUSES)[number];
-
 /** Most contacts a mailing can name directly (audience kind `contacts`). */
 export const MAILING_CONTACTS_MAX = 10_000;
 
 /**
- * Who receives a mailing: chosen contacts, a segment, a filter over contacts,
- * or the registrants of an event with the given statuses. Only contacts the
+ * Who receives a mailing: chosen contacts, a segment or a filter over contacts. Only contacts the
  * person sending can read, with a primary email address, receive it; each
  * address once.
  */
@@ -59,11 +47,6 @@ export const mailingAudienceSchema = z
     z.object({ kind: z.literal("contacts"), contactIds: z.array(z.uuid()).max(MAILING_CONTACTS_MAX) }),
     z.object({ kind: z.literal("segment"), segmentId: z.uuid() }),
     z.object({ kind: z.literal("filter"), filters: filterStateSchema }),
-    z.object({
-      kind: z.literal("event"),
-      eventId: z.uuid(),
-      statuses: z.array(z.enum(MAILING_EVENT_STATUSES)).min(1).max(MAILING_EVENT_STATUSES.length),
-    }),
   ])
   .meta({ id: "MailingAudience" });
 export type MailingAudienceInput = z.infer<typeof mailingAudienceSchema>;
@@ -94,7 +77,7 @@ export const mailingSummarySchema = z
     subject: z.string(),
     status: z.enum(MAILING_STATUSES),
     audience: mailingAudienceSchema.nullable(),
-    /** The segment's or event's name, when the audience names one you can read. */
+    /** The segment's name, when the audience names one you can read. */
     audienceLabel: z.string().nullable(),
     template: refSchema.nullable(),
     /** The sending account (label: name and address); null: the default account. */
@@ -107,8 +90,6 @@ export const mailingSummarySchema = z
     counts: mailingCountsSchema,
     /** Why a mailing failed to start or was stopped. */
     lastError: z.string().nullable(),
-    /** The event whose email schedule created the mailing. */
-    event: refSchema.nullable(),
     owner: refSchema.nullable(),
     team: refSchema.nullable(),
     /** Who sent or scheduled it. */

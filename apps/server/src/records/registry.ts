@@ -4,13 +4,12 @@ import type { RecordTypeDefinition } from "./definition";
 import { contactType } from "./types/contact";
 import { organizationType } from "./types/organization";
 import { dealType } from "./types/deal";
-import { eventType } from "./types/event";
 
 /**
  * Every record type the platform serves. Adding a type: write
  * `types/<type>.ts` exporting its definition and list it here.
  */
-const TYPES: RecordTypeDefinition[] = [contactType, organizationType, dealType, eventType].filter(
+const TYPES: RecordTypeDefinition[] = [contactType, organizationType, dealType].filter(
   (type): type is RecordTypeDefinition => type !== null,
 );
 

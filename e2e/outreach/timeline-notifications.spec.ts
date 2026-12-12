@@ -1,23 +1,14 @@
 import { ADMIN_STATE } from "../support/accounts";
 import { uniqueEmail, waitForMail } from "../support/mailpit";
-import { api, createContact, createPublishedEvent, unique } from "./api";
+import { api, createContact, unique } from "./api";
 import { expect, test } from "./fixtures";
 
 test.use({ storageState: ADMIN_STATE });
 
-test("timeline entries of registrations, form submissions and mailings open the right pages", async ({
-  page,
-  visitor,
-}) => {
+test("timeline entries of form submissions and mailings open the right pages", async ({ page, visitor }) => {
   const suffix = unique();
   const email = uniqueEmail("timeline");
   const contact = await createContact(page, { firstName: "Tamsin", lastName: `Timeline${suffix}`, email });
-
-  const event = await createPublishedEvent(page, {
-    title: `Harvest supper ${suffix}`,
-    requireConfirmation: false,
-  });
-  await api(page, "POST", `/events/${event.id}/registrations`, { contactId: contact.id });
 
   const form = await api<{ id: string; slug: string }>(page, "POST", "/forms", {
     title: `Feedback ${suffix}`,
@@ -47,13 +38,6 @@ test("timeline entries of registrations, form submissions and mailings open the 
 
   await page.goto(`/contacts/${contact.id}?tab=timeline`);
   const entry = (name: string | RegExp) => page.getByRole("article", { name });
-
-  // Registration → event
-  await expect(entry(`Registered: Harvest supper ${suffix}`)).toContainText("Registered");
-  await entry(`Registered: Harvest supper ${suffix}`).getByRole("link", { name: "Open event" }).click();
-  await expect(page).toHaveURL(new RegExp(`/events/${event.id}$`));
-  await expect(page.getByRole("heading", { name: `Harvest supper ${suffix}`, level: 1 })).toBeVisible();
-  await page.goBack();
 
   // Form submission → form
   await expect(entry(`Feedback ${suffix}`)).toContainText("Unverified match");

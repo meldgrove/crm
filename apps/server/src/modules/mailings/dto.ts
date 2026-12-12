@@ -4,7 +4,6 @@ import type { DbOrTx } from "../../db/client";
 import {
   emailAccounts,
   emailTemplates,
-  events,
   mailingRecipients,
   type mailings,
   objectGrants,
@@ -93,7 +92,7 @@ export async function toMailingDtos(
   options?: { body?: false },
   db?: DbOrTx,
 ): Promise<MailingSummary[]>;
-/** Builds the API representation; names of segments, events and templates only when readable. */
+/** Builds the API representation; names of segments and templates only when readable. */
 export async function toMailingDtos(
   ctx: ServiceContext,
   rows: MailingRow[],
@@ -107,9 +106,6 @@ export async function toMailingDtos(
   const accountIds = ids(rows.map((row) => row.accountId));
   const segmentIds = ids(
     rows.map((row) => (row.audience?.kind === "segment" ? row.audience.segmentId : null)),
-  );
-  const eventIds = ids(
-    rows.flatMap((row) => [row.eventId, row.audience?.kind === "event" ? row.audience.eventId : null]),
   );
   // One after another: `db` may be a transaction, which runs one query at a time.
   const counts = await statusCounts(db, mailingIds);
@@ -149,14 +145,6 @@ export async function toMailingDtos(
         .where(and(inArray(segments.id, segmentIds), visibleWhere(ctx, "segment", "read"))),
     segmentIds,
   );
-  const eventNames = await names(
-    () =>
-      db
-        .select({ id: events.id, label: events.title })
-        .from(events)
-        .where(and(inArray(events.id, eventIds), visibleWhere(ctx, "event", "read"))),
-    eventIds,
-  );
   return rows.map((row) => {
     const byStatus = counts.get(row.id) ?? ZERO;
     const audience = row.audience ?? null;
@@ -166,12 +154,7 @@ export async function toMailingDtos(
       subject: row.subject,
       status: row.status,
       audience: audience as MailingSummary["audience"],
-      audienceLabel:
-        audience?.kind === "segment"
-          ? (segmentNames.get(audience.segmentId) ?? null)
-          : audience?.kind === "event"
-            ? (eventNames.get(audience.eventId) ?? null)
-            : null,
+      audienceLabel: audience?.kind === "segment" ? (segmentNames.get(audience.segmentId) ?? null) : null,
       template:
         row.templateId && templateNames.has(row.templateId)
           ? { id: row.templateId, label: templateNames.get(row.templateId)! }
@@ -192,10 +175,6 @@ export async function toMailingDtos(
         clicked: row.clickedCount,
       },
       lastError: row.lastError,
-      event:
-        row.eventId && eventNames.has(row.eventId)
-          ? { id: row.eventId, label: eventNames.get(row.eventId)! }
-          : null,
       owner: row.ownerId ? { id: row.ownerId, label: owners.get(row.ownerId) ?? "" } : null,
       team: row.teamId ? { id: row.teamId, label: teamNames.get(row.teamId) ?? "" } : null,
       sentBy: row.sentByKind ? { id: row.sentById ?? "", label: row.sentByLabel ?? "" } : null,
