@@ -1,6 +1,7 @@
 {
   "name": "meldgrove-crm",
   "version": "0.0.0",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "packageManager": "npm@11.20.0",
