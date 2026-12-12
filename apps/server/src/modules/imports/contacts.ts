@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, isNull, ne, sql } from "drizzle-orm";
 import { contactCreateSchema, type ContactCreate } from "@crm/shared/api/contacts";
 import { contacts } from "../../db/schema";
 import { param } from "../../records/sql";
@@ -39,7 +39,7 @@ export const contactAdapter: ImportAdapter<ContactCreate> = {
     return [...new Set(emails)].map((email) => ({ key: `email:${email}`, rule: "email", value: email }));
   },
 
-  async findExisting(db, keys) {
+  async findExisting(db, keys, exceptId) {
     const emails = keys.map((key) => key.value);
     if (emails.length === 0) return null;
     const [row] = await db
@@ -48,6 +48,7 @@ export const contactAdapter: ImportAdapter<ContactCreate> = {
       .where(
         and(
           isNull(contacts.deletedAt),
+          exceptId ? ne(contacts.id, exceptId) : undefined,
           sql`(${contacts.email} = any(${param.textArray(emails)}) or ${contacts.additionalEmails} && ${param.textArray(emails)})`,
         ),
       )

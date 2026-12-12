@@ -35,6 +35,8 @@ const address: Translations = {
 
 const GERMAN: Record<RecordType, Translations> = {
   contact: {
+    externalId: { label: "Datensatz-ID" },
+    organizationExternalId: { label: "Organisations-ID" },
     name: { label: "Name" },
     firstName: { label: "Vorname" },
     lastName: { label: "Nachname" },
@@ -68,6 +70,8 @@ const GERMAN: Record<RecordType, Translations> = {
     ...attribution,
   },
   organization: {
+    externalId: { label: "Datensatz-ID" },
+    parentExternalId: { label: "ID der übergeordneten Organisation" },
     name: { label: "Name" },
     legalName: { label: "Rechtlicher Name" },
     type: { label: "Art" },
@@ -87,6 +91,9 @@ const GERMAN: Record<RecordType, Translations> = {
     ...attribution,
   },
   deal: {
+    externalId: { label: "Datensatz-ID" },
+    organizationExternalId: { label: "Organisations-ID" },
+    contactExternalIds: { label: "Kontakt-IDs" },
     title: { label: "Titel" },
     pipelineId: {
       label: "Pipeline",

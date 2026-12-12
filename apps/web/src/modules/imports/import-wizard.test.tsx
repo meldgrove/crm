@@ -52,6 +52,8 @@ function review(call: ApiCall): ImportResult {
   });
   return {
     created: 0,
+    updated: 0,
+    unchanged: 0,
     duplicates: 0,
     errors: 1,
     results: [
@@ -138,6 +140,66 @@ describe("ImportWizard", () => {
     await user.click(await screen.findByRole("button", { name: "Next" }));
     expect(await screen.findByText("Map a column to First name or Last name.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Review rows" })).toBeDisabled();
+  });
+
+  it("requires a source and permanent ID, shows the preview and submits its token", async () => {
+    const user = userEvent.setup();
+    const id = "00000000-0000-4000-8000-0000000000c1";
+    const reviewToken = "a".repeat(64);
+    const calls = stubApi({
+      "GET /imports/runs": () => ({ items: [] }),
+      "GET /imports/contact/fields": (call) =>
+        call.url.searchParams.has("repeat")
+          ? {
+              ...fields,
+              requiredGroups: [],
+              fields: [
+                ...fields.fields,
+                { id: "externalId", label: "Record ID", required: true, source: "core", format: "text" },
+              ],
+            }
+          : fields,
+      "POST /imports/contact/review": () => ({
+        results: [
+          {
+            row: 1,
+            status: "update",
+            changes: { firstName: ["Sam", "Lee"] },
+            keys: ["id:001"],
+            id,
+            reviewToken,
+          },
+        ],
+      }),
+      "POST /imports/runs": () => ({ id }),
+      "POST /imports/contact/commit": () => ({ results: [{ row: 1, status: "updated", id }] }),
+      [`POST /imports/runs/${id}/finish`]: () => ({ status: "completed" }),
+    });
+    renderWithApp(<ImportWizard open onOpenChange={() => undefined} />, { role: "admin" });
+    await user.click(await screen.findByRole("checkbox", { name: /source ID/ }));
+    await user.upload(
+      screen.getByLabelText("CSV file"),
+      new File(["Record ID,First name\n001,Lee"], "team.csv"),
+    );
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(next).toBeDisabled();
+    await user.type(screen.getByLabelText("Source"), "sheet");
+    await user.click(next);
+    expect(await screen.findByRole("combobox", { name: "Field for column Record ID" })).toHaveTextContent(
+      "Record ID",
+    );
+    await user.click(screen.getByRole("button", { name: "Review rows" }));
+    expect(await screen.findByText("First name · Sam → Lee")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Import 1 valid row" }));
+    expect(
+      await screen.findByText("0 created · 1 updated · 0 unchanged · 0 not imported"),
+    ).toBeInTheDocument();
+    expect(calls.find((call) => call.path.endsWith("/commit"))?.body).toMatchObject({
+      runId: id,
+      source: "sheet",
+      mapping: { "Record ID": "externalId" },
+      rows: [{ row: 1, reviewToken }],
+    });
   });
 
   it("explains files it can't read", async () => {

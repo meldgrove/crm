@@ -5,7 +5,7 @@ import { refSchema } from "./records";
  * CSV import. The browser reads the file (papaparse), the person maps CSV
  * columns to fields, and the browser sends rows in batches: first to
  * `review` (validates with the current rules, writes nothing), then the
- * valid rows to `commit` (creates them). Field ids are the catalog keys:
+ * accepted rows to `commit`. A named source enables repeat imports. Field ids are the catalog keys:
  * core fields by name (`email`), custom fields as `custom.<key>`.
  */
 
@@ -96,14 +96,49 @@ export const importFieldsSchema = z
   .meta({ id: "ImportFields" });
 export type ImportFields = z.infer<typeof importFieldsSchema>;
 
+/** Static row errors shared by the API and the translated review and error CSV. */
+export const REPEAT_PROBLEMS = {
+  missingLink: "Import the linked record under the same source first.",
+  differentOrganization: "This record already links to a different organization.",
+  invalidContactIds: "Use up to 50 contact IDs separated by semicolons.",
+  invalidId: "Use a permanent record ID of 1 to 200 characters.",
+  repeatedId: "This record ID appears more than once in the file.",
+  deletedRecord: "This record was deleted. Restore it before importing changes.",
+  emailConflict: "Another contact has this email address.",
+  nameConflict: "Another organization has this name.",
+  reviewAgain: "This row changed since review. Review it again.",
+  missingTitle: "Enter a title for a new deal.",
+  missingOrganizationName: "Enter a name for a new organization.",
+  missingContactName: "Enter a first or last name for a new contact.",
+  missingStage: "Choose a stage of the new pipeline.",
+};
+
+const source = z.string().trim().min(1).max(100).optional();
+const reviewToken = z.string().length(64);
 /** One CSV data row: its number in the file (1 = first row after the header) and its cells by column name. */
 export const importRowSchema = z.object({
+  /** Required at commit for a named source. Binds the row to its reviewed target and version. */
+  reviewToken: reviewToken.optional(),
   row: z.number().int().min(1).max(IMPORT_LIMITS.rows),
   values: z.record(z.string().max(500), z.string().max(100_000).nullable()),
 });
 export type ImportRow = z.infer<typeof importRowSchema>;
 
+/** Check the whole file before splitting it into requests so neither copy is imported. */
+export function repeatedIds(rows: readonly ImportRow[], column: string): Set<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const row of rows) {
+    const id = unguardFormula(row.values[column]?.trim() ?? "");
+    if (!id) continue;
+    if (seen.has(id)) repeated.add(id);
+    seen.add(id);
+  }
+  return repeated;
+}
+
 const batchFields = {
+  source,
   /** CSV column name → field id. Columns left out are ignored. */
   mapping: z.record(z.string().max(500), z.string().max(200)),
   rows: z.array(importRowSchema).min(1).max(IMPORT_LIMITS.batchRows),
@@ -150,7 +185,7 @@ export const importReviewSchema = z
   .meta({ id: "ImportReview" });
 export type ImportReview = z.infer<typeof importReviewSchema>;
 
-/** `POST /imports/{type}/commit`: creates the valid rows that are not duplicates. */
+/** Commit the reviewed rows. Named sources require a run and a review token per row. */
 export const importCommitSchema = z
   .object({
     ...batchFields,
@@ -158,16 +193,43 @@ export const importCommitSchema = z
     runId: z.uuid().optional(),
   })
   .superRefine(checkBatch)
+  .refine((input) => !input.source || (input.runId && input.rows.every((row) => row.reviewToken)), {
+    message: "Review each row and start an import before saving changes",
+  })
   .meta({ id: "ImportCommit" });
 export type ImportCommit = z.infer<typeof importCommitSchema>;
 
 const rowNumber = z.number().int();
+const reviewedRow = {
+  row: rowNumber,
+  keys: z.array(z.string()),
+  reviewToken,
+};
 
 /** The outcome of one row. */
 export const importRowResultSchema = z
   .discriminatedUnion("status", [
     /** Review: the row would be created. `keys` identify it for duplicate checks of later batches. */
-    z.object({ row: rowNumber, status: z.literal("valid"), keys: z.array(z.string()) }),
+    z.object({
+      row: rowNumber,
+      status: z.literal("valid"),
+      keys: z.array(z.string()),
+      reviewToken: reviewToken.optional(),
+    }),
+    z.object({
+      ...reviewedRow,
+      status: z.literal("update"),
+      id: z.uuid(),
+      changes: z.record(z.string(), z.array(z.unknown()).length(2)),
+    }),
+    z.object({
+      row: rowNumber,
+      status: z.literal("unchanged"),
+      id: z.uuid(),
+      keys: z.array(z.string()).optional(),
+      reviewToken: reviewToken.optional(),
+    }),
+    z.object({ row: rowNumber, status: z.literal("updated"), id: z.uuid() }),
     /** Commit: the row was created. */
     z.object({ row: rowNumber, status: z.literal("created"), id: z.uuid() }),
     /** Skipped: an existing record (`existingId`) or an earlier row of the file (`duplicateOfRow`) matches. */
@@ -196,6 +258,8 @@ export const importResultSchema = z
   .object({
     results: z.array(importRowResultSchema),
     created: z.number().int(),
+    updated: z.number().int(),
+    unchanged: z.number().int(),
     duplicates: z.number().int(),
     errors: z.number().int(),
   })
@@ -210,10 +274,13 @@ export const importRunSchema = z
   .object({
     id: z.uuid(),
     type: z.enum(IMPORT_TYPES),
+    source: z.string().nullable(),
     fileName: z.string().nullable(),
     status: z.enum(IMPORT_RUN_STATUSES),
     totalRows: z.number().int(),
     createdCount: z.number().int(),
+    updatedCount: z.number().int(),
+    unchangedCount: z.number().int(),
     skippedCount: z.number().int(),
     errorCount: z.number().int(),
     createdBy: refSchema.nullable(),
@@ -227,6 +294,7 @@ export type ImportRun = z.infer<typeof importRunSchema>;
 export const importRunStartSchema = z
   .object({
     type: z.enum(IMPORT_TYPES),
+    source,
     fileName: z.string().trim().max(255).nullable().optional(),
     /** Data rows in the file. */
     totalRows: z.number().int().min(0).max(IMPORT_LIMITS.rows),
