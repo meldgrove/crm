@@ -307,13 +307,17 @@ async function touch(db: DbOrTx, ctx: ServiceContext, id: string): Promise<Conta
 // ── Create ───────────────────────────────────────────────────────────────
 
 /** `POST /contacts`. */
-export async function createContact(ctx: ServiceContext, input: ContactCreate): Promise<Contact> {
+export async function createContact(
+  ctx: ServiceContext,
+  input: ContactCreate,
+  db: DbOrTx = ctx.db,
+): Promise<Contact> {
   requireWriter(ctx);
   const values = coreValues(input);
   assertHasName(values.firstName, values.lastName);
   if (values.ownerId === undefined && ctx.principal.kind === "user") values.ownerId = ctx.principal.id;
   const actorNow = actorOf(ctx.principal);
-  const row = await ctx.db.transaction(async (tx) => {
+  const row = await db.transaction(async (tx) => {
     await lockDefinitionsShared(tx, "contact");
     const definitions = await loadCustomDefinitions(tx, "contact");
     const custom = applyCustomValues(definitions, input.customFields, {}, "create");
@@ -373,8 +377,8 @@ export async function createContact(ctx: ServiceContext, input: ContactCreate): 
     await emitEvent(tx, "contact.created", await eventRepresentation(tx, created!));
     return created!;
   });
-  const level = await levelOnRecord(ctx.db, ctx.principal, "contact", row);
-  return presentContact(ctx.db, ctx.principal, row, level ?? "read");
+  const level = await levelOnRecord(db, ctx.principal, "contact", row);
+  return presentContact(db, ctx.principal, row, level ?? "read");
 }
 
 /** Organizations of a new contact: readable, unique, one primary (the first when none is marked). */

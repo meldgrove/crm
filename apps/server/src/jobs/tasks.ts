@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { CronDefinition, TaskDefinition } from "./define";
+import { attendanceTasks, attendanceCron } from "../modules/attendance/tasks";
 import { maintenanceTasks, maintenanceCron } from "./maintenance";
 import { emailTasks, emailCron } from "../email/tasks";
 import { webhookTasks, webhookCron } from "../modules/webhooks/tasks";
@@ -15,6 +16,7 @@ import { notificationTasks, notificationCron } from "../modules/notifications/ta
  */
 export const TASKS = [
   ...maintenanceTasks,
+  ...attendanceTasks,
   ...emailTasks,
   ...webhookTasks,
   ...mailingTasks,
@@ -26,6 +28,7 @@ export const TASKS = [
 
 export const CRON: CronDefinition[] = [
   ...maintenanceCron,
+  ...attendanceCron,
   ...emailCron,
   ...webhookCron,
   ...mailingCron,

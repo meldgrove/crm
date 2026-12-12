@@ -23,6 +23,7 @@ import { audit, diff } from "../../core/audit";
 import { emitEvent } from "../../core/events";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { fieldError, forbidden, notFound, validationError } from "../../http/errors";
+import { attendanceRows } from "../attendance/timeline";
 
 type ActivityRow = typeof activities.$inferSelect;
 
@@ -137,6 +138,15 @@ export async function listTimeline(ctx: ServiceContext, query: TimelineQuery): P
     .orderBy(desc(activities.occurredAt), desc(activities.id))
     .limit(TIMELINE_PAGE_SIZE + 1);
 
+  if (query.entityType === "contact" && (types.length === 0 || types.includes("attendance"))) {
+    const imported = await attendanceRows(ctx, query.entityId, position);
+    if (imported.length) {
+      rows.push(...imported);
+      rows.sort((a, b) =>
+        a.position === b.position ? b.id.localeCompare(a.id) : a.position > b.position ? -1 : 1,
+      );
+    }
+  }
   const page = rows.slice(0, TIMELINE_PAGE_SIZE);
   const last = page.at(-1);
   const nextCursor =

@@ -108,6 +108,10 @@ Viewer keys can only hold read scopes.
 A missing scope answers `403` with a message naming the scope. Scopes cannot be
 changed after a key is created; create a new key instead.
 
+[Imported attendance](attendance.md) is available only on the contact's
+timeline to a signed-in person in the approved audience. API keys do not
+receive it, including with `activities:read`.
+
 **Contacts inside other records** need `contacts:read` as well. Event
 registrations, deal contacts and form submissions show
 a contact's name and email, so a key without `contacts:read` sees none of

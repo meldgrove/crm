@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 export const ACTIVITY_TYPES = [
   "note",
   "call",
+  "attendance",
   "meeting",
   "email",
   "stage_change",

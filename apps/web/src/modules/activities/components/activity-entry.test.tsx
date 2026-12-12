@@ -73,3 +73,28 @@ describe("ActivityEntry", () => {
     expect(screen.getByText("Received")).toBeInTheDocument();
   });
 });
+
+it("renders approved attendance with both source links and no edit controls", async () => {
+  renderInApp(
+    <ul>
+      <ActivityEntry
+        owner={{ entityType: "contact", entityId: CONTACT_ID }}
+        activity={activity({
+          type: "attendance",
+          title: "Workshop",
+          actor: { kind: "system", id: null, label: null },
+          metadata: {
+            sources: [
+              { provider: "event", url: "https://event.example.org/" },
+              { provider: "zoom", url: "https://zoom.us/account/report" },
+            ],
+          },
+        })}
+      />
+    </ul>,
+  );
+  expect(await screen.findByText("Attended")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Event" })).toHaveAttribute("rel", "noopener noreferrer");
+  expect(screen.getByRole("link", { name: "Zoom Meetings" })).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
