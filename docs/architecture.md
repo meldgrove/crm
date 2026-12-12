@@ -14,6 +14,7 @@ are in [CONTRIBUTING.md](../CONTRIBUTING.md).
               ┌──────────────────────────────────────────────────────────┐
               │ web process (Hono)                                       │
               │  /api/auth   sign-in, sessions, two-factor, passkeys     │
+              │  /oauth/hub  personal Hub grants for contact lookup      │
               │  /api/v1     REST API + OpenAPI document                 │
               │  /mcp        MCP server (calls /api/v1 in-process)       │
               │  /public     server-rendered public pages                │
@@ -81,7 +82,11 @@ be one transaction.
 4. **`/api/auth/*`** goes to Better Auth. The app first replaces a
    client-supplied client-address header with the address it trusts
    (`http/client-ip.ts`, `TRUST_PROXY`).
-5. **`/api/v1/*`**, the REST API, through this middleware:
+5. **`/oauth/hub/*`** handles authorization, token exchange and revocation
+   for [Hub contact lookup](hub.md). **`/api/v1/hub/contacts/*`** checks the
+   delegated token and resolves the approving user for just two operations.
+   This router runs before the usual session and API key middleware.
+6. **`/api/v1/*`**, the rest of the REST API, through this middleware:
    - body limit (12 MB);
    - `sameOrigin`: requests with a cookie that change data must come from
      `APP_URL` or `PUBLIC_URL` (cross-site request protection); bearer-token
@@ -89,9 +94,9 @@ be one transaction.
    - `authenticate`: resolves the **principal** (see below);
    - `apiKeyRateLimit` and `idempotency` (API keys only);
    - the module routers listed in `src/modules/index.ts`.
-6. **`/mcp`**, the MCP endpoint.
-7. **`/public/*`**, the public site.
-8. Everything else: the built web app (`index.html` for app routes, hashed
+7. **`/mcp`**, the MCP endpoint.
+8. **`/public/*`**, the public site.
+9. Everything else: the built web app (`index.html` for app routes, hashed
    assets under `/assets/`).
 
 A route is thin: it validates input with a shared schema, builds the

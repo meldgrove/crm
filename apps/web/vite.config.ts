@@ -15,6 +15,7 @@ export default defineConfig({
     // The API, sign-in and public pages come from the server; keep the Host
     // header so cookies and origins match APP_URL (http://localhost:5173).
     proxy: {
+      "/oauth": { target: server, changeOrigin: false },
       "/api": { target: server, changeOrigin: false },
       "/public": { target: server, changeOrigin: false },
       "/mcp": { target: server, changeOrigin: false },

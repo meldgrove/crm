@@ -14,6 +14,9 @@ scripts and AI agents use the same endpoints. The API lives under `/api/v1` on
 
 ## Authentication
 
+The two [Hub contact lookup](hub.md) endpoints use a personal OAuth grant.
+The remaining endpoints use the API keys or sessions described below.
+
 Send an API key as a bearer token in the `Authorization` header:
 
 ```http

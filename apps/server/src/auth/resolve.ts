@@ -52,7 +52,9 @@ export async function loadUserPrincipal(
 /** Selects bearer authentication, including invalid tokens that must never fall back to cookies. */
 export function bearerToken(headers: Headers): string | null {
   const authorization = headers.get("authorization");
-  return authorization?.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : null;
+  if (authorization === null) return null;
+  // A malformed or repeated Authorization header cannot select the session cookie.
+  return /^Bearer +([^,\s]+)$/i.exec(authorization)?.[1] ?? "";
 }
 
 /**

@@ -82,7 +82,7 @@ router.openapi(
     tags,
     summary: "Change a person's name, role, activation or teams (administrators)",
     description:
-      "Deactivation ends the person's sessions and revokes open invitations. The organization always keeps an active administrator, and administrators cannot deactivate or demote themselves.",
+      "Deactivation ends the person's sessions and revokes open invitations and personal Hub connections. The organization always keeps an active administrator, and administrators cannot deactivate or demote themselves.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(updateUserSchema) },
     responses: { 200: json(userSchema), ...conflictResponse, ...errors },

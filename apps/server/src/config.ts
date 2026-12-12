@@ -31,6 +31,15 @@ const schema = z
     HOST: withDefault(z.string(), "0.0.0.0"),
     /** The public URL of the staff application, e.g. https://crm.example.org */
     APP_URL: withDefault(z.url(), "http://localhost:3000"),
+    /** The one registered Hub installation. Unset disables personal grants. */
+    HUB_ORIGIN: optional(
+      z
+        .url({ protocol: /^https$/ })
+        .refine(
+          (value) => new URL(value).origin === value,
+          "Use the exact HTTPS origin without a trailing slash, credentials, path, query or fragment",
+        ),
+    ),
     /** Optional separate URL for public event and form pages. Defaults to APP_URL. */
     PUBLIC_URL: optional(z.url()),
     APP_NAME: withDefault(z.string().min(1).max(100), "Meldgrove CRM"),
@@ -125,6 +134,20 @@ const schema = z
     const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
+    }
+    if (value.HUB_ORIGIN) {
+      const url = URL.parse(value.APP_URL);
+      const local =
+        value.NODE_ENV !== "production" &&
+        url?.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      if (!url || (!local && url.protocol !== "https:") || value.APP_URL.replace(/\/$/, "") !== url.origin) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["APP_URL"],
+          message: "Hub connections require an HTTPS CRM origin without a path",
+        });
+      }
     }
     const oidc = [value.OIDC_ISSUER, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET];
     if (oidc.some(Boolean) && !oidc.every(Boolean)) {

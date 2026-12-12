@@ -14,6 +14,7 @@ import { PreferencesForm } from "./components/preferences-form";
 import { PasswordForm } from "./components/password-form";
 import { TwoFactorSection } from "./components/two-factor-section";
 import { PasskeysSection } from "./components/passkeys-section";
+import { HubConnectionsCard } from "./components/hub";
 import { SessionsSection } from "./components/sessions-section";
 
 export const ACCOUNT_TABS = ["profile", "preferences", "security"] as const;
@@ -49,6 +50,7 @@ function SecurityTab() {
       <Section title={t("passkeys")} description={t("passkeysText")}>
         <PasskeysSection />
       </Section>
+      <HubConnectionsCard />
       <Section title={t("sessions")} description={t("sessionsText")}>
         <SessionsSection />
       </Section>

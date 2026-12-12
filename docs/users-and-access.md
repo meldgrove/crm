@@ -132,11 +132,19 @@ and are renewed while people use the CRM.
 - Administrators can sign a person out everywhere: **Administration → Users**, open
   the person, **Sign out everywhere**. The person can sign in again.
 - **Deactivating** a person (switch off **Active** and save) signs them out
-  everywhere at once, closes their open invitations and blocks every sign-in
-  method. Their records, history and API keys stay. Reactivating them lets
-  them sign in again but restores no sessions.
+  everywhere at once, closes their open invitations, revokes their Hub connections
+  and blocks every sign-in method. Their records, history and API keys stay.
+  Reactivating them restores neither sessions nor Hub connections.
 - Changing the password can sign out the other browsers (checked by
   default). Resetting a forgotten password signs out everywhere.
+
+## Personal Hub connections
+
+When [Hub contact lookup](hub.md) is enabled, each person can connect Hub
+for up to 30 days. Sign-out alone leaves this access in place. To disconnect,
+open **Account settings → Security → Hub connections** and choose **Revoke
+access** for the relevant connection. Each approval creates its own connection.
+Changes to teams, roles, ownership and sharing apply on the next search.
 
 ## Audit log
 
@@ -149,6 +157,7 @@ Security events include:
 
 | Event                                                | When                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Hub connection approved, Hub access revoked          | A person approved or revoked a Hub connection in CRM.                                 |
 | Signed in                                            | A completed sign-in, with the method (password, two-factor, passkey, single sign-on). |
 | Sign-in failed                                       | A wrong password for an existing account. Unknown addresses are not recorded.         |
 | Sign-in blocked                                      | A deactivated person tried to sign in.                                                |

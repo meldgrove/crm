@@ -12,7 +12,7 @@ import {
 } from "@crm/shared/api/users";
 import type { TeamRole } from "@crm/shared/roles";
 import type { DbOrTx, Tx } from "../../db/client";
-import { invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
+import { hubGrants, invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
 import { audit } from "../../core/audit";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { randomToken, sha256 } from "../../core/crypto";
@@ -452,7 +452,11 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
       });
     }
     if (user.isActive && !nextActive) {
-      // Deactivation ends every session and closes open invitations; reactivation restores neither.
+      // Reactivation must never bring back a session, grant or invitation.
+      await tx
+        .update(hubGrants)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(hubGrants.userId, id), isNull(hubGrants.revokedAt)));
       const ended = await tx.delete(sessions).where(eq(sessions.userId, id)).returning({ id: sessions.id });
       await tx
         .update(invitations)

@@ -214,3 +214,43 @@ export const securityMessages = defineMessages({
     requiredSignOut: "Abmelden",
   },
 });
+
+export const hubMessages = defineMessages({
+  en: {
+    title: "Connect Hub to CRM?",
+    introduction: "Continue only if you just started this connection in Hub.",
+    account: "CRM account",
+    destination: "Hub requesting access",
+    permission:
+      "Hub can search the first and last names of contacts you can read. It gets up to ten names and contact links per search. It cannot change records or read notes or email addresses.",
+    personal: "If you approve an AI app separately in Hub, it can also request these results.",
+    duration: "Access lasts up to 30 days. Revoke it anytime in Account settings → Security.",
+    allow: "Allow contact lookup",
+    cancel: "Decline",
+    expired: "This request is no longer available. Start a new connection in Hub.",
+    connections: "Hub connections",
+    active: "These Hub connections can look up contact names as you.",
+    dates: "Connected {start} · Expires {end}",
+    revoke: "Revoke access",
+    revoked: "Hub access revoked",
+  },
+  de: {
+    title: "Hub mit CRM verbinden?",
+    introduction: "Fahre nur fort, wenn du diese Verbindung gerade im Hub gestartet hast.",
+    account: "CRM-Konto",
+    destination: "Hub, der Zugriff anfragt",
+    permission:
+      "Hub darf in den Vor- und Nachnamen der für dich sichtbaren Kontakte suchen. Jede Suche liefert bis zu zehn Namen und Kontaktlinks. Hub kann keine Daten ändern und keine Notizen oder E-Mail-Adressen lesen.",
+    personal: "Wenn du im Hub eine KI-App gesondert freigibst, kann sie diese Ergebnisse ebenfalls abrufen.",
+    duration:
+      "Der Zugriff gilt für bis zu 30 Tage. Du kannst ihn jederzeit unter Kontoeinstellungen → Sicherheit entziehen.",
+    allow: "Kontaktsuche erlauben",
+    cancel: "Ablehnen",
+    expired: "Diese Anfrage ist nicht mehr verfügbar. Starte im Hub eine neue Verbindung.",
+    connections: "Hub-Verbindungen",
+    active: "Diese Hub-Verbindungen können in deinem Namen nach Kontakten suchen.",
+    dates: "Verbunden am {start} · Gültig bis {end}",
+    revoke: "Zugriff entziehen",
+    revoked: "Hub-Zugriff entzogen",
+  },
+});
