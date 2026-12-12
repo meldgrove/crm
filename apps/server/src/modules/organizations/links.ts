@@ -139,7 +139,7 @@ async function linkWrite(
   requireWriter(ctx);
   requireScope(ctx, "contacts:read");
   return ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "organization", organizationId, "write", tx);
+    await requireAccess(ctx, "organization", organizationId, "write", tx, true);
     const id = await contactId(tx);
     await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
     await tx.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, id)).for("update");

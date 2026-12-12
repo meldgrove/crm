@@ -231,7 +231,7 @@ export async function replaceSharing(
   requireScope(ctx, TYPE_SCOPES[type].write);
   const grants = input.grants.map(toStored);
   await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, type, id, "manage", tx);
+    await requireAccess(ctx, type, id, "manage", tx, true);
     const before = await loadGrants(tx, type, id);
     await checkGrants(tx, ctx, grants, before);
     await writeGrants(tx, ctx, type, id, grants);
@@ -266,6 +266,7 @@ export async function bulkShare(
     await checkGrants(tx, ctx, additions, []);
     for (const id of ids) {
       if (!manageable.has(id)) continue;
+      await requireAccess(ctx, type, id, "manage", tx, true);
       const before = await loadGrants(tx, type, id);
       const merged = new Map(before.map((grant) => [grantKey(grant), grant as StoredGrant]));
       for (const grant of additions) {

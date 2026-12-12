@@ -1,3 +1,4 @@
+import { retentionKeys } from "@crm/shared/api/settings";
 import sanitizeHtml from "sanitize-html";
 import type { OrganizationSettings, SettingsResponse } from "@crm/shared/api/settings";
 import { settings as settingsTable } from "../../db/schema";
@@ -8,7 +9,7 @@ import { validationError } from "../../http/errors";
 import { zodFieldErrors } from "../../http/openapi";
 
 /** Settings whose change is a security event. */
-const SECURITY_KEYS = new Set<string>(["requireTwoFactor"]);
+const SECURITY_KEYS = new Set<string>(["requireTwoFactor", ...retentionKeys]);
 
 /** HTML that emails may carry: formatting, links and images, no scripts or forms. */
 export function sanitizeSignature(html: string): string {

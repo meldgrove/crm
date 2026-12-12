@@ -404,7 +404,7 @@ async function checkNewLinks(
 
 async function requireOrganization(ctx: ServiceContext, db: DbOrTx, organizationId: string) {
   try {
-    await requireAccess(ctx, "organization", organizationId, "read", db);
+    await requireAccess(ctx, "organization", organizationId, "read", db, true);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     throw validationError({ organizations: ["Choose an organization you can see"] });

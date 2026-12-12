@@ -8,6 +8,10 @@ import {
   recordListSchema,
 } from "@crm/shared/api/records";
 import {
+  organizationDuplicatesSchema,
+  organizationMergeSchema,
+  organizationPairSchema,
+  organizationPreviewSchema,
   organizationChildrenSchema,
   organizationContactInputSchema,
   organizationContactListQuerySchema,
@@ -39,12 +43,51 @@ import {
   updateOrganizationContact,
 } from "./links";
 import { listChildren } from "./hierarchy";
-import { findSimilarOrganizations } from "./similar";
+import { mergeOrganizations, previewOrganizationMerge } from "./merge";
+import { findSimilarOrganizations, organizationDuplicates } from "./similar";
 
 /** REST routes of the organizations module, mounted under /api/v1. */
 const router = createRouter();
 const tags = ["Organizations"];
 const linkParams = idParamSchema.extend({ linkId: z.uuid() });
+
+router.openapi(
+  createRoute({
+    method: "get",
+    path: "/organizations/duplicates",
+    tags,
+    summary: "Up to 100 readable organization pairs with a matching name or domain",
+    security: authenticated,
+    responses: { 200: json(organizationDuplicatesSchema), ...errors },
+  }),
+  async (c) => c.json(await organizationDuplicates(ctx(c)), 200),
+);
+
+router.openapi(
+  createRoute({
+    method: "post",
+    path: "/organizations/merge/preview",
+    tags,
+    summary: "Review the organizations and links to merge",
+    security: authenticated,
+    request: { body: jsonBody(organizationPairSchema) },
+    responses: { 200: json(organizationPreviewSchema), ...errors, ...conflictResponse },
+  }),
+  async (c) => c.json(await previewOrganizationMerge(ctx(c), c.req.valid("json")), 200),
+);
+
+router.openapi(
+  createRoute({
+    method: "post",
+    path: "/organizations/merge",
+    tags,
+    summary: "Merge organizations after review",
+    security: authenticated,
+    request: { body: jsonBody(organizationMergeSchema) },
+    responses: { 200: json(organizationSchema), ...errors, ...conflictResponse },
+  }),
+  async (c) => c.json(await mergeOrganizations(ctx(c), c.req.valid("json")), 200),
+);
 
 router.openapi(
   createRoute({

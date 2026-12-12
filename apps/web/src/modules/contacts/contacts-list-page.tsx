@@ -1,3 +1,4 @@
+import { QualityLink } from "../organizations/quality";
 import { useCallback } from "react";
 import { createRoute, Link } from "@tanstack/react-router";
 import { Copy, Plus } from "lucide-react";
@@ -36,6 +37,7 @@ function ContactsListPage() {
       onSearchChange={onSearchChange}
       actions={
         <>
+          <QualityLink />
           <Button asChild variant="outline" size="sm">
             <Link to="/contacts/duplicates">
               <Copy />

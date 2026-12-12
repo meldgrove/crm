@@ -1,3 +1,4 @@
+import privacy from "./privacy/routes";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../http/env";
 import setup from "./setup/routes";
@@ -58,6 +59,7 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   search,
   sharing,
   contacts,
+  privacy,
   organizations,
   deals,
   attendance,

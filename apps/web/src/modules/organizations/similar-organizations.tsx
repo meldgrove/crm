@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import type { SimilarOrganization, SimilarOrganizationsQuery } from "@crm/shared/api/organizations";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Button } from "@meldgrove/ui/button";
 import { Badge } from "@meldgrove/ui/badge";
 import { useDebounced } from "@/components/records/hooks";
 import { useT } from "@/i18n";
@@ -21,7 +22,13 @@ function searchable(query: SimilarOrganizationsQuery): boolean {
  * same website or email domain. Shown while typing; links open in a new tab
  * so the form keeps its input.
  */
-export function SimilarOrganizations(props: { name: string; website: string; email: string }) {
+export function SimilarOrganizations(props: {
+  name: string;
+  website: string;
+  email: string;
+  excludeId?: string;
+  onSelect?: (value: { id: string; label: string }) => void;
+}) {
   const t = useT(organizationMessages);
   const headingId = useId();
   // Debounce a string: a new object on every render would restart the timer forever.
@@ -31,20 +38,25 @@ export function SimilarOrganizations(props: { name: string; website: string; ema
   );
   const query = useMemo<SimilarOrganizationsQuery>(() => {
     const [name, website, email] = JSON.parse(key) as [string, string, string];
-    return { name: name || undefined, website: website || undefined, email: email || undefined };
-  }, [key]);
+    return {
+      name: name || undefined,
+      website: website || undefined,
+      email: email || undefined,
+      excludeId: props.excludeId,
+    };
+  }, [key, props.excludeId]);
   const similar = useQuery({
     queryKey: organizationKeys.similar(query),
     queryFn: async ({ signal }) =>
       (
         await api.get<{ items: SimilarOrganization[] }>(
           "/organizations/similar",
-          { name: query.name, website: query.website, email: query.email },
+          { name: query.name, website: query.website, email: query.email, excludeId: query.excludeId },
           signal,
         )
       ).items,
     enabled: searchable(query),
-    placeholderData: keepPreviousData,
+    placeholderData: props.excludeId ? undefined : keepPreviousData,
     staleTime: 15_000,
   });
   const items = searchable(query) ? (similar.data ?? []) : [];
@@ -54,7 +66,7 @@ export function SimilarOrganizations(props: { name: string; website: string; ema
       <Copy />
       <AlertTitle id={headingId}>{t("similarTitle")}</AlertTitle>
       <AlertDescription className="flex flex-col gap-2">
-        <p>{t("similarText")}</p>
+        {!props.excludeId ? <p>{t("similarText")}</p> : null}
         <ul className="flex flex-col gap-1.5">
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -77,6 +89,15 @@ export function SimilarOrganizations(props: { name: string; website: string; ema
                   {t(`reason_${reason}`)}
                 </Badge>
               ))}
+              {props.onSelect ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => props.onSelect?.({ id: item.id, label: item.name })}
+                >
+                  {t("reviewPair")}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>

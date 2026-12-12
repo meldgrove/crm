@@ -62,7 +62,7 @@ type OrganizationValues = Partial<typeof organizations.$inferInsert>;
 export const READ_SCOPE = "organizations:read" as const;
 
 /** Core text fields people and integrations write directly. */
-const TEXT_FIELDS = [
+export const TEXT_FIELDS = [
   "name",
   "legalName",
   "type",
@@ -232,10 +232,10 @@ const CYCLE_MESSAGE = "The parent can't be this organization or one of the organ
  * ones included, so a restore can't close a cycle). Hierarchy changes are
  * serialized, so two concurrent changes can't form a cycle together.
  */
-async function assertParent(ctx: ServiceContext, tx: DbOrTx, id: string | null, parentId: string) {
+export async function assertParent(ctx: ServiceContext, tx: DbOrTx, id: string | null, parentId: string) {
   if (parentId === id) throw new AppError(409, "conflict", CYCLE_MESSAGE, { parentId: [CYCLE_MESSAGE] });
   try {
-    await requireAccess(ctx, "organization", parentId, "read", tx);
+    await requireAccess(ctx, "organization", parentId, "read", tx, true);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     throw validationError({ parentId: ["Choose an organization you can see"] });
@@ -391,7 +391,7 @@ export async function updateOrganization(
 
 // ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
 
-const organizationWriter: RecordWriter<OrganizationRow> = {
+export const organizationWriter: RecordWriter<OrganizationRow> = {
   definition: organizationType,
   lock: (db, id, options) => loadOrganizationRow(db, id, { ...options, forUpdate: true }),
   representation: eventRepresentation,

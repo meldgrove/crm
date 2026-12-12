@@ -1,4 +1,5 @@
 import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
+import { MergePicker } from "./merge-dialog";
 import { createRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
@@ -219,6 +220,16 @@ function OrganizationPage() {
               <RelatedSections entityType="organization" entityId={record.id} canWrite={canWrite} />
             </div>
             <div className="flex min-w-0 flex-col gap-6">
+              {canWrite && record.access === "manage" ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{t("organizationPairs")}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <MergePicker record={record} />
+                  </CardContent>
+                </Card>
+              ) : null}
               <OrganizationStructure
                 organization={record}
                 canWrite={canWrite}
