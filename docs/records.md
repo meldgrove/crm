@@ -1,6 +1,6 @@
 # Records: lists, filters, fields, sharing and search
 
-Contacts, organizations, deals, events and meetings are **records**: they have
+Contacts, organizations, deals and events are **records**: they have
 an owner and a team, can be shared, keep a history, and appear in lists with
 filters, saved views and CSV exports. This page describes how that works in
 the app and in the [REST API](api.md). Paths are relative to `/api/v1`.
@@ -27,7 +27,7 @@ A person's access to a record is the highest of:
 - API keys belong to no team: they see records shared with them or with
   everyone, and the records they created (a key gets manage access to what it
   creates). They need the endpoint's scope too (`contacts:read`, …).
-- Contacts linked to other records (deal contacts, meeting participants,
+- Contacts linked to other records (deal contacts,
   event registrations) are shown and matched only for keys that also hold
   `contacts:read`; see [Contacts inside other records](api.md#scopes).
 
@@ -237,13 +237,13 @@ API key or everyone (`principalType: "organization"`) `read`, `write` or
 - `POST /sharing/{entityType}/bulk` adds grants to several records at once
   and skips those you do not manage; an existing grant keeps the higher level.
 - Every sharing change is recorded in the security log. Sharing works the
-  same for contacts, organizations, deals, events, meetings, segments, forms,
+  same for contacts, organizations, deals, events, segments, forms,
   email templates and mailings.
 
 ## Search
 
 `GET /search?q=&types=&limit=` searches contacts, organizations, deals,
-events, meetings and segments you can read (`limit` per type, default 30).
+events and segments you can read (`limit` per type, default 30).
 Every word must appear; case, accents and German spellings are ignored, and
 contact names match in either order ("Müller Anna"). Results are ranked:
 
@@ -303,7 +303,7 @@ Within a rank, closer names come first.
   are filled from the source. An inactive owner or an archived team of the
   source is not taken; listed in `takeFromSource`, it fails the merge with 422. Tags and email addresses are combined (the
   source's address becomes an additional one unless taken). Organization
-  links, deals, meetings, event registrations, segments, emails, timeline,
+  links, deals, event registrations, segments, emails, timeline,
   form submissions and mailing recipients move to the target; where the
   target already has the same link (e.g. a registration for the same event),
   the source's stays with the deleted source. The source is deleted, the

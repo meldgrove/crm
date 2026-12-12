@@ -5,19 +5,14 @@ import { contactType } from "./types/contact";
 import { organizationType } from "./types/organization";
 import { dealType } from "./types/deal";
 import { eventType } from "./types/event";
-import { meetingType } from "./types/meeting";
 
 /**
  * Every record type the platform serves. Adding a type: write
  * `types/<type>.ts` exporting its definition and list it here.
  */
-const TYPES: RecordTypeDefinition[] = [
-  contactType,
-  organizationType,
-  dealType,
-  eventType,
-  meetingType,
-].filter((type): type is RecordTypeDefinition => type !== null);
+const TYPES: RecordTypeDefinition[] = [contactType, organizationType, dealType, eventType].filter(
+  (type): type is RecordTypeDefinition => type !== null,
+);
 
 const REGISTRY = new Map<RecordType, RecordTypeDefinition>(TYPES.map((type) => [type.type, type]));
 

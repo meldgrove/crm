@@ -149,29 +149,6 @@ export const CORE_FIELDS: Record<RecordType, Record<string, CoreField>> = {
     coverImageUrl: field("Cover image", "Titelbild"),
     ...ownership,
   },
-  meeting: {
-    title: field("Title", "Titel"),
-    description: field("Description", "Beschreibung", longtext),
-    status: field("Status", "Status", {
-      kind: "enum",
-      options: {
-        planned: { en: "Planned", de: "Geplant" },
-        completed: { en: "Completed", de: "Stattgefunden" },
-        cancelled: { en: "Cancelled", de: "Abgesagt" },
-      },
-    }),
-    startAt: field("Starts", "Beginn", datetime),
-    endAt: field("Ends", "Ende", datetime),
-    location: field("Location", "Ort"),
-    meetingUrl: field("Meeting link", "Link zum Termin"),
-    notes: field("Notes", "Notizen", longtext),
-    dealId: field("Deal", "Deal", ref("deal")),
-    contactIds: field("Participants", "Teilnehmende", refs("contact")),
-    participantIds: field("Participants", "Teilnehmende", refs("contact")),
-    organizationIds: field("Organizations", "Organisationen", refs("organization")),
-    ownerId: ownership.ownerId,
-    teamId: ownership.teamId,
-  },
 };
 
 /** `first_name` → `firstName`: services may log either. */

@@ -27,7 +27,7 @@ export const importMessages = defineMessages({
     run_failed: "Stopped",
     exportTitle: "Export",
     exportText:
-      "Download all data as one JSON file: contacts, organizations, deals, meetings, events with registrations, forms with submissions, segments, activities, email templates, custom fields, pipelines, tags, teams and users (without passwords or keys).",
+      "Download all data as one JSON file: contacts, organizations, deals, events with registrations, forms with submissions, segments, activities, email templates, custom fields, pipelines, tags, teams and users (without passwords or keys).",
     privacyTitle: "This file contains personal data",
     privacyText:
       "Store it only where your organization allows, don't share it with anyone who shouldn't see every record, and delete it when you no longer need it. Each full export is recorded in the audit log.",
@@ -40,7 +40,6 @@ export const importMessages = defineMessages({
     list_contacts: "Contacts",
     list_organizations: "Organizations",
     list_deals: "Deals",
-    list_meetings: "Meetings",
     list_events: "Events",
   },
   de: {
@@ -69,7 +68,7 @@ export const importMessages = defineMessages({
     run_failed: "Abgebrochen",
     exportTitle: "Export",
     exportText:
-      "Lade alle Daten als eine JSON-Datei herunter: Kontakte, Organisationen, Deals, Termine, Veranstaltungen mit Anmeldungen, Formulare mit Einsendungen, Segmente, Aktivitäten, E-Mail-Vorlagen, eigene Felder, Pipelines, Schlagwörter, Teams und Benutzer (ohne Passwörter oder Schlüssel).",
+      "Lade alle Daten als eine JSON-Datei herunter: Kontakte, Organisationen, Deals, Veranstaltungen mit Anmeldungen, Formulare mit Einsendungen, Segmente, Aktivitäten, E-Mail-Vorlagen, eigene Felder, Pipelines, Schlagwörter, Teams und Benutzer (ohne Passwörter oder Schlüssel).",
     privacyTitle: "Diese Datei enthält personenbezogene Daten",
     privacyText:
       "Speichere sie nur dort, wo deine Organisation es erlaubt, gib sie niemandem, der nicht alle Datensätze sehen darf, und lösche sie, wenn du sie nicht mehr brauchst. Jeder vollständige Export wird im Protokoll festgehalten.",
@@ -82,7 +81,6 @@ export const importMessages = defineMessages({
     list_contacts: "Kontakte",
     list_organizations: "Organisationen",
     list_deals: "Deals",
-    list_meetings: "Termine",
     list_events: "Veranstaltungen",
   },
 });

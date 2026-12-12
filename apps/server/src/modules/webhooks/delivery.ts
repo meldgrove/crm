@@ -72,6 +72,26 @@ export async function attemptDelivery(
     return { outcome: "skipped", responseStatus: null, error: null };
   }
   const { delivery, subscription } = row;
+  const data = (
+    delivery.payload as {
+      data?: {
+        entityType?: string;
+        type?: string;
+        related?: { type?: string };
+        metadata?: { meetingId?: unknown };
+      };
+    } | null
+  )?.data;
+  if (
+    delivery.topic.startsWith("meeting.") ||
+    (delivery.topic === "activity.created" &&
+      (data?.entityType === "meeting" ||
+        data?.type === "meeting" ||
+        data?.related?.type === "meeting" ||
+        data?.metadata?.meetingId !== undefined))
+  ) {
+    return { outcome: "skipped", responseStatus: null, error: null };
+  }
 
   if (!options.force && (!subscription.isActive || subscription.disabledAt)) {
     const error = subscription.disabledAt

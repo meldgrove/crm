@@ -9,7 +9,6 @@ export const TYPE_SCOPES: Record<ShareableType, { read: ApiScope; write: ApiScop
   organization: { read: "organizations:read", write: "organizations:write" },
   deal: { read: "deals:read", write: "deals:write" },
   event: { read: "events:read", write: "events:write" },
-  meeting: { read: "meetings:read", write: "meetings:write" },
   segment: { read: "segments:read", write: "segments:write" },
   form: { read: "forms:read", write: "forms:write" },
   email_template: { read: "mailings:read", write: "mailings:write" },

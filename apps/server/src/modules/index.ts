@@ -17,8 +17,8 @@ import sharing from "./sharing/routes";
 import contacts from "./contacts/routes";
 import organizations from "./organizations/routes";
 import deals from "./deals/routes";
-import meetings from "./meetings/routes";
 import activities from "./activities/routes";
+import appointments from "./appointments/routes";
 import notifications from "./notifications/routes";
 import segments from "./segments/routes";
 import mailings from "./mailings/routes";
@@ -55,8 +55,8 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   contacts,
   organizations,
   deals,
-  meetings,
   activities,
+  appointments,
   notifications,
   segments,
   mailings,

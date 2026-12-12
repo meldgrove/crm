@@ -17,9 +17,7 @@ import { requestSchemas } from "./openapi";
  * `structuredContent`; API errors become tool errors with the API's message.
  */
 
-const recordType = z
-  .enum(RECORD_TYPES)
-  .describe("Record type: contact, organization, deal, event or meeting");
+const recordType = z.enum(RECORD_TYPES).describe("Record type: contact, organization, deal or event");
 const uuid = z.uuid();
 const idempotencyKey = z
   .string()
@@ -95,7 +93,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Search the CRM",
       description:
-        "Finds contacts, organizations, deals, events, meetings and segments by name, title, email address or other searchable text. " +
+        "Finds contacts, organizations, deals, events and segments by name, title, email address or other searchable text. " +
         "Every word must appear (case and accents are ignored). Returns type, id, title and a subtitle per result, best matches first. " +
         "Use it to find the id of a record before reading or changing it.",
       inputSchema: {
@@ -213,7 +211,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Read a record",
       description:
-        "Reads one record with all its fields, its links (e.g. a contact's organizations, a meeting's participants; linked contacts need contacts:read), owner, team, version and your access level. " +
+        "Reads one record with all its fields, its links (e.g. a contact's organizations, a deal's contacts; linked contacts need contacts:read), owner, team, version and your access level. " +
         "Use the version with update_record.",
       inputSchema: { type: recordType, id: uuid.describe("The record's id") },
       annotations: READ,
@@ -226,8 +224,8 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Create a record",
       description:
-        "Creates a contact, organization, deal, event or meeting. `data` is the create body of the type (see input.create from describe_record_type), " +
-        'e.g. a contact {"firstName":"Ada","lastName":"Moreno","email":"ada@example.org"} or a meeting {"title":"Kickoff","startAt":"2030-05-04T09:30:00Z","contactIds":["…"]}. ' +
+        "Creates a contact, organization, deal or event. `data` is the create body of the type (see input.create from describe_record_type), " +
+        'e.g. a contact {"firstName":"Ada","lastName":"Moreno","email":"ada@example.org"}. ' +
         "Returns the new record. Validation errors name the fields.",
       inputSchema: {
         type: recordType,

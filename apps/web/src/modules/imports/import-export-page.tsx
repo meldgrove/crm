@@ -33,7 +33,7 @@ const STATUS_BADGES: Record<ImportRun["status"], "default" | "secondary" | "dest
   failed: "destructive",
 };
 
-const LISTS = ["contacts", "organizations", "deals", "meetings", "events"] as const;
+const LISTS = ["contacts", "organizations", "deals", "events"] as const;
 
 function ImportHistory() {
   const t = useT(importMessages);

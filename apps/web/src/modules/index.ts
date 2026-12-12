@@ -3,7 +3,6 @@ import { routes as home } from "./home/routes";
 import { routes as contacts } from "./contacts/routes";
 import { routes as organizations } from "./organizations/routes";
 import { routes as deals } from "./deals/routes";
-import { routes as meetings } from "./meetings/routes";
 import { routes as events } from "./events/routes";
 import { routes as forms } from "./forms/routes";
 import { routes as segments } from "./segments/routes";
@@ -23,7 +22,6 @@ export const appRoutes: AnyRoute[] = [
   ...contacts,
   ...organizations,
   ...deals,
-  ...meetings,
   ...events,
   ...forms,
   ...segments,

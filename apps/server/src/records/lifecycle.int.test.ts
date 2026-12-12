@@ -19,7 +19,7 @@ import { registeredTypes } from "./registry";
 /**
  * Delete, restore and bulk actions (records/lifecycle.ts) for every
  * registered record type, through the REST API. Rules only one type has
- * (contact addresses, event addresses, meeting timeline entries) are tested
+ * (contact addresses, event addresses) are tested
  * in that type's module.
  */
 
@@ -45,8 +45,6 @@ async function createBody(type: RecordType, title: string): Promise<Record<strin
       return { title, pipelineId: pipeline.id, stageId: pipeline.stage("Research") };
     case "event":
       return { title, startAt: inDays(10), timeZone: "Europe/Vienna" };
-    case "meeting":
-      return { title, startAt: inDays(1) };
   }
 }
 
@@ -218,17 +216,6 @@ describe.each(registeredTypes().map((definition) => [definition.type, definition
         });
         expect(removed.body).toEqual({ updated: 1, skipped: [] });
         expect((await request("GET", `${path}/${own.id}`, { cookie })).body.tags).toEqual(["Fall"]);
-      } else {
-        expect(type).toBe("meeting");
-        for (const action of ["add_tags", "remove_tags"]) {
-          const refused = await request("POST", `${path}/bulk`, {
-            cookie,
-            body: { ids: [own.id], action: { type: action, tags: ["Spring"] } },
-          });
-          expect(refused.status).toBe(422);
-          expect(refused.body.error.message).toBe("Meetings have no tags");
-          expect(refused.body.error.fields).toEqual({ action: ["Meetings have no tags"] });
-        }
       }
 
       const team = await createTeam();

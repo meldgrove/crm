@@ -57,7 +57,7 @@ const isEmpty = (value: unknown) =>
 
 /**
  * Moves everything that points at the source contact to the target. Rows
- * that would duplicate one the target already has (same deal, meeting,
+ * that would duplicate one the target already has (same deal,
  * event, segment, email or organization) stay with the deleted source.
  */
 async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
@@ -70,7 +70,6 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
       and organization_id not in (select organization_id from contact_organizations where contact_id = ${target})`);
   const pairs: [string, string][] = [
     ["deal_contacts", "deal_id"],
-    ["meeting_participants", "meeting_id"],
     ["event_registrations", "event_id"],
     ["segment_members", "segment_id"],
     ["email_contacts", "email_id"],

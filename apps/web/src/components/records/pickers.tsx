@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import {
   Building2,
-  CalendarClock,
   CalendarDays,
   Check,
   ChevronsUpDown,
@@ -41,7 +40,6 @@ export const RECORD_ICONS: Record<SearchType, LucideIcon> = {
   organization: Building2,
   deal: HandCoins,
   event: CalendarDays,
-  meeting: CalendarClock,
   segment: Filter,
 };
 

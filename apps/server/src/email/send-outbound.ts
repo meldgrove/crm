@@ -68,7 +68,8 @@ async function logOutbound(
 export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, "job">): Promise<void> {
   const db = getDb();
   const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
-  if (!message || message.status === "sent") return;
+  // Refuse a stale, directly retried or partially restored calendar job.
+  if (!message || message.status === "sent" || message.kind === "meeting_invitation") return;
   const sender = await resolveSender(db, message.teamId, message.accountId);
   if (sender.account) {
     const slot = await reserveSendSlot(db, sender.account);

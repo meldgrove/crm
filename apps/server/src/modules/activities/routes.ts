@@ -22,7 +22,7 @@ router.openapi(
     tags,
     summary: "A record's timeline",
     description:
-      "Newest first, 30 per page; pass `nextCursor` as `cursor` for the next page. Needs read access to the record (404 otherwise); API keys need `activities:read`. `types` filters by type (comma-separated). For organizations, `include=contacts` adds the entries of linked contacts you can read, with `entityLabel` naming the contact. Entries linked to a meeting, event, form or mailing show only when you can read that record too.",
+      "Newest first, 30 per page; pass `nextCursor` as `cursor` for the next page. Needs read access to the record (404 otherwise); API keys need `activities:read`. `types` filters by type (comma-separated). For organizations, `include=contacts` adds the entries of linked contacts you can read, with `entityLabel` naming the contact. Entries linked to an event, form or mailing show only when you can read that record too.",
     security: authenticated,
     request: { query: timelineQuerySchema },
     responses: { 200: json(timelineSchema), ...errors },

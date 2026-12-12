@@ -36,17 +36,6 @@ export const dashboardStageSchema = z.object({
 });
 export type DashboardStage = z.infer<typeof dashboardStageSchema>;
 
-export const dashboardMeetingSchema = z.object({
-  id: z.uuid(),
-  title: z.string(),
-  startAt: z.iso.datetime(),
-  endAt: z.iso.datetime().nullable(),
-  location: z.string().nullable(),
-  /** The person owns the meeting (otherwise they are a participant). */
-  isOwner: z.boolean(),
-});
-export type DashboardMeeting = z.infer<typeof dashboardMeetingSchema>;
-
 export const dashboardEventSchema = z.object({
   id: z.uuid(),
   title: z.string(),
@@ -88,8 +77,6 @@ export const dashboardSchema = z
     }),
     /** The first active pipeline with its deals per stage; null when there is none. */
     pipeline: z.object({ id: z.uuid(), name: z.string(), stages: z.array(dashboardStageSchema) }).nullable(),
-    /** Planned meetings the person owns or takes part in (as a contact with their email). */
-    upcomingMeetings: z.array(dashboardMeetingSchema),
     /** Published events that have not ended. */
     upcomingEvents: z.array(dashboardEventSchema),
     /** The latest timeline entries on records the person can read. */

@@ -13,6 +13,7 @@ import { useT } from "@/i18n";
 import { messages } from "../messages";
 import { useTimeline } from "../api";
 import { zonedDay } from "../lib/zoned-time";
+import { MeetingComposer } from "../../appointments/composer";
 import { ActivityComposer } from "./activity-composer";
 import { ActivityEntry } from "./activity-entry";
 
@@ -72,6 +73,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
         {t("timeline")}
       </h2>
       {canWrite ? <ActivityComposer entityType={entityType} entityId={entityId} /> : null}
+      {canWrite && entityType === "contact" ? <MeetingComposer key={entityId} contactId={entityId} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup

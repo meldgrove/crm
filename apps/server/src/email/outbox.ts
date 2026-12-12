@@ -45,6 +45,7 @@ export function newMessageId(): string {
  * within the account's send rate. Returns the outbound message id.
  */
 export async function queueMessage(db: DbOrTx, message: QueuedMessage): Promise<string> {
+  if (message.kind === "meeting_invitation") throw new Error("Appointment delivery is disabled");
   const [row] = await db
     .insert(outboundMessages)
     .values({

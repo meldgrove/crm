@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
 import { REPOSITORY_URL } from "@/lib/repository";
 import { useSavedTheme } from "./api";
 import { accountMessages, securityMessages } from "./messages";
+import { AppointmentArchiveCard } from "../appointments/archive";
 import { ProfileForm } from "./components/profile-form";
 import { PreferencesForm } from "./components/preferences-form";
 import { PasswordForm } from "./components/password-form";
@@ -100,10 +101,11 @@ export function AccountPage(props: { tab: AccountTab }) {
           <TabsTrigger value="preferences">{t("preferences")}</TabsTrigger>
           <TabsTrigger value="security">{t("security")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="profile" className="mt-4">
+        <TabsContent value="profile" className="mt-4 space-y-4">
           <Section title={t("profile")}>
             <ProfileForm />
           </Section>
+          <AppointmentArchiveCard />
         </TabsContent>
         <TabsContent value="preferences" className="mt-4">
           <PreferencesTab />

@@ -81,7 +81,6 @@ describe("AppLayout", () => {
       "Contacts",
       "Organizations",
       "Deals",
-      "Meetings",
       "Events",
       "Forms",
       "Segments",

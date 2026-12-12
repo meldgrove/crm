@@ -6,7 +6,7 @@ const isoDay = (offsetDays: number) =>
 test.describe("overview pages", () => {
   test.use({ storageState: ADMIN_STATE });
 
-  test("the home page shows deals, meetings, activity and records", async ({ page, browser }) => {
+  test("the home page shows deals, activity and records", async ({ page, browser }) => {
     const { api, dispose } = await adminApi(browser);
     const pipelines = await api.get("/pipelines");
     const pipeline =
@@ -18,10 +18,6 @@ test.describe("overview pages", () => {
       stageId: pipeline.stages.find((stage) => stage.kind === "open")!.id,
       amount: 750,
       expectedCloseDate: isoDay(-400),
-    });
-    const meeting = await api.post("/meetings", {
-      title: unique("Board check-in"),
-      startAt: new Date(Date.now() + 86_400_000).toISOString(),
     });
     const contact = await api.post("/contacts", { firstName: "Dana", lastName: unique("Reyes") });
     await api.post("/activities", {
@@ -39,7 +35,7 @@ test.describe("overview pages", () => {
       .or(page.getByRole("region", { name: "Totals" }));
     await expect(totals.getByRole("link", { name: /^Contacts \d/ })).toBeVisible();
     await expect(page.getByRole("region", { name: "My open deals" })).toContainText(deal.title);
-    await expect(page.getByRole("region", { name: "Upcoming meetings" })).toContainText(meeting.title);
+    await expect(page.getByRole("region", { name: "Upcoming meetings" })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Recent activity" })).toContainText(
       "Thanked for the donation",
     );
