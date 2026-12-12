@@ -174,14 +174,14 @@ describe("MCP endpoint", () => {
         "add_note",
         "list_pipelines",
         "move_deal",
-        "list_events",
-        "list_registrations",
       ]),
     );
+    expect(tools.map((tool) => tool.name)).not.toContain("list_events");
+    expect(tools.map((tool) => tool.name)).not.toContain("list_registrations");
     const create = tools.find((tool) => tool.name === "create_record")!;
     expect(create.inputSchema).toMatchObject({
       type: "object",
-      properties: { type: { enum: ["contact", "organization", "deal", "event", "meeting"] } },
+      properties: { type: { enum: ["contact", "organization", "deal"] } },
     });
   });
 
@@ -255,7 +255,7 @@ describe("MCP endpoint", () => {
   });
 
   it("describes record types with operators and request schemas", async () => {
-    const token = await key("member", ["metadata:read", "contacts:read", "contacts:write", "meetings:read"]);
+    const token = await key("member", ["metadata:read", "contacts:read", "contacts:write"]);
     const described = await data(token, "describe_record_type", { type: "contact" });
     const email = described.fields.find((field: { key: string }) => field.key === "email");
     expect(email).toMatchObject({ kind: "email", filterable: true, writable: true });
@@ -263,11 +263,6 @@ describe("MCP endpoint", () => {
     expect(described.input.create).toMatchObject({ type: "object" });
     expect(Object.keys(described.input.create.properties)).toContain("firstName");
     expect(described.input.update.properties).toHaveProperty("version");
-
-    const meeting = await data(token, "describe_record_type", { type: "meeting" });
-    const participants = meeting.fields.find((field: { key: string }) => field.key === "participants");
-    expect(participants).toMatchObject({ kind: "relation", relation: "contact" });
-    expect(meeting.input.create.properties).toHaveProperty("contactIds");
   });
 
   it("adds notes and reads timelines", async () => {
@@ -336,30 +331,6 @@ describe("MCP endpoint", () => {
     expect(moved.isError, moved.content[0]?.text).toBeFalsy();
     const [row] = await db.select().from(deals).where(eq(deals.id, deal!.id));
     expect(row?.stageId).toBe(second!.id);
-  });
-
-  it("lists events and their registrations", async () => {
-    const token = await key("admin");
-    const event = await data(token, "create_record", {
-      type: "event",
-      data: { title: "Spring fair", startAt: new Date(Date.now() + 7 * 86_400_000).toISOString() },
-    });
-    const contact = await data(token, "create_record", {
-      type: "contact",
-      data: { firstName: "Cleo", lastName: "Example", email: "cleo@example.org" },
-    });
-    const registered = await request("POST", `/api/v1/events/${event.id}/registrations`, {
-      token,
-      body: { contactId: contact.id },
-    });
-    expect(registered.status).toBe(200);
-
-    const upcoming = await data(token, "list_events", { upcoming: true, status: ["draft"] });
-    expect(upcoming.items).toEqual([expect.objectContaining({ id: event.id })]);
-    expect(upcoming.items[0].values).toMatchObject({ title: "Spring fair", status: "draft" });
-
-    const registrations = await data(token, "list_registrations", { eventId: event.id });
-    expect(JSON.stringify(registrations)).toContain("cleo@example.org");
   });
 
   it("returns the API's access errors as tool errors", async () => {

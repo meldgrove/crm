@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../../db/client";
-import {
-  activities,
-  contacts,
-  deals,
-  eventRegistrations,
-  events,
-  meetingParticipants,
-  meetings,
-  organizations,
-  pipelineStages,
-  pipelines,
-} from "../../db/schema";
+import { activities, contacts, deals, organizations, pipelineStages, pipelines } from "../../db/schema";
 import { createApiKey, createTeam, createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
 const PASSWORD = "long-enough-password";
@@ -21,8 +10,6 @@ async function session(options: Parameters<typeof createUser>[0] = {}) {
   const user = await createUser({ ...options, password: PASSWORD });
   return { user, cookie: await signIn(user.email, PASSWORD) };
 }
-
-const later = (days: number) => new Date(Date.now() + days * DAY);
 
 describe("dashboard API", () => {
   beforeEach(resetDatabase);
@@ -35,8 +22,6 @@ describe("dashboard API", () => {
       counts: { contacts: 0, organizations: 0, openDeals: 0 },
       myDeals: { count: 0, totals: [], next: [] },
       pipeline: null,
-      upcomingMeetings: [],
-      upcomingEvents: [],
       recentActivity: [],
       myRecords: [],
     });
@@ -60,6 +45,7 @@ describe("dashboard API", () => {
         { lastName: "Mine", ownerId: ada.id, updatedAt: new Date(Date.now() - DAY) },
         { lastName: "Team", ownerId: bob.id, teamId: team.id },
         { lastName: "Hidden", ownerId: bob.id },
+        { lastName: "Recent", ownerId: ada.id },
         { lastName: "Deleted", ownerId: ada.id, deletedAt: new Date() },
       ])
       .returning();
@@ -68,6 +54,9 @@ describe("dashboard API", () => {
       .values([
         { name: "Ada Org", ownerId: ada.id },
         { name: "Bob Org", ownerId: bob.id },
+        { name: "First", ownerId: ada.id },
+        { name: "Second", ownerId: ada.id },
+        { name: "Third", ownerId: ada.id },
       ])
       .returning();
 
@@ -102,83 +91,10 @@ describe("dashboard API", () => {
       deal({ title: "Deleted deal", ownerId: ada.id, amount: "999", deletedAt: new Date() }),
     ]);
 
-    const [own, , participating, hidden] = await db
-      .insert(meetings)
-      .values([
-        { title: "Own meeting", ownerId: ada.id, startAt: later(2) },
-        { title: "Past meeting", ownerId: ada.id, startAt: later(-2) },
-        { title: "Team meeting", ownerId: bob.id, teamId: team.id, startAt: later(1) },
-        { title: "Private meeting", ownerId: bob.id, startAt: later(1) },
-        { title: "Cancelled", ownerId: ada.id, startAt: later(3), status: "cancelled" },
-        { title: "Not mine", ownerId: bob.id, teamId: team.id, startAt: later(4) },
-      ])
-      .returning();
-    await db.insert(meetingParticipants).values([
-      { meetingId: participating!.id, contactId: adaContact!.id },
-      { meetingId: hidden!.id, contactId: adaContact!.id },
-    ]);
-
-    const [fair] = await db
-      .insert(events)
-      .values([
-        {
-          title: "Spring fair",
-          slug: "fair",
-          status: "published",
-          startAt: later(10),
-          timeZone: "UTC",
-          ownerId: ada.id,
-          capacity: 50,
-        },
-        {
-          title: "Draft",
-          slug: "draft",
-          status: "draft",
-          startAt: later(5),
-          timeZone: "UTC",
-          ownerId: ada.id,
-        },
-        {
-          title: "Bob's event",
-          slug: "bob",
-          status: "published",
-          startAt: later(5),
-          timeZone: "UTC",
-          ownerId: bob.id,
-        },
-        {
-          title: "Over",
-          slug: "over",
-          status: "published",
-          startAt: later(-5),
-          timeZone: "UTC",
-          ownerId: ada.id,
-        },
-      ])
-      .returning();
-    const registrants = await db
-      .insert(contacts)
-      .values([{ lastName: "R1" }, { lastName: "R2" }, { lastName: "R3" }])
-      .returning();
-    await db.insert(eventRegistrations).values([
-      { eventId: fair!.id, contactId: registrants[0]!.id, status: "registered" },
-      { eventId: fair!.id, contactId: registrants[1]!.id, status: "attended" },
-      { eventId: fair!.id, contactId: registrants[2]!.id, status: "waitlisted" },
-    ]);
-
     const actor = { actorKind: "user", actorId: bob.id, actorLabel: "Bob" };
     await db.insert(activities).values([
       { entityType: "contact", entityId: adaContact!.id, type: "note", title: "Visible note", ...actor },
       { entityType: "contact", entityId: bobContact!.id, type: "note", title: "Hidden note", ...actor },
-      {
-        entityType: "contact",
-        entityId: adaContact!.id,
-        type: "meeting",
-        title: "Hidden meeting copy",
-        relatedType: "meeting",
-        relatedId: hidden!.id,
-        ...actor,
-      },
       {
         entityType: "contact",
         entityId: adaContact!.id,
@@ -193,7 +109,7 @@ describe("dashboard API", () => {
     expect(response.status).toBe(200);
     const body = response.body;
     // Ada reads her own contact, the team contacts and not Bob's private one.
-    expect(body.counts).toEqual({ contacts: 3, organizations: 1, openDeals: 2 });
+    expect(body.counts).toEqual({ contacts: 4, organizations: 4, openDeals: 2 });
     expect(body.myDeals).toEqual({
       count: 2,
       totals: [
@@ -233,21 +149,8 @@ describe("dashboard API", () => {
         expect.objectContaining({ id: won!.id, kind: "won", count: 1 }),
       ],
     });
-    expect(body.upcomingMeetings).toEqual([
-      expect.objectContaining({ id: participating!.id, title: "Team meeting", isOwner: false }),
-      expect.objectContaining({ id: own!.id, title: "Own meeting", isOwner: true, endAt: null }),
-    ]);
-    expect(body.upcomingEvents).toEqual([
-      {
-        id: fair!.id,
-        title: "Spring fair",
-        startAt: expect.any(String),
-        timeZone: "UTC",
-        capacity: 50,
-        registered: 2,
-        waitlisted: 1,
-      },
-    ]);
+    expect(body).not.toHaveProperty("upcomingMeetings");
+    expect(body).not.toHaveProperty("upcomingEvents");
     expect(body.recentActivity).toEqual([
       expect.objectContaining({
         title: "Visible note",
@@ -260,28 +163,24 @@ describe("dashboard API", () => {
     expect(records).toHaveLength(8);
     const adas = new Set([
       "contact:Mine",
+      "contact:Recent",
       "organization:Ada Org",
+      "organization:First",
+      "organization:Second",
+      "organization:Third",
       "deal:Big grant",
       "deal:Small gift",
       "deal:Done",
-      "meeting:Own meeting",
-      "meeting:Past meeting",
-      "meeting:Cancelled",
-      "event:Spring fair",
-      "event:Draft",
-      "event:Over",
     ]);
     for (const record of records) expect(adas.has(`${record.type}:${record.label}`)).toBe(true);
     const times = records.map((record) => record.updatedAt);
     expect(times).toEqual([...times].sort().reverse());
-    expect(records.map((record) => record.label)).not.toContain("Mine");
 
     // Administrators read everything.
     const all = await request("GET", "/api/v1/dashboard", { cookie: admin.cookie });
-    expect(all.body.counts).toEqual({ contacts: 7, organizations: 2, openDeals: 3 });
+    expect(all.body.counts).toEqual({ contacts: 5, organizations: 5, openDeals: 3 });
     expect(all.body.myDeals.count).toBe(0);
     expect(all.body.recentActivity.map((entry: { title: string }) => entry.title).sort()).toEqual([
-      "Hidden meeting copy",
       "Hidden note",
       "Visible note",
     ]);

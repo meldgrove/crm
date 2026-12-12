@@ -11,23 +11,23 @@ import type { ServiceContext } from "./context";
  * modules add the rest with `addActivity` inside their own transaction:
  *
  *   await addActivity(tx, {
- *     entityType: "contact", entityId: contactId, type: "registration",
- *     title: event.title, related: { type: "event", id: event.id },
- *     metadata: { status: "registered" }, actor: actorOf(ctx.principal),
+ *     entityType: "contact", entityId: contactId, type: "call",
+ *     title: "Follow-up",
+ *     actor: actorOf(ctx.principal),
  *   });
  *
  * How the timeline shows an entry: an icon for its type, `title` (emails: the
  * subject), `body` as plain text, a link to `related` when the web app has a
- * page for it (contact, organization, deal, meeting, event, form, mailing,
+ * page for it (contact, organization, deal, form, mailing,
  * segment, email), and string, number and boolean `metadata` values as small
  * "key: value" details (keys ending in `Id` and nested values are not shown;
- * `metadata.eventId`, `formId`, `mailingId`, `meetingId`, `dealId` also serve
- * as links when `related` points elsewhere, e.g. to a registration).
+ * `metadata.formId`, `mailingId`, `dealId` also serve
+ * as links when `related` points elsewhere).
  *
  * Visibility: an entry shows to whoever can read its record. When `related`
- * names a shareable record (meeting, event, form, mailing, segment, …), the
+ * names a shareable record (form, mailing, segment, …), the
  * entry additionally requires read access to that record, so copying a
- * meeting's or form's content onto a contact does not widen who can see it.
+ * form's content onto a contact does not widen who can see it.
  */
 export type NewActivity = {
   entityType: string;

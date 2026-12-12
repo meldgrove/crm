@@ -1,3 +1,4 @@
+import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Users } from "lucide-react";
@@ -36,6 +37,7 @@ const AppLink: FrameLink = ({ href, ...props }) => (
 /** @meldgrove/ui's AppFrame with the CRM's navigation, search and header buttons. */
 function Frame() {
   const me = useMe();
+  const applications = useApplications();
   const t = useT(navMessages);
   const tAccount = useT(accountMessages);
   const tRecord = useT(recordMessages);
@@ -77,6 +79,7 @@ function Frame() {
 
   return (
     <AppFrame
+      applications={applications}
       app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
       nav={nav}
       pathname={pathname}

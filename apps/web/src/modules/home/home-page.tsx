@@ -1,18 +1,8 @@
+import { MyFollowUpsCard } from "../follow-ups/my-follow-ups";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Building2,
-  CalendarClock,
-  CalendarDays,
-  FileUp,
-  HandCoins,
-  Plus,
-  UserPlus,
-  Users,
-  Workflow,
-} from "lucide-react";
+import { ArrowRight, Building2, FileUp, HandCoins, Plus, UserPlus, Users, Workflow } from "lucide-react";
 import { ACTIVITY_TYPES, type ActivityType } from "@crm/shared/api/activities";
 import type { Dashboard } from "@crm/shared/api/dashboard";
 import { Page, PageHeader } from "@meldgrove/ui/page";
@@ -79,8 +69,6 @@ function QuickActions() {
   const actions = [
     { to: "/contacts/new", label: t("newContact"), icon: UserPlus },
     { to: "/deals/new", label: t("newDeal"), icon: HandCoins },
-    { to: "/meetings/new", label: t("newMeeting"), icon: CalendarClock },
-    { to: "/events/new", label: t("newEvent"), icon: CalendarDays },
   ];
   return (
     <nav aria-label={t("quickActions")} className="flex flex-wrap gap-2">
@@ -290,71 +278,6 @@ function PipelineCard({ pipeline }: { pipeline: Dashboard["pipeline"] }) {
   );
 }
 
-function Meetings({ meetings }: { meetings: Dashboard["upcomingMeetings"] }) {
-  const t = useHomeT();
-  const format = useFormatter();
-  return (
-    <SectionCard id="home-meetings" title={t("meetings")}>
-      {meetings.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("noMeetings")}</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {meetings.map((meeting) => (
-            <li key={meeting.id} className="flex flex-col gap-0.5">
-              <Link to={`/meetings/${meeting.id}`} className="font-medium underline-offset-4 hover:underline">
-                {meeting.title}
-              </Link>
-              <span className="text-muted-foreground text-xs">
-                {format.dateTime(meeting.startAt)}
-                {meeting.location ? ` · ${meeting.location}` : ""}
-              </span>
-              {meeting.isOwner ? null : (
-                <Badge variant="outline" className="w-fit">
-                  {t("participant")}
-                </Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </SectionCard>
-  );
-}
-
-function Events({ events }: { events: Dashboard["upcomingEvents"] }) {
-  const t = useHomeT();
-  const format = useFormatter();
-  return (
-    <SectionCard id="home-events" title={t("events")}>
-      {events.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("noEvents")}</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {events.map((event) => (
-            <li key={event.id} className="flex flex-col gap-0.5">
-              <Link to={`/events/${event.id}`} className="font-medium underline-offset-4 hover:underline">
-                {event.title}
-              </Link>
-              <span className="text-muted-foreground text-xs">{format.dateTime(event.startAt)}</span>
-              <span className="text-xs">
-                {event.capacity === null
-                  ? t("registered", { count: format.number(event.registered) })
-                  : t("registeredOf", {
-                      count: format.number(event.registered),
-                      capacity: format.number(event.capacity),
-                    })}
-                {event.waitlisted > 0
-                  ? ` · ${t("waitlisted", { count: format.number(event.waitlisted) })}`
-                  : ""}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </SectionCard>
-  );
-}
-
 function activityText(entry: Dashboard["recentActivity"][number], t: Translate): string {
   const title = entry.title?.trim();
   if (title) return title;
@@ -460,13 +383,12 @@ export function HomePage() {
           <Stats counts={dashboard.data.counts} />
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+              <MyFollowUpsCard />
               <MyDeals deals={dashboard.data.myDeals} />
               <PipelineCard pipeline={dashboard.data.pipeline} />
               <RecentActivity activity={dashboard.data.recentActivity} />
             </div>
             <div className="flex min-w-0 flex-col gap-6">
-              <Meetings meetings={dashboard.data.upcomingMeetings} />
-              <Events events={dashboard.data.upcomingEvents} />
               <MyRecords records={dashboard.data.myRecords} />
             </div>
           </div>

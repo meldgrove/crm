@@ -57,8 +57,8 @@ const isEmpty = (value: unknown) =>
 
 /**
  * Moves everything that points at the source contact to the target. Rows
- * that would duplicate one the target already has (same deal, meeting,
- * event, segment, email or organization) stay with the deleted source.
+ * that would duplicate one the target already has (same deal,
+ * segment, email or organization) stay with the deleted source.
  */
 async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
   const source = sql`${sourceId}::uuid`;
@@ -70,8 +70,6 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
       and organization_id not in (select organization_id from contact_organizations where contact_id = ${target})`);
   const pairs: [string, string][] = [
     ["deal_contacts", "deal_id"],
-    ["meeting_participants", "meeting_id"],
-    ["event_registrations", "event_id"],
     ["segment_members", "segment_id"],
     ["email_contacts", "email_id"],
   ];
@@ -84,6 +82,7 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
   await tx.execute(
     sql`update activities set entity_id = ${target} where entity_type = 'contact' and entity_id = ${source}`,
   );
+  await tx.execute(sql`update attendance_evidence set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update form_submissions set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update mailing_recipients set contact_id = ${target} where contact_id = ${source}`);
 }

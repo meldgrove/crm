@@ -1,3 +1,4 @@
+import { switcherHooks } from "../modules/switcher/routes";
 import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
@@ -16,7 +17,7 @@ import { getDb } from "../db/client";
 import { activePolicy } from "../auth/staff";
 import { auth } from "../auth/auth";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
-import { SCOPE } from "../modules/hub/protocol";
+import { FOLLOW_UP_SCOPE, SCOPE } from "../modules/hub/protocol";
 import { lookup, oauth } from "../modules/hub/routes";
 import { API_MODULES } from "../modules";
 import health from "../modules/health/routes";
@@ -132,6 +133,7 @@ export function createApp() {
   });
 
   app.route("/oauth/hub", oauth);
+  app.route("/api/v1/hooks/switcher", switcherHooks);
   const api = new OpenAPIHono<AppEnv>();
   api.route("/hub", lookup);
   api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);
@@ -150,7 +152,10 @@ export function createApp() {
       authorizationCode: {
         authorizationUrl: config().APP_URL + "/oauth/hub/authorize",
         tokenUrl: config().APP_URL + "/oauth/hub/token",
-        scopes: { [SCOPE]: "Look up contact names and IDs as the approving CRM user" },
+        scopes: {
+          [FOLLOW_UP_SCOPE]: "List, complete and reschedule your own follow-ups",
+          [SCOPE]: "Look up contact names and IDs as the approving CRM user",
+        },
       },
     },
   });
@@ -160,7 +165,7 @@ export function createApp() {
       title: `${config().APP_NAME} API`,
       version: "1",
       description:
-        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`. The two Hub operations require a personal OAuth grant.",
+        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`. Hub operations require a personal OAuth grant.",
     },
     servers: [{ url: `${config().APP_URL}/api/v1` }],
   });

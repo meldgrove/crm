@@ -1,9 +1,10 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 
-// The client, callback path and permission are fixed. Pin both installations
+// The client and callback path are fixed. Contact-only grants stay contact-only. Pin both installations
 // as well, so moving either endpoint cannot transfer an approval.
 const origins = () => ({
+  followUps: boolean("follow_ups").notNull().default(false),
   hubOrigin: text("hub_origin").notNull(),
   crmOrigin: text("crm_origin").notNull(),
 });

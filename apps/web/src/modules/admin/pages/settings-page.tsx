@@ -1,6 +1,11 @@
+import type { ActivityType } from "@crm/shared/api/activities";
+import { messages as activityMessages } from "@/modules/activities/messages";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { settingsFormSchema, type OrganizationSettings } from "@crm/shared/api/settings";
+import { useQuery } from "@tanstack/react-query";
+import type { AnonymousTotals } from "@crm/shared/api/privacy";
+import { Checkbox } from "@meldgrove/ui/checkbox";
+import { retentionKeys, settingsFormSchema, type OrganizationSettings } from "@crm/shared/api/settings";
 import { LOCALES, type Locale } from "@crm/shared/locales";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
@@ -19,8 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
-import { useHasRole } from "@/hooks/use-me";
-import { ApiError, errorMessage } from "@/lib/api";
+import { useHasRole, useFormatter } from "@/hooks/use-me";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
 import { settingsMessages } from "../messages";
@@ -28,7 +33,7 @@ import { TimeZoneSelect } from "../components/time-zone-select";
 import { HtmlPreview } from "../components/html-preview";
 import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
 
-type FormValues = {
+type FormValues = Pick<OrganizationSettings, (typeof retentionKeys)[number]> & {
   organizationName: string;
   defaultCurrency: string;
   defaultTimeZone: string;
@@ -37,7 +42,6 @@ type FormValues = {
   brandColor: string;
   logoUrl: string;
   privacyPolicyUrl: string;
-  publicEventsPage: boolean;
   createContactsFromEmail: boolean;
   requireTwoFactor: boolean;
 };
@@ -51,9 +55,9 @@ const KEYS: (keyof FormValues)[] = [
   "brandColor",
   "logoUrl",
   "privacyPolicyUrl",
-  "publicEventsPage",
   "createContactsFromEmail",
   "requireTwoFactor",
+  ...retentionKeys,
 ];
 
 function valuesOf(settings: OrganizationSettings): FormValues {
@@ -95,11 +99,14 @@ function SettingsForm(props: { initial: FormValues }) {
     () => KEYS.filter((key) => values[key] !== props.initial[key]),
     [values, props.initial],
   );
+  const [confirmed, setConfirmed] = useState(false);
+  const destructive = retentionKeys.some((key) => changed.includes(key) && values[key] > 0);
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
     setValues({ ...values, [key]: value });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (destructive && !confirmed) return;
     setError(null);
     const parsed = settingsFormSchema.safeParse(values);
     if (!parsed.success) {
@@ -134,11 +141,7 @@ function SettingsForm(props: { initial: FormValues }) {
       {fieldError(key)}
     </Field>
   );
-  const toggle = (
-    key: "publicEventsPage" | "createContactsFromEmail" | "requireTwoFactor",
-    label: string,
-    hint: string,
-  ) => (
+  const toggle = (key: "createContactsFromEmail" | "requireTwoFactor", label: string, hint: string) => (
     <Field orientation="horizontal">
       <FieldContent>
         <FieldLabel htmlFor={key}>{label}</FieldLabel>
@@ -262,10 +265,43 @@ function SettingsForm(props: { initial: FormValues }) {
       </Section>
 
       <Section title={t("features")}>
-        {toggle("publicEventsPage", t("publicEventsPage"), t("publicEventsPageHint"))}
         {toggle("createContactsFromEmail", t("createContactsFromEmail"), t("createContactsFromEmailHint"))}
       </Section>
 
+      <Section title={t("retention")} description={t("retentionHint")}>
+        {retentionKeys.map((key) => (
+          <Field key={key} data-invalid={!!fields[key]}>
+            <FieldLabel htmlFor={key}>{t(key)}</FieldLabel>
+            <Input
+              className="max-w-40"
+              id={key}
+              type="number"
+              min={0}
+              max={36500}
+              value={values[key] || ""}
+              placeholder="0"
+              aria-invalid={!!fields[key]}
+              onChange={(event) => {
+                setConfirmed(false);
+                set(key, Number(event.target.value));
+              }}
+            />
+            {fieldError(key)}
+          </Field>
+        ))}
+        <FieldDescription>{t("retentionScope")}</FieldDescription>
+        {destructive ? (
+          <Field orientation="horizontal">
+            <Checkbox
+              id="confirm-retention"
+              checked={confirmed}
+              onCheckedChange={(v) => setConfirmed(v === true)}
+            />
+            <FieldLabel htmlFor="confirm-retention">{t("retentionConfirm")}</FieldLabel>
+          </Field>
+        ) : null}
+        <Totals />
+      </Section>
       <Section title={t("security")}>
         {toggle("requireTwoFactor", t("requireTwoFactor"), t("requireTwoFactorHint"))}
       </Section>
@@ -283,6 +319,7 @@ function SettingsForm(props: { initial: FormValues }) {
           variant="outline"
           disabled={changed.length === 0 || save.isPending}
           onClick={() => {
+            setConfirmed(false);
             setValues(props.initial);
             setFields({});
             setError(null);
@@ -290,7 +327,10 @@ function SettingsForm(props: { initial: FormValues }) {
         >
           {t("reset")}
         </Button>
-        <Button type="submit" disabled={changed.length === 0 || save.isPending}>
+        <Button
+          type="submit"
+          disabled={changed.length === 0 || save.isPending || (destructive && !confirmed)}
+        >
           {save.isPending ? <Spinner /> : null}
           {t("save")}
         </Button>
@@ -321,5 +361,32 @@ export function SettingsPage() {
       )}
       {isAdmin ? <UpdatesSettingsCard /> : null}
     </Page>
+  );
+}
+
+function Totals() {
+  const ta = useT(activityMessages);
+  const t = useT(settingsMessages);
+  const format = useFormatter();
+  const totals = useQuery({
+    queryKey: ["privacy", "totals"],
+    queryFn: () => api.get<AnonymousTotals>("/privacy/totals"),
+  });
+  if (totals.isError) return <ErrorState error={totals.error} onRetry={() => void totals.refetch()} />;
+  if (!totals.data?.items.length) return null;
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-medium">{t("totals")}</h3>
+      <ul className="text-sm">
+        {totals.data.items.map((item) => (
+          <li key={item.kind + item.year} className="flex justify-between gap-2">
+            <span>
+              {item.year} · {ta(`type_${item.kind as ActivityType}`)}
+            </span>
+            <span>{format.number(item.count)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

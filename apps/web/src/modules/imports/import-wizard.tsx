@@ -4,6 +4,8 @@ import { AlertTriangle, CheckCircle2, Download, FileUp } from "lucide-react";
 import { toast } from "sonner";
 import {
   IMPORT_TYPES,
+  repeatedIds,
+  unguardFormula,
   type ImportFields,
   type ImportRow,
   type ImportRowResult,
@@ -13,6 +15,7 @@ import { RECORD_PATHS } from "@crm/shared/entities";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { localizeImportFields } from "@/components/records/field-labels";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import { Button } from "@meldgrove/ui/button";
 import {
   Dialog,
@@ -36,6 +39,7 @@ import {
   finishRun,
   importFieldsQuery,
   importKeys,
+  importRunsQuery,
   reviewBatch,
   saveFile,
   startRun,
@@ -55,10 +59,9 @@ const STEPS: Step[] = ["upload", "map", "review", "import"];
 const COMMIT_ROWS = 100;
 
 type Progress = { done: number; total: number };
-type Totals = { created: number; duplicates: number; errors: number };
 
 function count(results: Iterable<ImportRowResult>) {
-  const totals = { valid: 0, created: 0, duplicate: 0, error: 0 };
+  const totals = { update: 0, updated: 0, unchanged: 0, valid: 0, created: 0, duplicate: 0, error: 0 };
   for (const result of results) totals[result.status]++;
   return totals;
 }
@@ -78,6 +81,11 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
 
   const [step, setStep] = useState<Step>("upload");
   const [type, setType] = useState<ImportType>("contact");
+  const [repeat, setRepeat] = useState(false);
+  const [sourceName, setSourceName] = useState("");
+  const source = repeat ? sourceName.trim() : undefined;
+  const history = useQuery({ ...importRunsQuery, enabled: props.open && repeat });
+  const sources = [...new Set(history.data?.items.flatMap((run) => (run.source ? [run.source] : [])) ?? [])];
   const [file, setFile] = useState<CsvFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({});
@@ -87,7 +95,8 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
   const [error, setError] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [pending, setPending] = useState<ImportRow[]>([]);
-  const [totals, setTotals] = useState<Totals | null>(null);
+
+  const [acceptedCount, setAcceptedCount] = useState(0);
   const [finished, setFinished] = useState(false);
   // Set while the dialog is closed or gone, so a running loop stops sending.
   const closed = useRef(!props.open);
@@ -103,10 +112,12 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
 
   const locale = useLocale();
   const localize = useCallback((data: ImportFields) => localizeImportFields(data, locale), [locale]);
-  const fields = useQuery({ ...importFieldsQuery(type), enabled: props.open, select: localize });
+  const fields = useQuery({ ...importFieldsQuery(type, repeat), enabled: props.open, select: localize });
   const problems = useMappingProblems(mapping, fields.data);
   const ordered = [...results.values()].sort((a, b) => a.row - b.row);
   const counts = count(results.values());
+  const idColumn = Object.keys(mapping).find((column) => mapping[column] === "externalId");
+  const idIndex = idColumn && file ? file.headers.indexOf(idColumn) : -1;
 
   const reset = () => {
     setStep("upload");
@@ -119,7 +130,8 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
     setError(null);
     setRunId(null);
     setPending([]);
-    setTotals(null);
+    setRepeat(false);
+    setSourceName("");
     setFinished(false);
   };
 
@@ -175,7 +187,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
   const toMapping = (data: ImportFields) => {
     if (!file) return;
     // Column names may use the English or the translated field names.
-    const english = queryClient.getQueryData<ImportFields>(importKeys.fields(type))?.fields ?? [];
+    const english = queryClient.getQueryData<ImportFields>(importKeys.fields(type, repeat))?.fields ?? [];
     setMapping(autoMap(file.headers, [...data.fields, ...english]));
     setResults(new Map());
     setError(null);
@@ -189,8 +201,14 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
 
   const review = async () => {
     if (!file) return;
-    const rows = file.rows.map((cells, index) => toImportRow(file.headers, cells, index + 1, mapping));
+    const allRows = file.rows.map((cells, index) => toImportRow(file.headers, cells, index + 1, mapping));
     const collected = new Map<number, ImportRowResult>();
+    const repeated = idColumn ? repeatedIds(allRows, idColumn) : new Set<string>();
+    const rows = allRows.filter((row) => {
+      if (!idColumn || !repeated.has(unguardFormula(row.values[idColumn]?.trim() ?? ""))) return true;
+      collected.set(row.row, { row: row.row, status: "error", message: t("repeatedId"), fields: {} });
+      return false;
+    });
     const seen: Record<string, number> = {};
     setBusy(true);
     setError(null);
@@ -198,17 +216,27 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
     try {
       for (let start = 0; start < rows.length;) {
         if (closed.current) return;
-        const batch = nextBatch(rows, start, (part) => ({ mapping, rows: part, seen }));
-        const response = await reviewBatch(type, { mapping, rows: batch, seen });
+        const batch = nextBatch(rows, start, (part) => ({ source, mapping, rows: part, seen }));
+        const response = await reviewBatch(type, { source, mapping, rows: batch, seen });
         for (const result of response.results) {
           collected.set(result.row, result);
-          if (result.status === "valid") for (const key of result.keys) seen[key] = result.row;
+          if ("keys" in result) for (const key of result.keys ?? []) seen[key] = result.row;
         }
         start += batch.length;
         setProgress({ done: start, total: rows.length });
       }
       setResults(collected);
-      setPending(rows.filter((row) => collected.get(row.row)?.status === "valid"));
+      const accepted = rows.flatMap((row) => {
+        const result = collected.get(row.row);
+        if (
+          !result ||
+          (result.status !== "valid" && result.status !== "update" && result.status !== "unchanged")
+        )
+          return [];
+        return [{ ...row, reviewToken: result.reviewToken }];
+      });
+      setPending(accepted);
+      setAcceptedCount(accepted.length);
       setStep("review");
     } catch (failure) {
       setError(failureText(failure));
@@ -226,13 +254,13 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
     let id = runId;
     let remaining = pending;
     const next = new Map(results);
-    const sum: Totals = totals ?? { created: 0, duplicates: 0, errors: 0 };
-    const total = remaining.length + sum.created + sum.duplicates + sum.errors;
+    const total = acceptedCount;
     setProgress({ done: total - remaining.length, total });
     try {
       if (!id) {
         const run = await startRun({
           type,
+          source,
           fileName: file.name,
           totalRows: file.rows.length,
           errorRows: count(results.values()).error,
@@ -246,27 +274,23 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
         const batch = nextBatch(
           remaining,
           0,
-          (part) => ({ runId: runIdNow, mapping, rows: part }),
+          (part) => ({ source, runId: runIdNow, mapping, rows: part }),
           COMMIT_ROWS,
         );
-        const response = await commitBatch(type, { runId: runIdNow, mapping, rows: batch });
+        const response = await commitBatch(type, { source, runId: runIdNow, mapping, rows: batch });
         for (const result of response.results) next.set(result.row, result);
-        sum.created += response.created;
-        sum.duplicates += response.duplicates;
-        sum.errors += response.errors;
         remaining = remaining.slice(batch.length);
         setPending(remaining);
         setResults(new Map(next));
-        setTotals({ ...sum });
         setProgress({ done: total - remaining.length, total });
       }
       await finishRun(id, { status: "completed" });
       setFinished(true);
-      toast.success(t("doneToast", { count: format.number(sum.created) }));
+      const saved = count(next.values());
+      toast.success(t("doneToast", { count: format.number(saved.created + saved.updated) }));
       void queryClient.invalidateQueries({ queryKey: [RECORD_PATHS[type]] });
     } catch (failure) {
-      const row = remaining[0]?.row ?? 0;
-      setError(t("importStopped", { message: failureText(failure), row: format.number(row) }));
+      setError(t("importStopped", { message: failureText(failure) }));
     } finally {
       setBusy(false);
       setProgress(null);
@@ -293,7 +317,10 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
 
   return (
     <Dialog open={props.open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl" showCloseButton={!busy}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto max-sm:gap-3 max-sm:p-4 sm:max-w-4xl"
+        showCloseButton={!busy}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("step", { step: stepIndex, name: t(`step_${step}`) })}</DialogDescription>
@@ -327,6 +354,40 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
                 ))}
               </RadioGroup>
             </fieldset>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="repeat-import"
+                  checked={repeat}
+                  disabled={busy}
+                  onCheckedChange={(value) => setRepeat(value === true)}
+                />
+                <Label htmlFor="repeat-import">{t("repeat")}</Label>
+              </div>
+              {repeat ? (
+                <>
+                  <Label htmlFor="import-source">{ti("source")}</Label>
+                  <Input
+                    id="import-source"
+                    value={sourceName}
+                    disabled={busy}
+                    list="import-sources"
+                    maxLength={100}
+                    required
+                    onChange={(event) => setSourceName(event.target.value)}
+                    aria-describedby="source-hint"
+                  />
+                  <datalist id="import-sources">
+                    {sources.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                  <p id="source-hint" className="text-muted-foreground text-sm">
+                    {t("sourceHint")}
+                  </p>
+                </>
+              ) : null}
+            </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="import-file">{t("file")}</Label>
               <Input
@@ -370,6 +431,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
 
         {step === "map" && file && fields.data ? (
           <MappingStep
+            source={source}
             file={file}
             fields={fields.data}
             mapping={mapping}
@@ -380,9 +442,24 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
         {step === "map" && fields.isPending ? <LoadingState /> : null}
 
         {(step === "review" || step === "import") && fields.data ? (
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
             {step === "review" ? <p className="text-muted-foreground text-sm">{t("reviewText")}</p> : null}
-            {finished && totals ? (
+            {repeat ? (
+              <div role="status" className="text-sm font-medium">
+                {finished ? <p>{t("doneTitle")}</p> : null}
+                <p>
+                  {t(finished ? "repeatDone" : "repeatSummary", {
+                    created: format.number(counts.valid + counts.created),
+                    updated: format.number(counts.update + counts.updated),
+                    unchanged: format.number(counts.unchanged),
+                    errors: format.number(counts.error),
+                  })}
+                </p>
+                <p className="text-muted-foreground">
+                  {ti("source")} · {source}
+                </p>
+              </div>
+            ) : finished ? (
               <Alert>
                 <CheckCircle2 />
                 <AlertTitle>{t("doneTitle")}</AlertTitle>
@@ -406,10 +483,15 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
                 })}
               </p>
             )}
-            {fields.data.duplicates === null ? (
+            {!repeat && fields.data.duplicates === null ? (
               <p className="text-muted-foreground text-sm">{t("duplicates_none")}</p>
             ) : null}
-            <ReviewTable type={type} results={ordered} fields={fields.data.fields} />
+            <ReviewTable
+              recordIds={idIndex >= 0 && file ? file.rows.map((row) => row[idIndex] ?? "") : undefined}
+              type={type}
+              results={ordered}
+              fields={fields.data.fields}
+            />
             {runId && !finished && !busy ? (
               <p className="text-muted-foreground text-xs">{t("closeNote")}</p>
             ) : null}
@@ -436,7 +518,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
               </Button>
               <Button
                 type="button"
-                disabled={!file || busy || !fields.data}
+                disabled={!file || busy || !fields.data || (repeat && !source)}
                 onClick={() => fields.data && toMapping(fields.data)}
               >
                 <FileUp />
@@ -482,9 +564,9 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
                 <Download />
                 {t("downloadErrors")}
               </Button>
-              {!finished && !busy && pending.length > 0 ? (
+              {!finished && !busy ? (
                 <Button type="button" onClick={() => void runImport()}>
-                  {t("retry", { count: format.number(pending.length) })}
+                  {pending.length ? t("retry", { count: format.number(pending.length) }) : t("retryFinish")}
                 </Button>
               ) : null}
               <Button

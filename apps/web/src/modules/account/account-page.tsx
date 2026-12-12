@@ -1,3 +1,4 @@
+import { AppLinksCard } from "../switcher/switch-page";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Page, PageHeader } from "@meldgrove/ui/page";
@@ -9,6 +10,7 @@ import { useT } from "@/i18n";
 import { REPOSITORY_URL } from "@/lib/repository";
 import { useSavedTheme } from "./api";
 import { accountMessages, securityMessages } from "./messages";
+import { AppointmentArchiveCard } from "../appointments/archive";
 import { ProfileForm } from "./components/profile-form";
 import { PreferencesForm } from "./components/preferences-form";
 import { PasswordForm } from "./components/password-form";
@@ -55,6 +57,7 @@ function SecurityTab() {
         </>
       ) : null}
       <HubConnectionsCard />
+      <AppLinksCard />
       <Section title={t("sessions")} description={t("sessionsText")}>
         <SessionsSection />
       </Section>
@@ -100,10 +103,11 @@ export function AccountPage(props: { tab: AccountTab }) {
           <TabsTrigger value="preferences">{t("preferences")}</TabsTrigger>
           <TabsTrigger value="security">{t("security")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="profile" className="mt-4">
+        <TabsContent value="profile" className="mt-4 space-y-4">
           <Section title={t("profile")}>
             <ProfileForm />
           </Section>
+          <AppointmentArchiveCard />
         </TabsContent>
         <TabsContent value="preferences" className="mt-4">
           <PreferencesTab />

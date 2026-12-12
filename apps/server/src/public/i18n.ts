@@ -3,7 +3,7 @@ import { isLocale, type Locale } from "@crm/shared/locales";
 import { config } from "../config";
 
 /**
- * Translations of the public site (event pages, forms, unsubscribe) shared by
+ * Translations of the public site (forms, unsubscribe) shared by
  * every module. Module-specific texts may live next to the module; common
  * words, field errors and notices belong here. German must have every English
  * key (checked by TypeScript). Placeholders: `{name}`.
@@ -168,7 +168,7 @@ export function resolvePublicLocale(input: {
 
 /**
  * The language of a public page: `?lang=en|de`, then the browser's
- * Accept-Language, then `fallback` (e.g. the event's or form's language;
+ * Accept-Language, then `fallback` (e.g. the form's language;
  * default DEFAULT_LOCALE).
  */
 export function negotiateLocale(c: Context, fallback?: Locale | string | null): Locale {

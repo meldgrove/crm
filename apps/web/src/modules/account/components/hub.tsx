@@ -54,7 +54,7 @@ export function HubConsentPage({ requestId }: { requestId: string }) {
             </div>
           </dl>
           <div className="grid gap-2 text-sm">
-            <p>{t("permission")}</p>
+            <p>{t(consent.data.followUps ? "combined" : "permission")}</p>
             <p>{t("personal")}</p>
             <p className="text-muted-foreground">{t("duration")}</p>
           </div>
@@ -66,8 +66,11 @@ export function HubConsentPage({ requestId }: { requestId: string }) {
             >
               {t("cancel")}
             </Button>
-            <Button disabled={busy} onClick={() => decision.mutate({ proof, approve: true })}>
-              {t("allow")}
+            <Button
+              disabled={busy}
+              onClick={() => decision.mutate({ proof, approve: true, followUps: consent.data.followUps })}
+            >
+              {t(consent.data.followUps ? "allowBoth" : "allow")}
             </Button>
           </div>
         </CardContent>
@@ -108,6 +111,7 @@ export function HubConnectionsCard() {
               >
                 <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <p className="font-medium">{item.hubOrigin}</p>
+                  {item.followUps && <p className="text-sm">{t("alsoFollowUps")}</p>}
                   <p className="text-muted-foreground text-xs">
                     {t("dates", {
                       start: format.dateTime(item.createdAt),

@@ -5,10 +5,10 @@ import { actorSchema } from "./common";
 export const ACTIVITY_TYPES = [
   "note",
   "call",
+  "attendance",
   "meeting",
   "email",
   "stage_change",
-  "registration",
   "form_submission",
   "mailing",
   "system",
@@ -39,6 +39,7 @@ export const activitySchema = z
     actor: actorSchema,
     /** The current principal may edit or delete it (manual entries only). */
     canEdit: z.boolean(),
+    canRetract: z.boolean().optional(),
     /**
      * The name of the record the entry belongs to when it is not the requested
      * one: a linked contact on an organization timeline (`include=contacts`).
@@ -51,7 +52,7 @@ export const activitySchema = z
 export type Activity = z.infer<typeof activitySchema>;
 
 export const activityInputSchema = z.object({
-  entityType: z.enum(["contact", "organization", "deal", "event", "meeting"]),
+  entityType: z.enum(["contact", "organization", "deal"]),
   entityId: z.uuid(),
   type: z.enum(MANUAL_ACTIVITY_TYPES),
   title: z.string().trim().max(500).nullable().optional(),

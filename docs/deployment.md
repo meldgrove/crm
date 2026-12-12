@@ -7,6 +7,8 @@ automatic updates, logs and troubleshooting. Every environment variable is
 described in [Configuration](configuration.md). To run it on Coolify
 instead, see [Coolify](coolify.md).
 
+**Before upgrading an installation with events**, [move them to Meldgrove Event](event-transfer.md). Database migration stops until the final transfer is verified.
+
 ## Requirements
 
 - **PostgreSQL 16 or later.** It is the only stateful dependency: records,
@@ -320,6 +322,39 @@ There are two ways to apply them:
 Migrations only go forward. To return to an older version, restore the
 backup you made before the upgrade.
 
+### Upgrading from appointment scheduling
+
+Before the first upgrade or when restoring a database from that period:
+
+1. Pause automatic updates. Block writes and outbound delivery, then stop
+   **all** old CRM web and worker instances. Wait for in-flight mail and
+   webhook jobs to finish. Back up the entire database and keys. Check a
+   restore in isolation with delivery disabled.
+2. Count old appointments (past, future, no date and deleted), participants,
+   organizations, links to deals, notes, grants and invitations. Include
+   failed and queued sends. Keep this inventory private. For example, count
+   appointments by date and deletion state with
+   `SELECT deleted_at IS NOT NULL, start_at >= now(), count(*) FROM meetings GROUP BY 1, 2`.
+3. Run the new migration role alone. It locks the source tables, archives
+   appointments and their related records, checks the copies and removes
+   the old scheduling tables and queued deliveries. A locked job or an
+   ambiguous email reference aborts the transaction. Resolve the cause and
+   repeat the migration with workers stopped. Never replay a send to clear it.
+4. Repeat the count on `appointment_archive`. Compare IDs, links and grants
+   and check `SELECT kind, count(*) FROM appointment_archive_records GROUP BY kind`.
+   Confirm attachments are present. An invitation with no usable calendar UID
+   stays sealed without an appointment link. Protect both tables and dumps
+   as private data. Check that `outbound_messages` has no
+   `kind = 'meeting_invitation'` rows and there are no pending appointment jobs.
+5. Start only the upgraded web process. Verify allowed and denied access in
+   [the archive](guide/meeting-activities.md) and that contact timelines have
+   no old appointment entries. Then restart upgraded workers and restore normal
+   delivery. The new processes refuse legacy appointment data. Never restart
+   an older scheduler against a restored copy with delivery enabled.
+
+Existing invitations remain in external calendars. Inform organizers that
+they must change or cancel them there. CRM sends no updates or cancellations.
+
 ## Email
 
 The CRM sends mail through SMTP. Both places that configure it are under
@@ -330,8 +365,8 @@ The CRM sends mail through SMTP. Both places that configure it are under
   server, optionally an IMAP mailbox for logging mail, and send limits.
 - The **system email** (`system-email`): the SMTP server and sender of
   messages no email account applies to. Invitations and password links
-  before the first account exists, and any other mail (one-to-one email,
-  mailings, meeting invitations) while there is no default account.
+  before the first account exists, and any other mail (one-to-one email and
+  mailings) while there is no default account.
 
 Without either, the CRM sends nothing, not even invitations.
 
@@ -389,13 +424,15 @@ does not keep the output of `docker compose exec`:
 The exit code is 0 on success, 1 when the CRM refuses (the page's message is on
 stderr) and 2 for a wrong command or a body that is not JSON.
 
-| Setting          | Page (Administration) | Example body                                                                                                                                                                                                                                             |
-| ---------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization`   | Settings              | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam"}`                                                                                                                                                                       |
-| `system-email`   | Email accounts        | `{"smtpUrl": "smtps://crm%40example.org:<password>@smtp.example.org:465", "from": "Example Nonprofit <crm@example.org>"}`                                                                                                                                |
-| `email-accounts` | Email accounts        | `{"name": "Office", "fromName": "Example Nonprofit", "fromEmail": "office@example.org", "smtpHost": "smtp.example.org", "smtpPort": 587, "smtpSecurity": "starttls", "smtpUser": "office@example.org", "smtpPassword": "<password>", "isDefault": true}` |
-| `webhooks`       | Webhooks              | `{"name": "Automation", "url": "https://hooks.example.org/crm", "topics": ["contact.created", "contact.updated"]}`                                                                                                                                       |
+| Setting          | Page (Administration)       | Example body                                                                                                                                                                                                                                             |
+| ---------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organization`   | Settings                    | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam", "deletedContactDays": 0, "submissionDays": 0, "loggedEmailDays": 0}`                                                                                                   |
+| `system-email`   | Email accounts              | `{"smtpUrl": "smtps://crm%40example.org:<password>@smtp.example.org:465", "from": "Example Nonprofit <crm@example.org>"}`                                                                                                                                |
+| `email-accounts` | Email accounts              | `{"name": "Office", "fromName": "Example Nonprofit", "fromEmail": "office@example.org", "smtpHost": "smtp.example.org", "smtpPort": 587, "smtpSecurity": "starttls", "smtpUser": "office@example.org", "smtpPassword": "<password>", "isDefault": true}` |
+| `attendance`     | [Attendance](attendance.md) | `{"action":"event","origin":"https://event.example.org","token":"<attendance token>"}`                                                                                                                                                                   |
+| `webhooks`       | Webhooks                    | `{"name": "Automation", "url": "https://hooks.example.org/crm", "topics": ["contact.created", "contact.updated"]}`                                                                                                                                       |
 
+The [cleanup periods](guide/data-quality.md#automatic-cleanup) default to zero (off).
 The fields are those of the API
 ([OpenAPI document](api.md#openapi)). In `system-email` and
 `email-accounts`, `null` removes a saved secret. In `webhooks`,
@@ -434,9 +471,9 @@ While `BACKUP_URL` is empty, it idles.
 3. Let the backup end before the update window (`UPDATE_WINDOW`): automatic
    updates run migrations without anyone present.
 
-Keep `AUTH_SECRET` and `ENCRYPTION_KEY` apart from the backups: a restore
-needs them, the backups do not hold them, and Backups shows the names on the
-source page.
+Keep `AUTH_SECRET`, `ENCRYPTION_KEY` and `OIDC_CLIENT_SECRET` separate from backups.
+Backups lists their names on the source page. A restore needs the first two
+keys for stored credentials and the provider secret for staff sign-in.
 
 With [automatic updates](#automatic-updates), run the updater's host setup
 again once the app's folder has updater 0.2.2 or later (`git pull`): its
@@ -468,7 +505,8 @@ restore time and snapshot age without secret values.
 email logs, settings, job queue and audit log are all in PostgreSQL. Back up:
 
 1. the database, with `pg_dump`, at least daily;
-2. `.env`, or at least `AUTH_SECRET` and `ENCRYPTION_KEY`. Without them a
+2. `.env`, including the OIDC provider configuration and secret. Without
+   the original `AUTH_SECRET` and `ENCRYPTION_KEY`, a
    restored database loses stored credentials and two-factor secrets (see
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)).
    Keep them apart from the dumps.
@@ -554,6 +592,13 @@ Both may contain untested features. The confirmation pins the version
 and image digest. Neither changes automatic updates. An unavailable build
 or unsupported host cannot be selected. Keep automation off if required.
 Never downgrade a migrated database.
+
+Set `UPDATER_VERSION` in the Compose environment to select the updater
+image tag. Both Compose files keep the previous default (`0.2`) when
+unset. That default alone does not guarantee support for one-time builds.
+Keep installs off until the updater and the Linux host setup both verify
+the selected digest. Run the host setup again from the selected updater
+image. A platform hook that follows a tag cannot install one-time builds.
 
 Before upgrading an old Preview installation, pin the installed version,
 switch to Stable and turn off hooks that follow development tags. Stable

@@ -76,7 +76,12 @@ export function useUpdateActivity(entityType: string, entityId: string) {
 export function useDeleteActivity(entityType: string, entityId: string) {
   const invalidate = useInvalidate(entityType, entityId);
   return useMutation({
-    mutationFn: (activity: Activity) => api.delete<{ ok: true }>(`/activities/${activity.id}`),
+    mutationFn: (activity: Activity) =>
+      api.delete<{ ok: true }>(
+        activity.canRetract && activity.type === "meeting"
+          ? `/meeting-activities/${activity.id}`
+          : `/activities/${activity.id}`,
+      ),
     onSuccess: (_result, activity) => invalidate(activity),
   });
 }

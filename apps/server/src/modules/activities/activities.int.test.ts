@@ -7,7 +7,7 @@ import {
   auditLog,
   contactOrganizations,
   contacts,
-  events,
+  forms,
   objectGrants,
   organizations,
   webhookDeliveries,
@@ -224,27 +224,25 @@ describe("activity timeline", () => {
     const ada = await createUser();
     const bob = await createUser();
     const record = await contact({ ownerId: ada.id });
-    const [event] = await getDb()
-      .insert(events)
+    const [form] = await getDb()
+      .insert(forms)
       .values({
         title: "Private workshop",
         slug: "private-workshop",
-        startAt: new Date(),
-        timeZone: "UTC",
         ownerId: bob.id,
       })
       .returning();
     await addActivity(getDb(), {
       entityType: "contact",
       entityId: record.id,
-      type: "registration",
+      type: "form_submission",
       title: "Private workshop",
-      related: { type: "event", id: event!.id },
+      related: { type: "form", id: form!.id },
       actor: system,
     });
     const query = { entityType: "contact" as const, entityId: record.id };
     expect((await listTimeline(contextFor(ada), query)).items).toHaveLength(0);
-    await grant("event", event!.id, "user", ada.id, "read");
+    await grant("form", form!.id, "user", ada.id, "read");
     expect((await listTimeline(contextFor(ada), query)).items).toHaveLength(1);
   });
 });

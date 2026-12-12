@@ -5,7 +5,7 @@ import { convert } from "html-to-text";
  * HTML sanitizing for everything people write or receive:
  *
  * - `sanitizeRichText`: the rich-text subset of the editor (templates, email
- *   bodies, notes, event descriptions). Links: http, https and mailto; images:
+ *   bodies and notes). Links: http, https and mailto; images:
  *   https only (no data: URLs, which bloat mail and are blocked by many
  *   clients). A link whose whole target is a merge field (`{{unsubscribe.url}}`)
  *   is kept, so it can be filled in when the message is sent.

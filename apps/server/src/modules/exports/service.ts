@@ -11,15 +11,8 @@ import {
   deals,
   dealStageHistory,
   emailTemplates,
-  eventRegistrationFields,
-  eventRegistrations,
-  events,
-  eventSessions,
   formSubmissions,
   forms,
-  meetingOrganizations,
-  meetingParticipants,
-  meetings,
   organizations,
   pipelineStages,
   pipelines,
@@ -45,7 +38,7 @@ import { logger } from "../../logger";
  */
 
 export const FULL_EXPORT_FORMAT = "crm-full-export";
-export const FULL_EXPORT_VERSION = 1;
+export const FULL_EXPORT_VERSION = 2;
 
 const PAGE = 1000;
 
@@ -82,18 +75,6 @@ export const SECTIONS: Section[] = [
   { name: "deals", table: deals, keys: ["id"], omit: ["searchText"] },
   { name: "dealContacts", table: dealContacts, keys: ["id"] },
   { name: "dealStageHistory", table: dealStageHistory, keys: ["id"] },
-  { name: "meetings", table: meetings, keys: ["id"], omit: ["searchText"] },
-  { name: "meetingParticipants", table: meetingParticipants, keys: ["meetingId", "contactId"] },
-  { name: "meetingOrganizations", table: meetingOrganizations, keys: ["meetingId", "organizationId"] },
-  { name: "events", table: events, keys: ["id"], omit: ["searchText"] },
-  { name: "eventSessions", table: eventSessions, keys: ["id"] },
-  { name: "eventRegistrationFields", table: eventRegistrationFields, keys: ["id"] },
-  {
-    name: "eventRegistrations",
-    table: eventRegistrations,
-    keys: ["id"],
-    omit: ["confirmationTokenHash", "confirmationExpiresAt", "manageTokenHash"],
-  },
   { name: "forms", table: forms, keys: ["id"] },
   { name: "formSubmissions", table: formSubmissions, keys: ["id"] },
   { name: "segments", table: segments, keys: ["id"] },

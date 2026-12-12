@@ -67,10 +67,6 @@ test.describe("accessibility", () => {
       { path: "/organizations", ready: (p) => expect(p.getByRole("table")).toBeVisible() },
       { path: "/admin/users", ready: (p) => expect(p.getByRole("table")).toBeVisible() },
       { path: "/admin/api-keys", ready: (p) => expect(p.getByRole("table")).toBeVisible() },
-      {
-        path: "/meetings/new",
-        ready: (p) => expect(p.getByRole("textbox", { name: "Description" })).toBeVisible(),
-      },
       { path: "/settings", ready: (p) => expect(p.getByRole("tab", { name: "Profile" })).toBeVisible() },
       {
         path: "/settings?tab=security",

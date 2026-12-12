@@ -74,22 +74,20 @@ refuses something (no access, missing scope, invalid input, a conflict), the
 tool returns an error with the API's message, for example
 `This API key lacks the contacts:write scope [403 forbidden]`.
 
-Record types are `contact`, `organization`, `deal`, `event` and `meeting`.
+Record types are `contact`, `organization` and `deal`.
 
-| Tool                   | Does                                                                                                                                                                                           | API and scope                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `search`               | Finds records by name, title, email address or other searchable text (`q`, optional `types`, `limit`).                                                                                         | `GET /search`; the read scope of each type      |
-| `describe_record_type` | The fields of a type, custom fields included: kind, options, related type, whether they can be filtered, sorted and changed, the filter operators per field, and the create and update bodies. | `GET /metadata/{type}/fields`; `metadata:read`  |
-| `list_records`         | A list with search, a filter (`FilterState`), sort, columns and pages, like the list views of the app.                                                                                         | `GET /{records}`; `<type>:read`                 |
-| `get_record`           | One record with its links, owner, team, version and your access level.                                                                                                                         | `GET /{records}/{id}`; `<type>:read`            |
-| `create_record`        | Creates a record from `data` (the create body of the type).                                                                                                                                    | `POST /{records}`; `<type>:write`               |
-| `update_record`        | Changes the fields in `data`; send `version` to detect concurrent changes.                                                                                                                     | `PATCH /{records}/{id}`; `<type>:write`         |
-| `list_activities`      | A record's timeline, newest first, with a `cursor` for older entries and optional `types`.                                                                                                     | `GET /activities`; `activities:read`            |
-| `add_note`             | Adds a note or a call (`kind`) with a plain-text `body` to a record's timeline.                                                                                                                | `POST /activities`; `activities:write`          |
-| `list_pipelines`       | Deal pipelines with their stages.                                                                                                                                                              | `GET /pipelines`                                |
-| `move_deal`            | Moves a deal to another stage (`dealId`, `stageId`, optional `pipelineId` and `version`).                                                                                                      | `POST /deals/{id}/move`; `deals:write`          |
-| `list_events`          | Events you may read, with status, dates, place and registration numbers (`q`, `status`, `upcoming`, pages).                                                                                    | `GET /events`; `events:read`                    |
-| `list_registrations`   | The registrations of an event (`eventId`, optional `status` and `q`).                                                                                                                          | `GET /events/{id}/registrations`; `events:read` |
+| Tool                   | Does                                                                                                                                                                                           | API and scope                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `search`               | Finds records by name, title, email address or other searchable text (`q`, optional `types`, `limit`).                                                                                         | `GET /search`; the read scope of each type     |
+| `describe_record_type` | The fields of a type, custom fields included: kind, options, related type, whether they can be filtered, sorted and changed, the filter operators per field, and the create and update bodies. | `GET /metadata/{type}/fields`; `metadata:read` |
+| `list_records`         | A list with search, a filter (`FilterState`), sort, columns and pages, like the list views of the app.                                                                                         | `GET /{records}`; `<type>:read`                |
+| `get_record`           | One record with its links, owner, team, version and your access level.                                                                                                                         | `GET /{records}/{id}`; `<type>:read`           |
+| `create_record`        | Creates a record from `data` (the create body of the type).                                                                                                                                    | `POST /{records}`; `<type>:write`              |
+| `update_record`        | Changes the fields in `data`; send `version` to detect concurrent changes.                                                                                                                     | `PATCH /{records}/{id}`; `<type>:write`        |
+| `list_activities`      | A record's timeline, newest first, with a `cursor` for older entries and optional `types`.                                                                                                     | `GET /activities`; `activities:read`           |
+| `add_note`             | Adds a note or a call (`kind`) with a plain-text `body` to a record's timeline.                                                                                                                | `POST /activities`; `activities:write`         |
+| `list_pipelines`       | Deal pipelines with their stages.                                                                                                                                                              | `GET /pipelines`                               |
+| `move_deal`            | Moves a deal to another stage (`dealId`, `stageId`, optional `pipelineId` and `version`).                                                                                                      | `POST /deals/{id}/move`; `deals:write`         |
 
 `create_record`, `update_record`, `add_note` and `move_deal` take an optional
 `idempotencyKey`: an agent that retries a call with the same key gets the
@@ -100,8 +98,7 @@ under `customFields` by key; keys written as `custom.<key>` are moved there.
 The server's instructions tell the agent to call `describe_record_type`
 before filtering or writing, and to send the version it read with changes.
 
-For anything the tools do not cover (for example registering a contact for
-an event), use the REST API directly with the same key.
+For anything the tools do not cover (for example creating a form), use the REST API directly with the same key.
 
 ## Rate limits
 

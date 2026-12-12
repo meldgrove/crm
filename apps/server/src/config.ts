@@ -40,7 +40,7 @@ const schema = z
           "Use the exact HTTPS origin without a trailing slash, credentials, path, query or fragment",
         ),
     ),
-    /** Optional separate URL for public event and form pages. Defaults to APP_URL. */
+    /** Optional separate URL for public form pages. Defaults to APP_URL. */
     PUBLIC_URL: optional(z.url()),
     APP_NAME: withDefault(z.string().min(1).max(100), "Meldgrove CRM"),
     DATABASE_URL: z.string().min(1),

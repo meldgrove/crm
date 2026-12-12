@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { DuplicateRule, ImportField, ImportFormat, ImportType } from "@crm/shared/api/imports";
+import type { DuplicateRule, ImportFormat, ImportType } from "@crm/shared/api/imports";
 import type { ServiceContext } from "../../core/context";
 import type { DbOrTx } from "../../db/client";
 import type { ResolvedField } from "../../records/fields";
@@ -12,9 +12,6 @@ import type { ResolvedField } from "../../records/fields";
  * the write API applies: validation, custom fields, field permissions,
  * tags, search text, audit, timeline and webhooks.
  */
-
-/** A mappable field: the shared descriptor plus what the server needs to read it. */
-export type FieldSpec = ImportField & { resolved: ResolvedField };
 
 /** Identifies a record for duplicate checks, e.g. `email:ada@example.org`. */
 export type DuplicateKey = { key: string; rule: DuplicateRule; value: string };
@@ -34,7 +31,7 @@ export type RawInput = { ok: true; input: Record<string, unknown> } | { ok: fals
  * Members are methods so an adapter of any input type is also an
  * `ImportAdapter` (the service passes each adapter only its own inputs).
  */
-export type ImportAdapter<Input = unknown, State = unknown> = {
+export type ImportAdapter<Input = Record<string, unknown>, State = unknown> = {
   type: ImportType;
   /** How duplicates are found, or null when the type has none. */
   duplicates: DuplicateRule | null;
@@ -52,13 +49,13 @@ export type ImportAdapter<Input = unknown, State = unknown> = {
   /** Loads what `toInput` needs once per batch (e.g. pipelines and stages). */
   prepare?(db: DbOrTx): Promise<State>;
   /** The create input of a row (custom field values under `customFields`), before validation. */
-  toInput(values: RowValues, state: State): RawInput;
+  toInput(values: RowValues, state: State, currentDeal?: { pipelineId: string; stageId: string }): RawInput;
   /** The field id a validation error path (zod path or service field key) belongs to. */
   fieldOfPath?(path: string): string;
   /** Normalized keys that identify the record (none: never a duplicate). */
-  keys(input: Input): DuplicateKey[];
+  keys(input: Partial<Input>): DuplicateKey[];
   /** An active record matching one of the keys. */
-  findExisting(db: DbOrTx, keys: DuplicateKey[]): Promise<ExistingMatch | null>;
+  findExisting(db: DbOrTx, keys: DuplicateKey[], exceptId?: string): Promise<ExistingMatch | null>;
   /** Creates the record through the type's service; returns its id. */
   create(ctx: ServiceContext, input: Input): Promise<string>;
 };

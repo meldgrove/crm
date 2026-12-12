@@ -223,8 +223,12 @@ export const hubMessages = defineMessages({
     destination: "Hub requesting access",
     permission:
       "Hub can search the first and last names of contacts you can read. It gets up to ten names and contact links per search. It cannot change records or read notes or email addresses.",
-    personal: "If you approve an AI app separately in Hub, it can also request these results.",
+    personal: "If you approve an AI app separately in Hub, it can request contact lookup results only.",
     duration: "Access lasts up to 30 days. Revoke it anytime in Account settings → Security.",
+    combined:
+      "Hub can look up contact names and links, see the next action, date and record name on contacts, organizations and deals you own, and complete or reschedule those actions.",
+    allowBoth: "Allow lookup and follow-ups",
+    alsoFollowUps: "Can also view, complete and reschedule your follow-ups.",
     allow: "Allow contact lookup",
     cancel: "Decline",
     expired: "This request is no longer available. Start a new connection in Hub.",
@@ -241,9 +245,14 @@ export const hubMessages = defineMessages({
     destination: "Hub, der Zugriff anfragt",
     permission:
       "Hub darf in den Vor- und Nachnamen der für dich sichtbaren Kontakte suchen. Jede Suche liefert bis zu zehn Namen und Kontaktlinks. Hub kann keine Daten ändern und keine Notizen oder E-Mail-Adressen lesen.",
-    personal: "Wenn du im Hub eine KI-App gesondert freigibst, kann sie diese Ergebnisse ebenfalls abrufen.",
+    personal:
+      "Wenn du im Hub eine KI-App gesondert freigibst, kann sie nur die Ergebnisse der Kontaktsuche abrufen.",
     duration:
       "Der Zugriff gilt für bis zu 30 Tage. Du kannst ihn jederzeit unter Kontoeinstellungen → Sicherheit entziehen.",
+    combined:
+      "Hub darf Namen und Links von Kontakten suchen. Bei deinen eigenen Kontakten, Organisationen und Deals sieht Hub den Namen, den nächsten Schritt und das Datum. Hub darf diese Schritte erledigen oder verschieben.",
+    allowBoth: "Suche und Wiedervorlagen erlauben",
+    alsoFollowUps: "Darf auch deine Wiedervorlagen lesen, erledigen und verschieben.",
     allow: "Kontaktsuche erlauben",
     cancel: "Ablehnen",
     expired: "Diese Anfrage ist nicht mehr verfügbar. Starte im Hub eine neue Verbindung.",

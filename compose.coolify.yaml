@@ -68,7 +68,7 @@ services:
   # deploy link when the tag in CRM_VERSION points to a new image: the tag
   # decides what installs, so admins cannot choose the channel in the CRM.
   updater:
-    image: ghcr.io/meldgrove/updater:0.2
+    image: ghcr.io/meldgrove/updater:${UPDATER_VERSION:-0.2}
     pull_policy: always
     restart: unless-stopped
     environment:
@@ -108,7 +108,7 @@ services:
       APP_NAME: crm
       APP_IMAGE: *image
       # Settings a restore needs that are not in the backup (names only).
-      APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY
+      APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET
 
 volumes:
   updater:

@@ -206,8 +206,12 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
   );
 
   const [first, ...rest] = recipients.filter((recipient) => recipient.role === "to");
-  const id = await ctx.db.transaction((tx) =>
-    queueMessage(tx, {
+  const id = await ctx.db.transaction(async (tx) => {
+    // The outbox holds JSON contact links without a foreign key.
+    for (const recipient of recipients) {
+      if (recipient.contactId) await requireAccess(ctx, "contact", recipient.contactId, "read", tx, true);
+    }
+    return queueMessage(tx, {
       kind: "one_to_one",
       to: { email: first!.email, name: first!.name },
       toMore: rest.map(({ email, name }) => ({ email, name })),
@@ -228,8 +232,8 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
       replyTo: sender.account?.replyTo ? null : (user?.email ?? null),
       inReplyTo,
       templateId: input.templateId ?? null,
-    }),
-  );
+    });
+  });
   return {
     id,
     status: "queued",

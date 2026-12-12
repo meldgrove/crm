@@ -59,7 +59,7 @@ sessions: [Users and access](users-and-access.md).
 ## Properties
 
 **Administration → Properties** holds the custom fields of contacts,
-organizations, deals and events (meetings have none).
+organizations and deals.
 
 - **New property** adds a field: text, long text, number, currency, date,
   date and time, select, multi-select, checkbox, email, phone or URL. Mark it
@@ -115,10 +115,9 @@ set on the server, without a browser: see the
 
 - organization name, default time zone, currency and language;
 - **brand color**, **logo URL** and **privacy policy URL** for the public
-  pages (event registration, forms, unsubscribe); the brand color also
+  pages (forms, unsubscribe); the brand color also
   colors the buttons of system emails;
 - the **email signature** added to emails sent from the CRM;
-- whether published events appear on the **public events page**;
 - whether logged emails **create contacts** for unknown addresses;
 - **Require two-factor authentication** for everyone who signs in with a
   password.
@@ -144,10 +143,10 @@ revoke keys you no longer use.
 
 ## Import and export
 
-**Administration → Import & export** imports contacts, organizations and
-deals from CSV files (with a review step before anything is saved), shows
-the import history, and downloads a full export of all data as one JSON
-file. See [Import and export](guide/import-export.md).
+In **Administration → Import & export**, you can [copy contacts and companies
+from HubSpot](guide/import-export.md#importing-from-hubspot), import contacts,
+organizations and deals from CSV files, review import results and download
+a [full JSON export](guide/import-export.md#full-export).
 
 The full export contains every record's personal data. Store it only where
 your organization allows.

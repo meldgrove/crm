@@ -3,7 +3,8 @@ import type { Runner } from "graphile-worker";
 import { config } from "./config";
 import { logger } from "./logger";
 import { closeDb, getDb } from "./db/client";
-import { runAllMigrations } from "./db/migrate";
+import { assertAppointmentsArchived } from "./db/appointment-guard";
+import { assertEventTransferComplete, runAllMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
 import { startWorker } from "./jobs/worker";
 import { sealWebhookUrls } from "./modules/webhooks/url";
@@ -20,12 +21,13 @@ async function main() {
   const settings = config();
   startErrorReporting();
   const role = settings.APP_ROLE;
+  if (role === "migrate" || settings.RUN_MIGRATIONS) await runAllMigrations();
+  await assertAppointmentsArchived();
+  await assertEventTransferComplete();
   if (role === "migrate") {
-    await runAllMigrations();
     await closeDb();
     return;
   }
-  if (settings.RUN_MIGRATIONS) await runAllMigrations();
   let runner: Runner | undefined;
   let server: ReturnType<typeof serve> | undefined;
   if (role === "all" || role === "worker") {

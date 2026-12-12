@@ -23,6 +23,7 @@ import { audit, diff } from "../../core/audit";
 import { emitEvent } from "../../core/events";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { fieldError, forbidden, notFound, validationError } from "../../http/errors";
+import { attendanceRows } from "../attendance/timeline";
 
 type ActivityRow = typeof activities.$inferSelect;
 
@@ -137,6 +138,15 @@ export async function listTimeline(ctx: ServiceContext, query: TimelineQuery): P
     .orderBy(desc(activities.occurredAt), desc(activities.id))
     .limit(TIMELINE_PAGE_SIZE + 1);
 
+  if (query.entityType === "contact" && (types.length === 0 || types.includes("attendance"))) {
+    const imported = await attendanceRows(ctx, query.entityId, position);
+    if (imported.length) {
+      rows.push(...imported);
+      rows.sort((a, b) =>
+        a.position === b.position ? b.id.localeCompare(a.id) : a.position > b.position ? -1 : 1,
+      );
+    }
+  }
   const page = rows.slice(0, TIMELINE_PAGE_SIZE);
   const last = page.at(-1);
   const nextCursor =
@@ -174,7 +184,17 @@ export async function listTimeline(ctx: ServiceContext, query: TimelineQuery): P
     items: page.map(({ position: _position, ...row }) => {
       const own = row.entityType === query.entityType && row.entityId === query.entityId;
       return own
-        ? toActivity(row, mayEdit(ctx.principal, row, level))
+        ? {
+            ...toActivity(row, mayEdit(ctx.principal, row, level)),
+            ...(row.type === "meeting" &&
+            row.entityType === "contact" &&
+            ["manual", "hub", "calendar"].includes(String(row.metadata?.source)) &&
+            ctx.principal.kind === "user" &&
+            ctx.principal.role !== "viewer" &&
+            (levelAtLeast(level, "manage") || (isAuthor(ctx.principal, row) && levelAtLeast(level, "write")))
+              ? { canRetract: true }
+              : {}),
+          }
         : toActivity(
             row,
             mayEdit(ctx.principal, row, levels.get(row.entityId) ?? null),
@@ -208,7 +228,7 @@ export async function createActivity(ctx: ServiceContext, input: ActivityInput):
   const body = cleanText(input.body);
   requireContent(title, body);
   return ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, input.entityType, input.entityId, "write", tx);
+    await requireAccess(ctx, input.entityType, input.entityId, "write", tx, true);
     const id = await addActivity(tx, {
       entityType: input.entityType,
       entityId: input.entityId,

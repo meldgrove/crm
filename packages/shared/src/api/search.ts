@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const SEARCH_TYPES = ["contact", "organization", "deal", "event", "meeting", "segment"] as const;
+export const SEARCH_TYPES = ["contact", "organization", "deal", "segment"] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 
 export const searchResultSchema = z

@@ -1,4 +1,4 @@
-import { and, isNull, sql } from "drizzle-orm";
+import { and, isNull, ne, sql } from "drizzle-orm";
 import { organizationCreateSchema, type OrganizationCreate } from "@crm/shared/api/organizations";
 import { organizations } from "../../db/schema";
 import { param } from "../../records/sql";
@@ -26,11 +26,11 @@ export const organizationAdapter: ImportAdapter<OrganizationCreate> = {
   },
 
   keys(input) {
-    const name = input.name.trim().replace(/\s+/g, " ");
+    const name = (input.name ?? "").trim().replace(/\s+/g, " ");
     return name ? [{ key: `name:${nameKey(name)}`, rule: "name", value: name }] : [];
   },
 
-  async findExisting(db, keys) {
+  async findExisting(db, keys, exceptId) {
     const [key] = keys;
     if (!key) return null;
     const [row] = await db
@@ -39,6 +39,7 @@ export const organizationAdapter: ImportAdapter<OrganizationCreate> = {
       .where(
         and(
           isNull(organizations.deletedAt),
+          exceptId ? ne(organizations.id, exceptId) : undefined,
           sql`lower(regexp_replace(btrim(${organizations.name}), '\\s+', ' ', 'g')) = ${param.text(nameKey(key.value))}`,
         ),
       )

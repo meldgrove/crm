@@ -6,8 +6,6 @@ const PATHS: Record<string, string> = {
   contact: "contacts",
   organization: "organizations",
   deal: "deals",
-  meeting: "meetings",
-  event: "events",
   form: "forms",
   mailing: "mailings",
   segment: "segments",

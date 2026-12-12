@@ -176,8 +176,7 @@ export const emailContacts = pgTable(
 export type MailingAudience =
   | { kind: "contacts"; contactIds: string[] }
   | { kind: "segment"; segmentId: string }
-  | { kind: "filter"; filters: FilterState }
-  | { kind: "event"; eventId: string; statuses: string[] };
+  | { kind: "filter"; filters: FilterState };
 
 /** A bulk email to many contacts. */
 export const mailings = pgTable(
@@ -205,8 +204,6 @@ export const mailings = pgTable(
     bouncedCount: integer("bounced_count").notNull().default(0),
     openedCount: integer("opened_count").notNull().default(0),
     clickedCount: integer("clicked_count").notNull().default(0),
-    /** Set when an event email schedule created this mailing. */
-    eventId: uuid("event_id"),
     ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
     teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
     /**

@@ -1,9 +1,10 @@
+import { attendanceLinksSchema } from "@crm/shared/api/attendance";
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRightLeft,
-  CalendarCheck,
   CalendarClock,
+  CalendarCheck,
   ClipboardList,
   Info,
   Mail,
@@ -46,10 +47,10 @@ import { submitOnModEnter } from "./activity-composer";
 export const ACTIVITY_ICONS: Record<ActivityType, LucideIcon> = {
   note: StickyNote,
   call: Phone,
+  attendance: CalendarCheck,
   meeting: CalendarClock,
   email: Mail,
   stage_change: ArrowRightLeft,
-  registration: CalendarCheck,
   form_submission: ClipboardList,
   mailing: Send,
   system: Info,
@@ -57,22 +58,18 @@ export const ACTIVITY_ICONS: Record<ActivityType, LucideIcon> = {
 
 const OPEN_LABELS = {
   email: "open_email",
-  event: "open_event",
   form: "open_form",
   mailing: "open_mailing",
-  meeting: "open_meeting",
   deal: "open_deal",
   contact: "open_contact",
   organization: "open_organization",
   segment: "open_segment",
 } as const;
 
-/** Metadata ids that point to a page when `related` names something else (e.g. a registration). */
+/** Metadata ids that point to a page when `related` names something else. */
 const METADATA_LINKS = [
-  ["eventId", "event"],
   ["formId", "form"],
   ["mailingId", "mailing"],
-  ["meetingId", "meeting"],
   ["dealId", "deal"],
 ] as const;
 
@@ -121,15 +118,12 @@ const KNOWN_KEYS = [
 ] as const;
 type KnownKey = (typeof KNOWN_KEYS)[number];
 
-/** Values of those keys that have a translation (registration and email statuses, …). */
+/** Values of those keys that have a translation (email statuses, …). */
 const KNOWN_VALUES = {
+  source: ["manual", "hub", "calendar"],
   status: [
     "pending",
-    "registered",
-    "waitlisted",
     "cancelled",
-    "attended",
-    "no_show",
     "queued",
     "sent",
     "failed",
@@ -312,6 +306,8 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
     (activity.type === "email" ? subject || t("noSubject") : activity.body ? null : typeLabel);
   const link = relatedLink(activity, owner);
   const details = metadataDetails(activity.metadata);
+  const links =
+    activity.type === "attendance" ? attendanceLinksSchema.safeParse(activity.metadata.sources) : null;
   const foreign = activity.entityType !== owner.entityType || activity.entityId !== owner.entityId;
   const foreignHref = foreign ? entityPath(activity.entityType, activity.entityId) : null;
 
@@ -337,6 +333,19 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
                   <time dateTime={activity.occurredAt} title={formatter.dateTime(activity.occurredAt)}>
                     {formatter.time(activity.occurredAt)}
                   </time>
+                  {links?.success
+                    ? links.data.map((source) => (
+                        <a
+                          key={source.provider}
+                          className="text-primary underline-offset-4 hover:underline"
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {t(source.provider === "event" ? "eventProvider" : "zoomProvider")}
+                        </a>
+                      ))
+                    : null}
                   {activity.actor.label ? (
                     <>
                       <span aria-hidden>·</span>
@@ -367,6 +376,8 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
                   </Button>
                   <DeleteButton activity={activity} owner={owner} />
                 </div>
+              ) : activity.canRetract ? (
+                <DeleteButton activity={activity} owner={owner} />
               ) : null}
             </div>
             {activity.body ? (

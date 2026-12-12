@@ -1,10 +1,10 @@
+import { routes as switcherRoutes } from "./switcher/routes";
 import type { AnyRoute } from "@tanstack/react-router";
+import { routes as attendance } from "./attendance/routes";
 import { routes as home } from "./home/routes";
 import { routes as contacts } from "./contacts/routes";
 import { routes as organizations } from "./organizations/routes";
 import { routes as deals } from "./deals/routes";
-import { routes as meetings } from "./meetings/routes";
-import { routes as events } from "./events/routes";
 import { routes as forms } from "./forms/routes";
 import { routes as segments } from "./segments/routes";
 import { routes as mailings } from "./mailings/routes";
@@ -19,12 +19,12 @@ import { publicRoutes as adminPublic } from "./admin/routes";
 
 /** Routes of every module inside the signed-in app. Add new modules here. */
 export const appRoutes: AnyRoute[] = [
+  ...switcherRoutes,
   ...home,
+  ...attendance,
   ...contacts,
   ...organizations,
   ...deals,
-  ...meetings,
-  ...events,
   ...forms,
   ...segments,
   ...mailings,

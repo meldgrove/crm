@@ -3,7 +3,6 @@ import { bodyLimit } from "hono/body-limit";
 import type { AppEnv } from "../http/env";
 import { getDb } from "../db/client";
 import { consumeRateLimit } from "../http/rate-limit";
-import eventPages from "../modules/events/public";
 import formPages from "../modules/forms/public";
 import emailPages from "../modules/emails/public";
 import mailingPages from "../modules/mailings/public";
@@ -28,7 +27,7 @@ captchaRoutes.get(CAPTCHA_REFRESH_PATH, async (c) => {
 });
 
 /**
- * The public site: event pages and registration, forms, unsubscribe. Server
+ * The public site: forms, unsubscribe. Server
  * rendered with hono/jsx (src/public/layout.tsx), usable without JavaScript.
  * Shared building blocks: i18n.ts (languages), brand.ts, fields.tsx,
  * captcha.ts, intake.ts; see docs/public-pages.md.
@@ -45,7 +44,6 @@ export function publicSite() {
   );
   site.route("/", publicAssets);
   site.route("/", captchaRoutes);
-  site.route("/", eventPages);
   site.route("/", formPages);
   site.route("/", emailPages);
   site.route("/", mailingPages);

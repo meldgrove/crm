@@ -56,8 +56,7 @@ the message.
 
 The **System email** card under **Administration → Email accounts** holds the
 mail server of every message no account applies to: invitations and password
-links before the first account exists, and one-to-one email, mailings and
-meeting invitations while there is no default account.
+links before the first account exists, and one-to-one email and mailings while there is no default account.
 
 | Field    | Meaning                                                                                                                                                                                                                                                                                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -159,8 +158,6 @@ field. Spaces inside the braces are allowed (`{{ contact.firstName }}`).
 | `{{sender.email}}`        | The address of the person sending               |
 | `{{sender.organization}}` | The name of the organization that runs the CRM  |
 | `{{unsubscribe.url}}`     | The recipient's unsubscribe link                |
-
-Other modules add namespaces, for example `event.*` for event emails.
 
 - A field without a value (a contact without a salutation) becomes empty.
   The organization name is also empty if the sender cannot read the organization.

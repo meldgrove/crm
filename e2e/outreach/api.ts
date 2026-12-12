@@ -47,44 +47,6 @@ export function createContact(
   return api<Contact>(page, "POST", "/contacts", data);
 }
 
-export type EventRecord = { id: string; slug: string; title: string; publicUrl: string; version: number };
-
-/** A published event next year (in Amsterdam time) with one required choice question. */
-export async function createPublishedEvent(
-  page: Page,
-  options: {
-    title: string;
-    capacity?: number | null;
-    waitlistEnabled?: boolean;
-    requireConfirmation?: boolean;
-    locale?: "en" | "de";
-  },
-): Promise<EventRecord> {
-  const event = await api<EventRecord>(page, "POST", "/events", {
-    title: options.title,
-    startAt: "2027-06-12T08:00:00Z",
-    endAt: "2027-06-12T15:00:00Z",
-    timeZone: "Europe/Amsterdam",
-    locationName: "Community hall",
-    capacity: options.capacity ?? null,
-    waitlistEnabled: options.waitlistEnabled ?? true,
-    requireConfirmation: options.requireConfirmation ?? true,
-    locale: options.locale ?? "en",
-  });
-  await api(page, "POST", `/events/${event.id}/registration-fields`, {
-    label: "Which workshop?",
-    key: "workshop",
-    type: "select",
-    isRequired: true,
-    options: [
-      { value: "gardening", label: "Gardening" },
-      { value: "cooking", label: "Cooking" },
-    ],
-  });
-  await api(page, "POST", `/events/${event.id}/publish`, {});
-  return event;
-}
-
 /** The wall-clock time in a zone as a datetime-local value, `minutes` from now. */
 export function wallTime(timeZone: string, minutes = 0): string {
   const parts = new Intl.DateTimeFormat("en-CA", {

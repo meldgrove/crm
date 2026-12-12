@@ -4,9 +4,8 @@ import { requireScope, type ServiceContext } from "../../core/context";
 import { forbidden } from "../../http/errors";
 
 /**
- * Who may send mail to many contacts at once: a mailing, or an event email to
- * a segment. Managers and administrators; API keys with the manager role also
- * need `mailings:write` and `contacts:read`.
+ * Managers and administrators can send mail to many contacts. API keys
+ * with the manager role also need `mailings:write` and `contacts:read`.
  */
 export function maySendMailings(principal: Principal): boolean {
   return roleAtLeast(principal.role, "manager");

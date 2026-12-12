@@ -325,6 +325,16 @@ export const colorMessages = defineMessages({
 export const settingsMessages = defineMessages({
   en: {
     title: "Settings",
+    retention: "Automatic cleanup",
+    retentionHint:
+      "Enter the number of days to keep each category. Leave blank or enter 0 to keep it. Cleanup runs nightly and includes existing data.",
+    deletedContactDays: "Contacts after deletion (days)",
+    submissionDays: "Form answers after submission (days)",
+    loggedEmailDays: "Individual logged emails after the message date (days)",
+    retentionScope:
+      "Contact cleanup also erases personal history, individual messages and answers that created the contact, regardless of age. Shared messages and opt-outs remain. Audit and backup retention are separate.",
+    retentionConfirm: "I understand that nightly cleanup permanently deletes the affected data.",
+    totals: "Anonymized activities by year and type",
     description: "Defaults and branding of the organization. People can change their own preferences.",
     organization: "Organization",
     organizationName: "Organization name",
@@ -341,14 +351,12 @@ export const settingsMessages = defineMessages({
     logoUrl: "Logo URL",
     logoHint: "An https address of an image. Shown on public pages and in emails.",
     privacyUrl: "Privacy policy URL",
-    privacyHint: "Linked from public forms and registration pages.",
+    privacyHint: "Linked from public forms.",
     signature: "Email signature",
     signatureHint:
       "HTML appended to emails sent from the CRM. Scripts and unsafe content are removed when saving.",
     signaturePreview: "Signature preview",
     features: "Features",
-    publicEventsPage: "Public events page",
-    publicEventsPageHint: "Lists published events that are marked as listed.",
     createContactsFromEmail: "Create contacts from logged emails",
     createContactsFromEmailHint: "Unknown recipients of logged emails become contacts to review.",
     security: "Security",
@@ -366,6 +374,17 @@ export const settingsMessages = defineMessages({
   },
   de: {
     title: "Einstellungen",
+    retention: "Automatische Bereinigung",
+    retentionHint:
+      "Gib die Aufbewahrungsdauer in Tagen an. Leer oder 0 bedeutet unbegrenzt. Die nächtliche Bereinigung umfasst auch vorhandene Daten.",
+    deletedContactDays: "Kontakte nach dem Löschen (Tage)",
+    submissionDays: "Formularantworten nach Eingang (Tage)",
+    loggedEmailDays: "Einzelne protokollierte E-Mails ab Nachrichtendatum (Tage)",
+    retentionScope:
+      "Beim Entfernen von Kontakten werden auch persönliche Aktivitäten, einzelne Nachrichten und die Antworten, aus denen der Kontakt entstand, unabhängig vom Alter gelöscht. Gemeinsame Nachrichten und Abmeldungen bleiben erhalten. Für Protokolle und Backups gelten eigene Fristen.",
+    retentionConfirm:
+      "Mir ist bewusst, dass die nächtliche Bereinigung die betroffenen Daten endgültig löscht.",
+    totals: "Anonymisierte Aktivitäten nach Jahr und Typ",
     description:
       "Voreinstellungen und Erscheinungsbild der Organisation. Persönliche Vorlieben ändert jede Person selbst.",
     organization: "Organisation",
@@ -383,14 +402,12 @@ export const settingsMessages = defineMessages({
     logoUrl: "Logo-URL",
     logoHint: "Eine https-Adresse eines Bildes. Erscheint auf öffentlichen Seiten und in E-Mails.",
     privacyUrl: "URL der Datenschutzerklärung",
-    privacyHint: "Wird in öffentlichen Formularen und Anmeldeseiten verlinkt.",
+    privacyHint: "Wird in öffentlichen Formularen verlinkt.",
     signature: "E-Mail-Signatur",
     signatureHint:
       "HTML, das an E-Mails aus dem CRM angehängt wird. Skripte und unsichere Inhalte werden beim Speichern entfernt.",
     signaturePreview: "Vorschau der Signatur",
     features: "Funktionen",
-    publicEventsPage: "Öffentliche Veranstaltungsseite",
-    publicEventsPageHint: "Zeigt veröffentlichte Veranstaltungen, die als gelistet markiert sind.",
     createContactsFromEmail: "Kontakte aus protokollierten E-Mails anlegen",
     createContactsFromEmailHint:
       "Unbekannte Empfänger:innen protokollierter E-Mails werden als zu prüfende Kontakte angelegt.",

@@ -1,3 +1,4 @@
+import { retentionDays } from "@crm/shared/api/settings";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { LOCALES } from "@crm/shared/locales";
@@ -10,6 +11,9 @@ import { config } from "../config";
  * through `getSettings`; administrators change them in Admin → Settings.
  */
 export const SETTINGS = {
+  deletedContactDays: { schema: retentionDays, default: () => 0 },
+  submissionDays: { schema: retentionDays, default: () => 0 },
+  loggedEmailDays: { schema: retentionDays, default: () => 0 },
   organizationName: { schema: z.string().trim().min(1).max(200), default: () => config().APP_NAME },
   defaultCurrency: { schema: z.string().regex(/^[A-Z]{3}$/), default: () => "EUR" },
   defaultTimeZone: { schema: z.string().min(1).max(100), default: () => config().DEFAULT_TIME_ZONE },
@@ -20,8 +24,6 @@ export const SETTINGS = {
   brandColor: { schema: z.string().regex(/^#[0-9a-fA-F]{6}$/), default: () => "#2563eb" },
   logoUrl: { schema: z.url().or(z.literal("")), default: () => "" },
   privacyPolicyUrl: { schema: z.url().or(z.literal("")), default: () => "" },
-  /** Show published, listed events on the public events page. */
-  publicEventsPage: { schema: z.boolean(), default: () => true },
   /** Create contacts for unknown recipients of logged emails. */
   createContactsFromEmail: { schema: z.boolean(), default: () => true },
   /** People who sign in with a password must set up two-factor authentication. */

@@ -78,7 +78,7 @@ describe("custom fields", () => {
           body: { key: "x", label: "X", type: "text" },
         })
       ).status,
-    ).toBe(404);
+    ).toBe(422);
 
     const rename = await request("PATCH", `/api/v1/metadata/custom-fields/${created.body.id}`, {
       cookie: admin.cookie,

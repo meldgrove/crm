@@ -12,7 +12,7 @@ router.openapi(
     method: "get",
     path: "/search",
     tags: ["Search"],
-    summary: "Search contacts, organizations, deals, events, meetings and segments you can read",
+    summary: "Search contacts, organizations, deals and segments you can read",
     security: authenticated,
     request: { query: searchQuerySchema },
     responses: { 200: json(searchResponseSchema), ...errors },

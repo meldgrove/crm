@@ -24,7 +24,6 @@ export type CoreField = { label: Labels; format: FieldFormat };
 const text = { kind: "text" } as const;
 const longtext = { kind: "longtext" } as const;
 const date = { kind: "date" } as const;
-const datetime = { kind: "datetime" } as const;
 const boolean = { kind: "boolean" } as const;
 const number = { kind: "number" } as const;
 const list = { kind: "list" } as const;
@@ -112,65 +111,6 @@ export const CORE_FIELDS: Record<RecordType, Record<string, CoreField>> = {
     organizationId: field("Organization", "Organisation", ref("organization")),
     contactIds: field("Contacts", "Kontakte", refs("contact")),
     ...ownership,
-  },
-  event: {
-    title: field("Title", "Titel"),
-    slug: field("Page address", "Seitenadresse"),
-    summary: field("Summary", "Kurzbeschreibung", longtext),
-    description: field("Description", "Beschreibung", longtext),
-    eventType: field("Type", "Art"),
-    status: field("Status", "Status", {
-      kind: "enum",
-      options: {
-        draft: { en: "Draft", de: "Entwurf" },
-        published: { en: "Published", de: "Veröffentlicht" },
-        cancelled: { en: "Cancelled", de: "Abgesagt" },
-        completed: { en: "Completed", de: "Abgeschlossen" },
-      },
-    }),
-    startAt: field("Starts", "Beginn", datetime),
-    endAt: field("Ends", "Ende", datetime),
-    timeZone: field("Time zone", "Zeitzone"),
-    locale: field("Language", "Sprache"),
-    locationName: field("Venue", "Ort"),
-    locationAddress: field("Address", "Adresse"),
-    isOnline: field("Online", "Online", boolean),
-    onlineUrl: field("Online link", "Online-Link"),
-    capacity: field("Capacity", "Plätze", number),
-    registrationOpen: field("Registration open", "Anmeldung offen", boolean),
-    registrationDeadline: field("Registration deadline", "Anmeldeschluss", datetime),
-    waitlistEnabled: field("Waiting list", "Warteliste", boolean),
-    requireConfirmation: field(
-      "Confirm registrations by email",
-      "Anmeldungen per E-Mail bestätigen",
-      boolean,
-    ),
-    isListed: field("Listed publicly", "Öffentlich gelistet", boolean),
-    coverImageUrl: field("Cover image", "Titelbild"),
-    ...ownership,
-  },
-  meeting: {
-    title: field("Title", "Titel"),
-    description: field("Description", "Beschreibung", longtext),
-    status: field("Status", "Status", {
-      kind: "enum",
-      options: {
-        planned: { en: "Planned", de: "Geplant" },
-        completed: { en: "Completed", de: "Stattgefunden" },
-        cancelled: { en: "Cancelled", de: "Abgesagt" },
-      },
-    }),
-    startAt: field("Starts", "Beginn", datetime),
-    endAt: field("Ends", "Ende", datetime),
-    location: field("Location", "Ort"),
-    meetingUrl: field("Meeting link", "Link zum Termin"),
-    notes: field("Notes", "Notizen", longtext),
-    dealId: field("Deal", "Deal", ref("deal")),
-    contactIds: field("Participants", "Teilnehmende", refs("contact")),
-    participantIds: field("Participants", "Teilnehmende", refs("contact")),
-    organizationIds: field("Organizations", "Organisationen", refs("organization")),
-    ownerId: ownership.ownerId,
-    teamId: ownership.teamId,
   },
 };
 

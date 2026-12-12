@@ -1,3 +1,4 @@
+import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
 import { createRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HandCoins } from "lucide-react";
@@ -141,6 +142,15 @@ function DealPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {!record.deletedAt && (
+        <RecordFollowUp
+          key={record.id}
+          entityType="deal"
+          entityId={record.id}
+          owner={record.owner?.label ?? null}
+          canWrite={canWrite}
+        />
+      )}
       <Tabs
         value={activeTab}
         onValueChange={(next) =>
