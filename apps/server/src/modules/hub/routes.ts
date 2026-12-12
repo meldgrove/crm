@@ -1,3 +1,5 @@
+import { changeDueSchema, myFollowUpsSchema } from "@crm/shared/api/follow-ups";
+import { myFollowUps, saveFollowUp } from "../follow-ups/service";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createRoute } from "@hono/zod-openapi";
@@ -17,7 +19,15 @@ import type { AppEnv } from "../../http/env";
 import { badRequest, notFound, tooManyRequests, unauthorized } from "../../http/errors";
 import { createRouter, errors, json, jsonBody } from "../../http/openapi";
 import { consumeRateLimit, rateLimit } from "../../http/rate-limit";
-import { authorization, callback, revocation, SCOPE, tokenRequest } from "./protocol";
+import {
+  authorization,
+  callback,
+  COMBINED,
+  FOLLOW_UP_SCOPE,
+  revocation,
+  SCOPE,
+  tokenRequest,
+} from "./protocol";
 import {
   beginConsent,
   consentDetails,
@@ -55,7 +65,12 @@ oauth.get("/authorize", async (c) => {
   const result = authorization.safeParse(parameters(new URL(c.req.url).searchParams));
   if (!result.success || result.data.redirect_uri !== callback(origin))
     return c.json({ error: "invalid_request" }, 400);
-  const path = await beginConsent(origin, result.data.state, result.data.code_challenge);
+  const path = await beginConsent(
+    origin,
+    result.data.state,
+    result.data.code_challenge,
+    result.data.scope === COMBINED,
+  );
   return c.redirect(config().APP_URL + path);
 });
 oauth.post("/token", async (c) => {
@@ -93,11 +108,11 @@ const lookupErrors = {
   429: json(apiErrorSchema, "Rate limit reached"),
 };
 
-async function access(c: Context<AppEnv>) {
+async function access(c: Context<AppEnv>, needsFollowUps = false) {
   if (new URL(c.req.url).search) throw badRequest("Send contact names in the request body");
   const token = /^Bearer +(hub_at_[A-Za-z0-9_-]{43})$/i.exec(c.req.header("authorization") ?? "")?.[1];
   if (!token || c.req.header("cookie") !== undefined) throw unauthorized();
-  const principal = await lookupAccess(token);
+  const principal = await lookupAccess(token, needsFollowUps);
   const limit = await consumeRateLimit(getDb(), "hub-person:" + principal.id, 60, 60);
   if (!limit.allowed) {
     c.header("Retry-After", String(limit.retryAfterSeconds));
@@ -132,6 +147,36 @@ lookup.openapi(
   async (c) => {
     const principal = await access(c);
     return c.json({ contacts: await lookupContacts(principal, c.req.valid("json").query) }, 200);
+  },
+);
+
+const personalActions = {
+  ...delegated,
+  path: "/follow-ups",
+  security: [{ hubGrant: [FOLLOW_UP_SCOPE] }],
+};
+lookup.openapi(
+  createRoute({
+    ...personalActions,
+    method: "get",
+    summary: "List the connected person’s own follow-ups",
+    responses: { 200: json(myFollowUpsSchema), ...lookupErrors },
+  }),
+  async (c) => c.json(await myFollowUps({ db: getDb(), principal: await access(c, true) }), 200),
+);
+lookup.openapi(
+  createRoute({
+    ...personalActions,
+    method: "post",
+    summary: "Complete or reschedule one of your follow-ups",
+    request: { body: jsonBody(changeDueSchema) },
+    responses: { 200: json(okSchema), ...lookupErrors },
+  }),
+  async (c) => {
+    const principal = await access(c, true);
+    const input = c.req.valid("json");
+    await saveFollowUp({ db: getDb(), principal }, input, input);
+    return c.json({ ok: true as const }, 200);
   },
 );
 

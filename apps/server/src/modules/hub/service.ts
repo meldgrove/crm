@@ -15,7 +15,7 @@ import { getDb, type DbOrTx } from "../../db/client";
 import { contacts, hubGrants, hubRefreshTokens, hubRequests, sessions, users } from "../../db/schema";
 import { forbidden, notFound, unauthorized } from "../../http/errors";
 import type { TokenRequest } from "./protocol";
-import { callback, SCOPE } from "./protocol";
+import { callback, COMBINED, SCOPE } from "./protocol";
 
 const ACCESS_SECONDS = 300;
 const GRANT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,12 +25,13 @@ function sameInstallation(row: { hubOrigin: string; crmOrigin: string }) {
 }
 
 /** Never send OAuth state or the PKCE challenge through sign-in or the SPA. */
-export async function beginConsent(origin: string, state: string, challenge: string) {
+export async function beginConsent(origin: string, state: string, challenge: string, followUps: boolean) {
   const [pending] = await getDb()
     .insert(hubRequests)
     .values({
       hubOrigin: origin,
       crmOrigin: config().APP_URL,
+      followUps,
       state,
       challenge,
       expiresAt: new Date(Date.now() + 10 * 60_000),
@@ -51,6 +52,7 @@ export async function consentDetails(context: ServiceContext, id: string) {
   if (!pending || !sameInstallation(pending) || pending.expiresAt <= new Date()) throw notFound();
   return {
     hubOrigin: pending.hubOrigin,
+    followUps: pending.followUps,
     crmOrigin: pending.crmOrigin,
     account: { name: user.name, email: user.email },
     proof: signValue(purpose, id, pending.expiresAt),
@@ -80,6 +82,8 @@ export async function decideConsent(context: ServiceContext, input: HubDecision)
     if (!active) throw unauthorized();
     const [pending] = await tx.delete(hubRequests).where(eq(hubRequests.id, id)).returning();
     if (!pending || !sameInstallation(pending) || pending.expiresAt <= new Date()) throw notFound();
+    // A cached contact-only approval screen must never authorize writes.
+    if (input.approve && pending.followUps !== (input.followUps ?? false)) throw forbidden();
     const url = new URL(callback(pending.hubOrigin));
     url.searchParams.set("state", pending.state);
     if (!input.approve) {
@@ -91,6 +95,7 @@ export async function decideConsent(context: ServiceContext, input: HubDecision)
         .values({
           userId: user.id,
           hubOrigin: pending.hubOrigin,
+          followUps: pending.followUps,
           crmOrigin: pending.crmOrigin,
           challenge: pending.challenge,
           codeHash: sha256(code),
@@ -187,7 +192,7 @@ export async function issueTokens(input: TokenRequest) {
       access_token: access,
       expires_in: expiresIn,
       refresh_token: refresh,
-      scope: SCOPE,
+      scope: grant.followUps ? COMBINED : SCOPE,
       account,
     };
   });
@@ -208,6 +213,7 @@ export async function listConnections(context: ServiceContext) {
     .select({
       id: hubGrants.id,
       hubOrigin: hubGrants.hubOrigin,
+      followUps: hubGrants.followUps,
       createdAt: hubGrants.createdAt,
       expiresAt: hubGrants.expiresAt,
     })
@@ -244,16 +250,16 @@ export async function disconnect(context: ServiceContext, id: string) {
   });
 }
 
-/** Resolve only inside the two delegated endpoints. Never turn this bearer
+/** Resolve only inside the delegated endpoints. Never turn this bearer
  * token into an ordinary session, API key or general-purpose request context. */
-export async function lookupAccess(token: string) {
+export async function lookupAccess(token: string, needsFollowUps = false) {
   const db = getDb();
   const [grant] = await db
     .select()
     .from(hubGrants)
     .where(eq(hubGrants.accessHash, sha256(token)));
   if (!grant) throw unauthorized();
-  if (grant.revokedAt || !sameInstallation(grant)) throw forbidden();
+  if ((needsFollowUps && !grant.followUps) || grant.revokedAt || !sameInstallation(grant)) throw forbidden();
   const now = new Date();
   if (!grant.accessExpiresAt || grant.accessExpiresAt <= now || grant.expiresAt <= now) throw unauthorized();
   if (!(await eligibleAccount(db, grant.userId))) throw forbidden();

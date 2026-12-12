@@ -1,3 +1,4 @@
+import { MyFollowUpsCard } from "../follow-ups/my-follow-ups";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -382,6 +383,7 @@ export function HomePage() {
           <Stats counts={dashboard.data.counts} />
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+              <MyFollowUpsCard />
               <MyDeals deals={dashboard.data.myDeals} />
               <PipelineCard pipeline={dashboard.data.pipeline} />
               <RecentActivity activity={dashboard.data.recentActivity} />

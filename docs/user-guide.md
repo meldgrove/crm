@@ -69,7 +69,28 @@ open deals, the pipeline, recent activity and
 the records you own. In a new, empty CRM it suggests first steps.
 
 The **bell** at the top right shows notifications: records assigned to you,
-new form responses, and mailings that were sent or failed.
+follow-up reminders, new form responses, and mailings that were sent or failed.
+
+### Follow-ups
+
+After a call or meeting, open a contact, organization or deal and choose
+**Set next action** above the tabs. Enter what to do and a due date. Anyone
+with edit access can set or change the action. Everyone who can read the
+record can see it. Choose a record owner first.
+
+Each record has one next action. **Overview → My follow-ups** shows the
+ones you own, earliest first. Select one to open its record. Choose
+**Edit or reschedule** to change it or **Done** to clear it. A change of
+owner moves the follow-up to the new owner. Removing the owner keeps the
+action on the record and pauses reminders until someone owns it again.
+
+Turn on the optional bell reminder when saving an action. The worker checks
+every ten minutes from 9 AM on the due date in the current owner's CRM time
+zone. If the worker was offline or the action was added later that day, it
+can still remind the owner that day. Reading a reminder leaves the action
+open. Overdue actions stay on Overview. There are no reminder emails.
+
+[Connect Hub](hub.md) to see, complete and reschedule your own follow-ups there.
 
 ### Keyboard shortcuts
 

@@ -119,11 +119,11 @@ and are renewed while people use the CRM.
 
 ## Personal Hub connections
 
-When [Hub contact lookup](hub.md) is enabled, each person can connect Hub
-for up to 30 days. Sign-out alone leaves this access in place. To disconnect,
+With [Hub connections](hub.md) enabled, each person can approve contact lookup
+and optionally their own follow-ups for up to 30 days. Sign-out alone leaves this access in place. To disconnect,
 open **Account settings → Security → Hub connections** and choose **Revoke
 access** for the relevant connection. Each approval creates its own connection.
-Changes to teams, roles, ownership and sharing apply on the next search.
+Changes to teams, roles, ownership and sharing apply on the next request.
 
 ## Audit log
 

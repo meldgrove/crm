@@ -1,3 +1,4 @@
+import { reminderTask } from "../modules/follow-ups/tasks";
 import type { z } from "zod";
 import type { CronDefinition, TaskDefinition } from "./define";
 import { attendanceTasks, attendanceCron } from "../modules/attendance/tasks";
@@ -14,6 +15,7 @@ import { notificationTasks, notificationCron } from "../modules/notifications/ta
  * own `tasks.ts`; add new modules here.
  */
 export const TASKS = [
+  reminderTask,
   ...maintenanceTasks,
   ...attendanceTasks,
   ...emailTasks,
@@ -25,6 +27,7 @@ export const TASKS = [
 ] as const;
 
 export const CRON: CronDefinition[] = [
+  { task: reminderTask.name, match: "*/10 * * * *" },
   ...maintenanceCron,
   ...attendanceCron,
   ...emailCron,

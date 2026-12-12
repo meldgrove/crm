@@ -1,3 +1,4 @@
+import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
 import { createRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
@@ -167,6 +168,15 @@ function OrganizationPage() {
           </AlertDescription>
         </Alert>
       ) : null}
+      {!record.deletedAt && (
+        <RecordFollowUp
+          key={record.id}
+          entityType="organization"
+          entityId={record.id}
+          owner={record.owner?.label ?? null}
+          canWrite={canWrite}
+        />
+      )}
       <Tabs
         value={activeTab}
         onValueChange={(next) =>

@@ -27,6 +27,7 @@ export function useNotifications(enabled: boolean) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,
+    refetchInterval: 60_000,
     staleTime: 0,
   });
 }

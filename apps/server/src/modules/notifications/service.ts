@@ -7,8 +7,10 @@ import {
   type NotificationList,
   type NotificationListQuery,
 } from "@crm/shared/api/notifications";
-import type { DbOrTx } from "../../db/client";
-import { notifications } from "../../db/schema";
+import { RECORD_TYPES } from "@crm/shared/entities";
+import { SHAREABLE_TABLES, visibleWhere } from "../../access/records";
+import { linked } from "../follow-ups/service";
+import { followUps, notifications } from "../../db/schema";
 import { requireUser, type ServiceContext } from "../../core/context";
 import { fieldError } from "../../http/errors";
 
@@ -39,11 +41,27 @@ function toNotification(row: NotificationRow): Notification {
   };
 }
 
-async function countUnread(db: DbOrTx, userId: string): Promise<number> {
+// The revision is also the reminder's identity. Completing or replacing it
+// hides the old bell entry, even if a different action is set immediately.
+function visibleNotification(ctx: ServiceContext, userId: string) {
+  const owned = RECORD_TYPES.map((type) => {
+    const table = SHAREABLE_TABLES[type];
+    return sql`exists(select 1 from ${table} where ${linked(type)} and ${table.ownerId} = ${userId} and ${visibleWhere(ctx, type)})`;
+  });
+  return and(
+    eq(notifications.userId, userId),
+    sql`(${notifications.type} <> 'follow_up_due' or
+    exists(select 1 from ${followUps} where ${followUps.revision} = ${notifications.entityId}
+      and (${sql.join(owned, sql` or `)})))`,
+  );
+}
+
+async function countUnread(ctx: ServiceContext, userId: string): Promise<number> {
+  const db = ctx.db;
   const [row] = await db
     .select({ value: count() })
     .from(notifications)
-    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+    .where(and(visibleNotification(ctx, userId), isNull(notifications.readAt)));
   return row?.value ?? 0;
 }
 
@@ -58,12 +76,18 @@ export async function listNotifications(
   const rows = await ctx.db
     .select({
       row: notifications,
+      parentType: followUps.entityType,
+      parentId: followUps.entityId,
       position: sql<string>`to_char(${notifications.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
     })
     .from(notifications)
+    .leftJoin(
+      followUps,
+      and(eq(notifications.type, "follow_up_due"), eq(notifications.entityId, followUps.revision)),
+    )
     .where(
       and(
-        eq(notifications.userId, user.id),
+        visibleNotification(ctx, user.id),
         query.unread === "true" ? isNull(notifications.readAt) : undefined,
         position
           ? sql`(${notifications.createdAt}, ${notifications.id}) < (${position.at}::timestamptz, ${position.id}::uuid)`
@@ -75,15 +99,17 @@ export async function listNotifications(
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   return {
-    items: page.map(({ row }) => toNotification(row)),
+    items: page.map(({ row, parentType, parentId }) =>
+      toNotification(parentType && parentId ? { ...row, entityType: parentType, entityId: parentId } : row),
+    ),
     nextCursor: rows.length > limit && last ? encodeCursor(last.position, last.row.id) : null,
-    unreadCount: await countUnread(ctx.db, user.id),
+    unreadCount: await countUnread(ctx, user.id),
   };
 }
 
 export async function unreadCount(ctx: ServiceContext): Promise<{ unreadCount: number }> {
   const user = requireUser(ctx);
-  return { unreadCount: await countUnread(ctx.db, user.id) };
+  return { unreadCount: await countUnread(ctx, user.id) };
 }
 
 /** Marks some or all of the signed-in person's notifications as read. Others' ids are ignored. */
@@ -94,11 +120,11 @@ export async function markRead(ctx: ServiceContext, input: MarkRead): Promise<Ma
     .set({ readAt: new Date() })
     .where(
       and(
-        eq(notifications.userId, user.id),
+        visibleNotification(ctx, user.id),
         isNull(notifications.readAt),
         "ids" in input ? inArray(notifications.id, input.ids) : undefined,
       ),
     )
     .returning({ id: notifications.id });
-  return { updated: updated.length, unreadCount: await countUnread(ctx.db, user.id) };
+  return { updated: updated.length, unreadCount: await countUnread(ctx, user.id) };
 }
