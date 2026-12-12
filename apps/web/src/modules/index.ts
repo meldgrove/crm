@@ -1,4 +1,5 @@
 import type { AnyRoute } from "@tanstack/react-router";
+import { routes as attendance } from "./attendance/routes";
 import { routes as home } from "./home/routes";
 import { routes as contacts } from "./contacts/routes";
 import { routes as organizations } from "./organizations/routes";
@@ -19,6 +20,7 @@ import { publicRoutes as adminPublic } from "./admin/routes";
 /** Routes of every module inside the signed-in app. Add new modules here. */
 export const appRoutes: AnyRoute[] = [
   ...home,
+  ...attendance,
   ...contacts,
   ...organizations,
   ...deals,

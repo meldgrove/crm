@@ -74,7 +74,8 @@ describe("cli settings list", () => {
       "organization    not set     Meldgrove CRM; language en; time zone UTC; currency EUR\n" +
         "system-email    not set\n" +
         "email-accounts  not set     no email accounts\n" +
-        "webhooks        not set     no webhooks\n",
+        "webhooks        not set     no webhooks\n" +
+        "attendance      not set\n",
     );
     const asJson = await cli(["settings", "list", "--json"]);
     expect(JSON.parse(asJson.stdout)).toMatchObject([
@@ -82,6 +83,7 @@ describe("cli settings list", () => {
       { name: "system-email", state: "not set", hints: [] },
       { name: "email-accounts", state: "not set" },
       { name: "webhooks", state: "not set" },
+      { name: "attendance", state: "not set" },
     ]);
   });
 });
@@ -584,7 +586,7 @@ describe("the cli process", () => {
     expect(JSON.parse(applied.stdout)).toMatchObject({ hasSmtpUrl: true });
     const listed = await runProcess(["settings", "list", "--json"]);
     expect(listed.code).toBe(0);
-    expect(JSON.parse(listed.stdout)).toHaveLength(4);
+    expect(JSON.parse(listed.stdout)).toHaveLength(5);
     const refused = await runProcess(["settings", "apply", "system-email"], { stdin: "[]" });
     expect(refused).toMatchObject({ code: 1, stdout: "" });
     const unreachable = await runProcess(["settings", "list"], {
@@ -624,4 +626,20 @@ describe("the cli process", () => {
     expect(shown.stdout.length).toBeGreaterThan(150_000);
     expect((JSON.parse(shown.stdout) as { items: unknown[] }).items).toHaveLength(200);
   }, 60_000);
+});
+
+it("sets the attendance integration without printing credentials", async () => {
+  const token = "private-event-token";
+  const applied = await cli(["settings", "apply", "attendance"], {
+    action: "event",
+    origin: "https://event.example.org",
+    token,
+  });
+  expect(applied.code).toBe(0);
+  expect(applied.stdout).not.toContain(token);
+  const shown = await cli(["settings", "show", "attendance"]);
+  expect(shown.json()).toMatchObject({
+    sources: [{ provider: "event", account: "https://event.example.org" }],
+  });
+  expect(shown.stdout).not.toContain(token);
 });

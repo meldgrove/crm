@@ -1,5 +1,6 @@
 import { AppError, databaseErrorCode } from "../http/errors";
 import { logger } from "../logger";
+import { attendance } from "./attendance";
 import { emailAccounts } from "./email-accounts";
 import { UsageError, type CliIo } from "./io";
 import { organization } from "./organization";
@@ -10,7 +11,7 @@ import { staffCommand } from "./staff";
 import { webhooks } from "./webhooks";
 
 /** The settings of the admin pages. */
-export const SETTINGS: Setting[] = [organization, systemEmail, emailAccounts, webhooks];
+export const SETTINGS: Setting[] = [organization, systemEmail, emailAccounts, webhooks, attendance];
 
 const DOCS = "docs/deployment.md#settings-from-the-command-line in https://github.com/meldgrove/crm";
 

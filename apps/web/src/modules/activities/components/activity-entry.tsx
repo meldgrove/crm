@@ -1,3 +1,4 @@
+import { attendanceLinksSchema } from "@crm/shared/api/attendance";
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -46,6 +47,7 @@ import { submitOnModEnter } from "./activity-composer";
 export const ACTIVITY_ICONS: Record<ActivityType, LucideIcon> = {
   note: StickyNote,
   call: Phone,
+  attendance: CalendarCheck,
   meeting: CalendarClock,
   email: Mail,
   stage_change: ArrowRightLeft,
@@ -311,6 +313,8 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
     (activity.type === "email" ? subject || t("noSubject") : activity.body ? null : typeLabel);
   const link = relatedLink(activity, owner);
   const details = metadataDetails(activity.metadata);
+  const links =
+    activity.type === "attendance" ? attendanceLinksSchema.safeParse(activity.metadata.sources) : null;
   const foreign = activity.entityType !== owner.entityType || activity.entityId !== owner.entityId;
   const foreignHref = foreign ? entityPath(activity.entityType, activity.entityId) : null;
 
@@ -336,6 +340,19 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
                   <time dateTime={activity.occurredAt} title={formatter.dateTime(activity.occurredAt)}>
                     {formatter.time(activity.occurredAt)}
                   </time>
+                  {links?.success
+                    ? links.data.map((source) => (
+                        <a
+                          key={source.provider}
+                          className="text-primary underline-offset-4 hover:underline"
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {t(source.provider === "event" ? "eventProvider" : "zoomProvider")}
+                        </a>
+                      ))
+                    : null}
                   {activity.actor.label ? (
                     <>
                       <span aria-hidden>·</span>

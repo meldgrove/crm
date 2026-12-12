@@ -5,6 +5,7 @@ import { actorSchema } from "./common";
 export const ACTIVITY_TYPES = [
   "note",
   "call",
+  "attendance",
   "meeting",
   "email",
   "stage_change",

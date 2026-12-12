@@ -86,7 +86,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
           className="flex-wrap"
           aria-label={t("filter")}
         >
-          {ACTIVITY_TYPES.map((type) => (
+          {ACTIVITY_TYPES.filter((type) => type !== "attendance" || entityType === "contact").map((type) => (
             <ToggleGroupItem key={type} value={type}>
               {t(`type_${type}`)}
             </ToggleGroupItem>

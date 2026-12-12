@@ -215,13 +215,13 @@ function pinnedLookup(addresses: LookupAddress[]): LookupFunction {
 export type PostResult = { status: number; body: string };
 
 /**
- * POSTs a body to a resolved target. No redirects are followed (a 3xx is
+ * POSTs a body or GETs a document from a resolved target. No redirects are followed (a 3xx is
  * just a response) and at most `maxResponseBytes` of the response are read.
  */
 export function postToTarget(
   target: ResolvedTarget,
   headers: Record<string, string>,
-  body: string,
+  body: string | null,
   options: { timeoutMs?: number; maxResponseBytes?: number } = {},
 ): Promise<PostResult> {
   const timeoutMs = options.timeoutMs ?? 10_000;
@@ -232,8 +232,8 @@ export function postToTarget(
     const request = transport.request(
       target.url,
       {
-        method: "POST",
-        headers: { ...headers, "content-length": String(Buffer.byteLength(body)) },
+        method: body === null ? "GET" : "POST",
+        headers: body === null ? headers : { ...headers, "content-length": String(Buffer.byteLength(body)) },
         lookup: pinnedLookup(target.addresses),
         agent: false,
         signal: AbortSignal.timeout(timeoutMs),
@@ -274,6 +274,6 @@ export function postToTarget(
           : error,
       );
     });
-    request.end(body);
+    request.end(body ?? undefined);
   });
 }
