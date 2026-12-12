@@ -140,21 +140,11 @@ export const segmentSnapshotInputSchema = z
   .meta({ id: "SegmentSnapshotInput" });
 export type SegmentSnapshotInput = z.infer<typeof segmentSnapshotInputSchema>;
 
-/** Where a segment is used: mailings and event email schedules (those you can read). */
+/** Where a segment is used: mailings (those you can read). */
 export const segmentUsageSchema = z
   .object({
     mailings: z.array(z.object({ id: z.uuid(), name: z.string(), status: z.string() })),
-    eventSchedules: z.array(
-      z.object({
-        id: z.uuid(),
-        eventId: z.uuid(),
-        eventTitle: z.string(),
-        kind: z.string(),
-        status: z.string(),
-        scheduledAt: z.iso.datetime(),
-      }),
-    ),
-    /** Mailings and schedules that use the segment but that you can't read. */
+    /** Mailings that use the segment but that you can't read. */
     hidden: z.number().int(),
   })
   .meta({ id: "SegmentUsage" });

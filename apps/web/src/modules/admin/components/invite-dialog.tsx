@@ -25,7 +25,7 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@meldgrove/ui/input-group";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ApiError, errorMessage } from "@/lib/api";
-import { useFormatter } from "@/hooks/use-me";
+import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useInviteUser, useTeams } from "../api";
@@ -37,6 +37,7 @@ import { TeamMemberships } from "./team-memberships";
 export function InvitationLink(props: { result: InvitationResult }) {
   const t = useT(usersMessages);
   const format = useFormatter();
+  const oidc = useMe().security.oidc;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(props.result.invitationUrl);
@@ -45,6 +46,19 @@ export function InvitationLink(props: { result: InvitationResult }) {
       // Clipboard blocked: the field stays selectable.
     }
   };
+  if (oidc)
+    return (
+      <Field>
+        <FieldLabel htmlFor="account-id">{t("accountId")}</FieldLabel>
+        <Input
+          id="account-id"
+          readOnly
+          value={props.result.user.id}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+        <FieldDescription>{t("inviteOidc")}</FieldDescription>
+      </Field>
+    );
   return (
     <Field>
       <FieldLabel htmlFor="invitation-link">{t("invitationLink")}</FieldLabel>
@@ -74,6 +88,7 @@ const EMPTY = { name: "", email: "", role: "member" as Role, teams: [] as Member
 export function InviteDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useT(usersMessages);
   const tc = useT(common);
+  const oidc = useMe().security.oidc;
   const teams = useTeams();
   const invite = useInviteUser();
   const [values, setValues] = useState(EMPTY);
@@ -110,7 +125,7 @@ export function InviteDialog(props: { open: boolean; onOpenChange: (open: boolea
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("inviteTitle")}</DialogTitle>
-          <DialogDescription>{t("inviteText")}</DialogDescription>
+          <DialogDescription>{oidc ? t("inviteOidc") : t("inviteText")}</DialogDescription>
         </DialogHeader>
         {result ? (
           <>

@@ -122,7 +122,7 @@ describe("InvitationPage", () => {
     );
     await renderAt(`/invite/${TOKEN}`);
     expect(await screen.findByRole("button", { name: "Continue with Example ID" })).toBeInTheDocument();
-    expect(screen.getByText(/Sign in with Example ID using kim@example.org/)).toBeInTheDocument();
+    expect(screen.getByText(/An administrator must link your Example ID account/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   });
 

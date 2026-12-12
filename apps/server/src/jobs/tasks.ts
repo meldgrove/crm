@@ -1,10 +1,13 @@
+import { reminderTask } from "../modules/follow-ups/tasks";
+import { hubSpotTasks } from "../modules/hubspot/tasks";
+import { privacyTasks, privacyCron } from "../modules/privacy/tasks";
 import type { z } from "zod";
 import type { CronDefinition, TaskDefinition } from "./define";
+import { attendanceTasks, attendanceCron } from "../modules/attendance/tasks";
 import { maintenanceTasks, maintenanceCron } from "./maintenance";
 import { emailTasks, emailCron } from "../email/tasks";
 import { webhookTasks, webhookCron } from "../modules/webhooks/tasks";
 import { mailingTasks, mailingCron } from "../modules/mailings/tasks";
-import { eventTasks, eventCron } from "../modules/events/tasks";
 import { segmentTasks, segmentCron } from "../modules/segments/tasks";
 import { auditTasks, auditCron } from "../modules/audit/tasks";
 import { notificationTasks, notificationCron } from "../modules/notifications/tasks";
@@ -14,24 +17,29 @@ import { notificationTasks, notificationCron } from "../modules/notifications/ta
  * own `tasks.ts`; add new modules here.
  */
 export const TASKS = [
+  reminderTask,
   ...maintenanceTasks,
+  ...attendanceTasks,
+  ...hubSpotTasks,
   ...emailTasks,
   ...webhookTasks,
   ...mailingTasks,
-  ...eventTasks,
   ...segmentTasks,
   ...auditTasks,
+  ...privacyTasks,
   ...notificationTasks,
 ] as const;
 
 export const CRON: CronDefinition[] = [
+  { task: reminderTask.name, match: "*/10 * * * *" },
   ...maintenanceCron,
+  ...attendanceCron,
   ...emailCron,
   ...webhookCron,
   ...mailingCron,
-  ...eventCron,
   ...segmentCron,
   ...auditCron,
+  ...privacyCron,
   ...notificationCron,
 ];
 

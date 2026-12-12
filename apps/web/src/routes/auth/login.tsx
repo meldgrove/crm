@@ -15,7 +15,7 @@ import { AuthLayout, authConfigQuery, useAuthConfig } from "./auth-layout";
 import { authMessages } from "./messages";
 import { redirect } from "@tanstack/react-router";
 
-const searchSchema = z.object({ redirect: z.string().optional() });
+const searchSchema = z.object({ redirect: z.string().optional(), error: z.string().optional() });
 
 /** Only same-site paths, never another origin. */
 export function safeRedirect(target: string | undefined): string {
@@ -26,7 +26,7 @@ function LoginPage() {
   const t = useT(authMessages);
   const config = useAuthConfig();
   const navigate = useNavigate();
-  const { redirect: target } = loginRoute.useSearch();
+  const { redirect: target, error: loginError } = loginRoute.useSearch();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +62,14 @@ function LoginPage() {
     else await done();
   };
 
-  const sso = () =>
-    authClient.signIn.social({
+  const sso = async () => {
+    setError(null);
+    const result = await authClient.signIn.social({
       provider: "oidc",
       callbackURL: safeRedirect(target),
-      errorCallbackURL: "/login",
     });
+    if (result.error) setError(t("ssoError"));
+  };
 
   return (
     <AuthLayout title={t("signIn")} organization={config?.organizationName}>
@@ -78,7 +80,11 @@ function LoginPage() {
             {t("sso", { name: config.sso.name })}
           </Button>
         ) : null}
-        {config?.passwordLogin !== false ? (
+        {config && !config.passwordLogin && !config.sso.enabled ? <p>{t("signInUnavailable")}</p> : null}
+        {config?.sso.enabled && (loginError === "access_denied" || error) ? (
+          <FieldError>{t("ssoError")}</FieldError>
+        ) : null}
+        {config?.passwordLogin ? (
           <>
             {config?.sso.enabled ? <FieldSeparator>{t("or")}</FieldSeparator> : null}
             <form onSubmit={submit} className="grid gap-4" noValidate>

@@ -6,16 +6,15 @@ For staff who work with the CRM every day.
 
 - [User guide](user-guide.md): signing in, navigation, search, lists and
   saved views, records, the timeline and sharing.
+- [Data quality and contact privacy](guide/data-quality.md) covers missing fields, organization merges, personal exports, erasure and automatic cleanup.
 - [Records](records.md): who sees what, list filters, saved views, custom
   fields, tags, sharing, search and CSV exports in detail.
 - [Organizations](guide/organizations.md): linked contacts, parent and child
   organizations, possible duplicates.
 - [Deals and pipelines](guide/deals.md): the board and list, moving deals
   between stages, stage history.
-- [Meetings](guide/meetings.md): participants, calendar files and email
-  invitations.
-- [Events](guide/events.md): public registration, waitlist, invitations,
-  check-in, scheduled emails and reports.
+- [Meeting activities and the private appointment archive](guide/meeting-activities.md).
+- [Event and Zoom attendance](attendance.md)
 - [Forms](guide/forms.md): questions, publishing, embedding on a website and
   contacts from submissions.
 - [Segments and mailings](guide/segments-and-mailings.md): groups of
@@ -34,7 +33,8 @@ For administrators of the CRM.
 - [Administration](administration.md): organization settings, the status
   page, updates and audit log retention.
 - [Public pages](public-pages.md): languages, branding, spam protection and
-  privacy of event and form pages.
+  privacy of form pages.
+- [Transfer legacy events](event-transfer.md) before upgrading an existing CRM.
 - [Import and export](guide/import-export.md): importing CSV files and the
   full JSON export.
 
@@ -44,6 +44,8 @@ For developers who connect other systems or AI agents.
 
 - [REST API](api.md): API keys, roles and scopes, errors, pagination, safe
   retries and rate limits.
+- [Switch apps](app-switching.md) explains the sidebar shortcut and its separate approval.
+- [Hub connections](hub.md) covers setup, personal grants, contact lookup, follow-ups and revocation.
 - [Webhooks](webhooks.md): topics, payloads, signature verification,
   retries and network rules.
 - [MCP server](mcp.md): connecting AI agents with an API key, the tools and

@@ -15,6 +15,10 @@ export function normalizeHeader(value: string): string {
 
 /** Other common column names of core fields (English and German). */
 const ALIASES: Record<string, string[]> = {
+  externalId: ["sourceid", "recordid", "hsobjectid", "datensatzid"],
+  organizationExternalId: ["companyid", "organizationid", "associatedcompanyids", "organisationsid"],
+  parentExternalId: ["parentcompanyid", "parentorganizationid"],
+  contactExternalIds: ["contactid", "contactids", "associatedcontactids", "kontaktids"],
   firstName: ["first", "givenname", "forename", "vorname"],
   lastName: ["last", "surname", "familyname", "nachname", "familienname"],
   email: ["emailaddress", "mail", "emailadresse"],

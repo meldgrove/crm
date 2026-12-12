@@ -9,16 +9,20 @@ import type {
 } from "@crm/shared/api/email-accounts";
 import type { DbOrTx } from "../../db/client";
 import { emailAccounts, teams } from "../../db/schema";
-import { requireAdmin, requireRole, type ServiceContext } from "../../core/context";
+import {
+  requireAdminOrOperator,
+  requireRole,
+  type AdminContext,
+  type ServiceContext,
+} from "../../core/context";
 import { audit } from "../../core/audit";
 import { encryptSecret, randomToken, safeEqual, sha256 } from "../../core/crypto";
 import { fieldError, notFound } from "../../http/errors";
 import { config } from "../../config";
-import { sendMessage, type EmailAccount } from "../../email/transport";
-import { renderSystemMail } from "../../email/system-mail";
-import { mailErrorMessage } from "../../email/errors";
+import { accountSender, type EmailAccount } from "../../email/transport";
+import { sendTestMessage, testRecipient, type TestRecipient } from "../../email/test-message";
+import { failureWithCode } from "../../email/errors";
 import { testImap, type ImapConnector } from "../../email/inbound/imap";
-import { getSetting } from "../../core/settings";
 
 /**
  * Email accounts (Admin → Email accounts): SMTP for sending, IMAP or the
@@ -90,8 +94,8 @@ async function loadRow(db: DbOrTx, id: string): Promise<Row> {
   return row;
 }
 
-export async function listAccounts(ctx: ServiceContext): Promise<{ items: EmailAccountDto[] }> {
-  requireAdmin(ctx);
+export async function listAccounts(ctx: AdminContext): Promise<{ items: EmailAccountDto[] }> {
+  requireAdminOrOperator(ctx);
   const rows = await ctx.db.select().from(emailAccounts).orderBy(asc(emailAccounts.name));
   const names = await teamNames(
     ctx.db,
@@ -100,8 +104,8 @@ export async function listAccounts(ctx: ServiceContext): Promise<{ items: EmailA
   return { items: rows.map((row) => toDto(row, names)) };
 }
 
-export async function getAccount(ctx: ServiceContext, id: string): Promise<EmailAccountDto> {
-  requireAdmin(ctx);
+export async function getAccount(ctx: AdminContext, id: string): Promise<EmailAccountDto> {
+  requireAdminOrOperator(ctx);
   const row = await loadRow(ctx.db, id);
   return toDto(row, await teamNames(ctx.db, [row.teamId]));
 }
@@ -177,11 +181,8 @@ async function claimDefault(db: DbOrTx, id: string, teamId: string | null) {
   await db.update(emailAccounts).set({ isDefault: true }).where(eq(emailAccounts.id, id));
 }
 
-export async function createAccount(
-  ctx: ServiceContext,
-  input: EmailAccountCreate,
-): Promise<EmailAccountDto> {
-  const user = requireAdmin(ctx);
+export async function createAccount(ctx: AdminContext, input: EmailAccountCreate): Promise<EmailAccountDto> {
+  const user = requireAdminOrOperator(ctx);
   const id = await ctx.db.transaction(async (tx) => {
     const columns = columnsFrom(input);
     await validate(tx, {
@@ -216,11 +217,11 @@ export async function createAccount(
 }
 
 export async function updateAccount(
-  ctx: ServiceContext,
+  ctx: AdminContext,
   id: string,
   input: EmailAccountPatch,
 ): Promise<EmailAccountDto> {
-  requireAdmin(ctx);
+  requireAdminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     const before = await loadRow(tx, id);
     const columns = columnsFrom(input);
@@ -248,8 +249,8 @@ export async function updateAccount(
   return getAccount(ctx, id);
 }
 
-export async function deleteAccount(ctx: ServiceContext, id: string): Promise<void> {
-  requireAdmin(ctx);
+export async function deleteAccount(ctx: AdminContext, id: string): Promise<void> {
+  requireAdminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     const row = await loadRow(tx, id);
     await tx.delete(emailAccounts).where(eq(emailAccounts.id, id));
@@ -263,31 +264,21 @@ export async function deleteAccount(ctx: ServiceContext, id: string): Promise<vo
   });
 }
 
-const failureMessage = (error: unknown) => mailErrorMessage(error);
-
-/** Sends a test message through the account to the administrator. */
-export async function testSmtp(ctx: ServiceContext, id: string): Promise<EmailAccountTestResult> {
-  const user = requireAdmin(ctx);
+/**
+ * Sends a test message through the account: to the administrator, or where
+ * the operator says (a request never names a recipient).
+ */
+export async function testSmtp(
+  ctx: AdminContext,
+  id: string,
+  operatorRecipient?: TestRecipient,
+): Promise<EmailAccountTestResult> {
+  const to = testRecipient(requireAdminOrOperator(ctx), operatorRecipient);
   const account = await loadRow(ctx.db, id);
-  const organizationName = await getSetting(ctx.db, "organizationName");
-  const mail = renderSystemMail({
-    heading: "Test message",
-    paragraphs: [
-      `This message was sent through the email account "${account.name}" to check its SMTP settings.`,
-      "If you can read it, sending works.",
-    ],
-    organizationName,
+  const result = await sendTestMessage(ctx.db, accountSender(account), to, {
+    subject: `Test message: ${account.name}`,
+    through: `the email account "${account.name}"`,
   });
-  let result: EmailAccountTestResult;
-  try {
-    await sendMessage(
-      { account, fromEmail: account.fromEmail, fromName: account.fromName },
-      { to: [{ email: user.email, name: user.name }], subject: `Test message: ${account.name}`, ...mail },
-    );
-    result = { ok: true, message: `A test message was sent to ${user.email}.` };
-  } catch (error) {
-    result = { ok: false, message: failureMessage(error) };
-  }
   await ctx.db
     .update(emailAccounts)
     .set({ lastTestedAt: new Date(), lastTestError: result.ok ? null : result.message })
@@ -297,11 +288,11 @@ export async function testSmtp(ctx: ServiceContext, id: string): Promise<EmailAc
 
 /** Connects to the account's IMAP server, opens the mailbox and counts its messages. */
 export async function testImapAccount(
-  ctx: ServiceContext,
+  ctx: AdminContext,
   id: string,
   connector?: ImapConnector,
 ): Promise<EmailAccountTestResult> {
-  requireAdmin(ctx);
+  requireAdminOrOperator(ctx);
   const account = await loadRow(ctx.db, id);
   if (!account.imapHost) return { ok: false, message: "No IMAP server is configured.", messageCount: null };
   let result: EmailAccountTestResult;
@@ -309,7 +300,8 @@ export async function testImapAccount(
     const { messageCount } = await testImap(account, connector);
     result = { ok: true, message: `Connected. The mailbox has ${messageCount} messages.`, messageCount };
   } catch (error) {
-    result = { ok: false, message: failureMessage(error), messageCount: null };
+    const message = failureWithCode("The mailbox could not be opened", error);
+    result = { ok: false, message, messageCount: null };
   }
   await ctx.db
     .update(emailAccounts)
@@ -319,8 +311,8 @@ export async function testImapAccount(
 }
 
 /** Generates a new secret for the inbound and delivery-event webhooks. Shown once; the old one stops working. */
-export async function rotateInboundSecret(ctx: ServiceContext, id: string): Promise<InboundSecret> {
-  requireAdmin(ctx);
+export async function rotateInboundSecret(ctx: AdminContext, id: string): Promise<InboundSecret> {
+  requireAdminOrOperator(ctx);
   const secret = `whs_${randomToken(32)}`;
   await ctx.db.transaction(async (tx) => {
     await loadRow(tx, id);

@@ -9,9 +9,12 @@ import { encryptSecret } from "../../core/crypto";
 import { resetConfigForTests } from "../../config";
 import { createUser, request, resetDatabase, runTask, signIn } from "../../test/helpers";
 import { TASKS } from "../../jobs/tasks";
+import { logger } from "../../logger";
 import { FAILURE_THRESHOLD, RESPONSE_BODY_LIMIT } from "./delivery";
+import { RefusedTargetError, resolveTarget } from "./network";
 import { verifyWebhookSignature } from "./signature";
 import { startReceiver } from "./test-receiver";
+import { sealWebhookUrls } from "./url";
 
 const password = "long-enough-password";
 const silent = new Logger(() => () => undefined);
@@ -178,6 +181,80 @@ describe("webhook delivery", () => {
     expect(redirected).toMatchObject({ status: "pending", responseStatus: 302 });
     expect(redirected.lastError).toMatch(/redirects are not followed/);
     expect(receiver.requests.filter((item) => item.method === "GET")).toHaveLength(0);
+  });
+
+  it("keeps a receiver's answer without the path it quotes", async () => {
+    const { webhook } = await createWebhook();
+    await request("PATCH", `/api/v1/webhooks/${webhook.id}`, {
+      cookie,
+      body: { url: `${receiver.url}/t%C3%B6ken?key=s%20ecret` },
+    });
+    receiver.respond = ({ method, path }) => ({
+      status: 404,
+      body: `Cannot ${method} ${path} (${decodeURIComponent(path)}) ${"x".repeat(RESPONSE_BODY_LIMIT - 30)}${path}`,
+    });
+    await emitEvent(getDb(), "contact.created", { id: "c-1" });
+    await runWorkerOnce();
+    const { responseBody, responseStatus } = await onlyDelivery();
+    expect(responseStatus).toBe(404);
+    expect(responseBody).toMatch(/^Cannot POST \*\*\* \(\*\*\*\) x+\*\*\*$/);
+  });
+
+  it("tries again when the URL can't be read with this ENCRYPTION_KEY", async () => {
+    const { webhook } = await createWebhook();
+    await emitEvent(getDb(), "contact.created", { id: "c-1" });
+    const key = process.env.ENCRYPTION_KEY;
+    setEnv({ ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64") });
+    await runWorkerOnce();
+    setEnv({ ENCRYPTION_KEY: key });
+    expect(await onlyDelivery()).toMatchObject({
+      status: "pending",
+      lastError: "The webhook's URL can't be read with this ENCRYPTION_KEY: enter it again",
+    });
+    const test = await request("POST", `/api/v1/webhooks/${webhook.id}/test`, { cookie });
+    expect(test.body.status).toBe("succeeded");
+  });
+
+  it("delivers to a URL of 0.2.3, and encrypts it once when the worker starts", async () => {
+    const [{ id }] = (await getDb()
+      .insert(webhookSubscriptions)
+      .values({
+        name: "Old",
+        url: receiver.url,
+        topics: ["contact.created"],
+        secretEncrypted: encryptSecret("whsec_x"),
+      })
+      .returning({ id: webhookSubscriptions.id })) as [{ id: string }];
+    const stored = async () => {
+      const [row] = await getDb().select().from(webhookSubscriptions).where(eq(webhookSubscriptions.id, id));
+      return row!.url;
+    };
+    const infos: unknown[] = [];
+    vi.spyOn(logger, "info").mockImplementation((...args: unknown[]) => void infos.push(args));
+    await emitEvent(getDb(), "contact.created", { id: "c-1" });
+    await runWorkerOnce();
+    expect(receiver.requests).toHaveLength(1);
+    // What 0.2.3 stored of an answer that quotes the path.
+    await getDb().update(webhookDeliveries).set({ responseBody: "Cannot POST /hooks/crm" });
+
+    await Promise.all([1, 2, 3].map(() => sealWebhookUrls(getDb())));
+    expect(infos).toEqual([[{ count: 1 }, "webhook URLs encrypted"]]);
+    const sealed = await stored();
+    expect(sealed).not.toContain("127.0.0.1");
+    expect((await onlyDelivery()).responseBody).toBe("Cannot POST ***");
+    await sealWebhookUrls(getDb());
+    expect(await stored()).toBe(sealed);
+
+    await emitEvent(getDb(), "contact.created", { id: "c-2" });
+    await runWorkerOnce();
+    expect(receiver.requests.map((item) => item.path)).toEqual(["/hooks/crm", "/hooks/crm"]);
+    expect((await request("GET", `/api/v1/webhooks/${id}`, { cookie })).body.urlHint).toBe(
+      new URL(receiver.url).origin,
+    );
+    // After a rollback: 0.2.3 hands the stored text to the same resolveTarget, which refuses it for good.
+    await expect(
+      resolveTarget(sealed, { allowHttp: true, allowPrivateNetworks: true }),
+    ).rejects.toBeInstanceOf(RefusedTargetError);
   });
 
   it("retries failed attempts with exponential backoff", async () => {

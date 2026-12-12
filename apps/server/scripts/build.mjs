@@ -1,6 +1,8 @@
-// Bundles the server into dist/main.mjs. npm dependencies stay external (they
-// are installed in the image); workspace packages (@crm/shared) and the
-// imported devDependencies (@sentry/node, whose package tree is ~85 MB) are bundled.
+// Bundles the server into dist/main.mjs and the operator command into
+// dist/cli.mjs. npm dependencies stay external (they are installed in the
+// image); workspace packages (@crm/shared) and the imported devDependencies
+// (@sentry/node, whose package tree is ~85 MB) are bundled.
+// So is @meldgrove/ui/updates/server: a root devDependency, so the image installs no React with it.
 import { build } from "esbuild";
 import { cp, mkdir, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -11,8 +13,12 @@ const external = Object.keys(pkg.dependencies).filter((name) => !name.startsWith
 
 await rm(path.join(root, "dist"), { recursive: true, force: true });
 await build({
-  entryPoints: [path.join(root, "src/main.ts")],
-  outfile: path.join(root, "dist/main.mjs"),
+  entryPoints: { main: path.join(root, "src/main.ts"), cli: path.join(root, "src/cli.ts") },
+  outdir: path.join(root, "dist"),
+  outExtension: { ".js": ".mjs" },
+  // One copy of shared code for the entry points.
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
   bundle: true,
   platform: "node",
   format: "esm",

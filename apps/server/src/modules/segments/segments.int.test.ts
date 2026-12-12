@@ -268,7 +268,7 @@ describe("segments", () => {
       level: "manage",
     });
     const usage = await segmentUsage(contextFor(member), segment.id);
-    expect(usage).toMatchObject({ mailings: [], eventSchedules: [], hidden: 2 });
+    expect(usage).toMatchObject({ mailings: [], hidden: 2 });
     expect((await segmentUsage(ctx, segment.id)).mailings.map((mailing) => mailing.name).sort()).toEqual([
       "Draft",
       "Hidden",

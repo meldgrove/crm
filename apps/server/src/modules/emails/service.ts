@@ -19,9 +19,8 @@ import { getSetting } from "../../core/settings";
 import { hasRemoteImages, sanitizeEmailHtml } from "../../core/sanitize";
 import { searchCondition } from "../../core/search-text";
 import { fieldError, notFound, validationError } from "../../http/errors";
-import { config } from "../../config";
 import { queueMessage } from "../../email/outbox";
-import { resolveSender } from "../../email/transport";
+import { canSend, resolveSender } from "../../email/transport";
 import { snippetOf } from "../../email/log";
 import {
   mergeDataForAddress,
@@ -181,7 +180,7 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
 
   const { accountId, teamId } = await chooseAccount(ctx, input.accountId);
   const sender = await resolveSender(ctx.db, teamId, accountId);
-  if (!sender.account && !config().SMTP_URL) {
+  if (!canSend(sender)) {
     throw validationError(
       { accountId: ["No email account is set up yet"] },
       "No email account is set up yet",
@@ -207,8 +206,12 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
   );
 
   const [first, ...rest] = recipients.filter((recipient) => recipient.role === "to");
-  const id = await ctx.db.transaction((tx) =>
-    queueMessage(tx, {
+  const id = await ctx.db.transaction(async (tx) => {
+    // The outbox holds JSON contact links without a foreign key.
+    for (const recipient of recipients) {
+      if (recipient.contactId) await requireAccess(ctx, "contact", recipient.contactId, "read", tx, true);
+    }
+    return queueMessage(tx, {
       kind: "one_to_one",
       to: { email: first!.email, name: first!.name },
       toMore: rest.map(({ email, name }) => ({ email, name })),
@@ -229,8 +232,8 @@ export async function sendEmail(ctx: ServiceContext, input: SendEmail): Promise<
       replyTo: sender.account?.replyTo ? null : (user?.email ?? null),
       inReplyTo,
       templateId: input.templateId ?? null,
-    }),
-  );
+    });
+  });
   return {
     id,
     status: "queued",

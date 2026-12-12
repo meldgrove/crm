@@ -23,6 +23,7 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL 18 and a mail catcher
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev
 ```
 
@@ -33,7 +34,7 @@ npm run dev
 | PostgreSQL     | `localhost:55433`, user, password and database `crm` |
 | Mail catcher   | http://localhost:8025 (SMTP on port 1025)            |
 
-Open http://localhost:5173 and create the first administrator. The Vite dev
+[Map the first administrator](docs/staff-identity.md) and open http://localhost:5173. The Vite dev
 server forwards `/api`, `/public`, `/mcp` and `/-` to the server, so the app,
 the public pages and the API share one address (`APP_URL` in `.env.local`).
 Every email the CRM sends ends up in the mail catcher.
@@ -42,6 +43,8 @@ Other commands:
 
 - `npm run dev:server` or `npm run dev:web` start one side only.
 - `npm run worker` starts a separate background worker.
+- `npm run cli -- help` runs the operator command against the development
+  database.
 - `docker compose -f compose.dev.yaml down -v` removes the development
   database; run `npm run db:migrate` again afterwards.
 
@@ -86,8 +89,10 @@ npm run build             # production build of the web app and the server
   them.
 - The CI workflow runs the checks on every pull
   request, together with a check that migrations match the schema, a
-  dependency audit, the integration tests and a Docker image build. A pull
-  request needs green checks before it can be merged.
+  dependency audit, the integration tests and a Docker image build. It also
+  starts the new image with the compose files of the newest release (branch
+  `stable`), as a server does after an automatic update. A pull request needs
+  green checks before it can be merged.
 
 ## Database changes
 
@@ -165,6 +170,12 @@ request; a reviewer will check it.
 - Make sure all checks pass.
 
 ## Releases
+
+After CI passes on main, the development image workflow publishes a
+commit-specific `X.Y.Z-main.N` image. It never advances a release tag,
+changes an update subscription or deploys a server. Administrators may
+confirm one exact build through a compatible updater. Release candidates
+use `-rc.N`. Keep the registry credentials private.
 
 A release bundles everything merged to `main` since the previous one.
 Maintainers start it by hand; nothing is released on merge. A release is a

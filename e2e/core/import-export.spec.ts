@@ -56,6 +56,57 @@ test.describe("import and export", () => {
     await expect(page.getByRole("row", { name: /Wiebke Sander/ })).toContainText("Husum");
   });
 
+  test("repeats a CSV, previews changes and retries a lost commit response", async ({ page }) => {
+    const source = `sheet-${Date.now().toString(36)}`;
+    await page.goto("/admin/import-export");
+    const wizard = page.getByRole("dialog", { name: "Import from CSV" });
+    const review = async (rows: string) => {
+      await page.getByRole("button", { name: "Import a CSV file" }).click();
+      await wizard.getByRole("checkbox", { name: "Create and update records by source ID" }).check();
+      await wizard.getByLabel("Source", { exact: true }).fill(source);
+      await wizard.getByLabel("CSV file").setInputFiles({
+        name: "team.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("Record ID,First name,City\n" + rows),
+      });
+      await wizard.getByRole("button", { name: "Next" }).click();
+      await wizard.getByRole("button", { name: "Review rows" }).click();
+      await expect(wizard).toContainText("Step 3 of 4");
+    };
+    const close = async () => {
+      await expect(wizard).toContainText("Import finished");
+      await wizard.getByRole("button", { name: "Close" }).first().click();
+    };
+    await review("001,Lee,Leeds\n002,Kim,York");
+    await expect(wizard).toContainText("2 new · 0 to update");
+    await wizard.getByRole("button", { name: "Import 2 valid rows" }).click();
+    await close();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await review("001,Lee,Bath\n002,Kim,York\n003,Jo,Exeter\n004,Pat,Hull\n004,Sam,Hull");
+    await expect(wizard).toContainText("1 new · 1 to update · 1 unchanged · 2 errors");
+    await expect(wizard).toContainText("City · Leeds → Bath");
+    await expect(wizard.getByText("This record ID appears more than once in the file.")).toHaveCount(2);
+    await page.route(
+      "**/imports/contact/commit",
+      async (route) => {
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await wizard.getByRole("button", { name: "Import 3 valid rows" }).click();
+    await wizard.getByRole("button", { name: "Retry the remaining 3 rows" }).click();
+    await expect(wizard).toContainText("1 created · 1 updated · 1 unchanged · 2 not imported");
+    await close();
+    await expect(
+      page
+        .getByRole("table", { name: /latest imports/ })
+        .getByRole("row")
+        .nth(1),
+    ).toContainText(source);
+  });
+
   test("the full export downloads every record as JSON", async ({ page, browser }) => {
     const token = `x${Date.now().toString(36)}`;
     const { api, dispose } = await adminApi(browser);

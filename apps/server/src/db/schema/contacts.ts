@@ -43,7 +43,7 @@ export const contacts = pgTable(
     avatarUrl: text("avatar_url"),
     birthday: date("birthday"),
     notes: text("notes"),
-    /** How the contact got into the CRM, e.g. `import`, `form`, `event`, `email`. */
+    /** How the contact got into the CRM, e.g. `import`, `form`, `email`. */
     source: text("source"),
     /** Created automatically (e.g. from a logged email) and not yet reviewed. */
     autoCreated: boolean("auto_created").notNull().default(false),

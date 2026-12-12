@@ -31,14 +31,23 @@ const schema = z
     HOST: withDefault(z.string(), "0.0.0.0"),
     /** The public URL of the staff application, e.g. https://crm.example.org */
     APP_URL: withDefault(z.url(), "http://localhost:3000"),
-    /** Optional separate URL for public event and form pages. Defaults to APP_URL. */
+    /** The one registered Hub installation. Unset disables personal grants. */
+    HUB_ORIGIN: optional(
+      z
+        .url({ protocol: /^https$/ })
+        .refine(
+          (value) => new URL(value).origin === value,
+          "Use the exact HTTPS origin without a trailing slash, credentials, path, query or fragment",
+        ),
+    ),
+    /** Optional separate URL for public form pages. Defaults to APP_URL. */
     PUBLIC_URL: optional(z.url()),
     APP_NAME: withDefault(z.string().min(1).max(100), "Meldgrove CRM"),
     DATABASE_URL: z.string().min(1),
     DATABASE_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(200), 10),
     /** Signs sessions, tokens and links. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
-    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook secrets). 32 bytes, base64. */
+    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook URLs and secrets). 32 bytes, base64. */
     ENCRYPTION_KEY: z.string().min(1),
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
     DEFAULT_LOCALE: withDefault(z.enum(LOCALES), "en"),
@@ -62,21 +71,16 @@ const schema = z
     /** Directory with the built web app. */
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),
-    /** If set, the first-run setup asks for this value, so nobody else can claim a new installation. */
+    /** Legacy setup only. A token never unlocks a new staff installation. */
     SETUP_TOKEN: optional(z.string().min(16)),
-    /** Optional single sign-on with an OpenID Connect provider. */
+    /** Provider credentials. The active staff policy separately pins its issuer and client. */
     OIDC_ISSUER: optional(z.url()),
     OIDC_CLIENT_ID: optional(z.string()),
     OIDC_CLIENT_SECRET: optional(z.string()),
     OIDC_PROVIDER_NAME: withDefault(z.string(), "Single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
-    /** Create a viewer account at the first OIDC sign-in of an unknown person. */
-    OIDC_AUTO_CREATE_USERS: flag(false),
-    /** Hide the password form when single sign-on is configured. */
+    /** Only applies to the legacy credential phase during migration. */
     DISABLE_PASSWORD_LOGIN: flag(false),
-    /** Fallback SMTP server for system emails before an email account is configured. */
-    SMTP_URL: optional(z.string()),
-    MAIL_FROM: optional(z.string()),
     /**
      * Work of the public forms' security check: the largest number the browser
      * may have to try (half on average). The default takes well under a second
@@ -103,6 +107,17 @@ const schema = z
       (value) => (typeof value === "string" ? value.trim().replace(/\/+$/, "") : value),
       z.union([z.literal(""), z.url({ protocol: /^https?$/ })]).default("http://updater:8080"),
     ),
+    /**
+     * The update service's API token, the same value as its API_TOKEN
+     * (compose.yaml passes it to both). Sent as `Authorization: Bearer`.
+     * Unset: no token, and the update service takes requests from anything
+     * on its network.
+     */
+    UPDATER_TOKEN: optional(
+      z
+        .string()
+        .regex(/^[\x21-\x7e]+$/, "Only visible ASCII characters, without spaces (openssl rand -hex 32)"),
+    ),
     /** Error reports to Sentry or a compatible service; off when unset. */
     SENTRY_DSN: optional(z.url()),
     /** Environment name in error reports. Defaults to NODE_ENV. */
@@ -117,6 +132,43 @@ const schema = z
     const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
+    }
+    if (value.HUB_ORIGIN || value.OIDC_ISSUER) {
+      const url = URL.parse(value.APP_URL);
+      const local =
+        value.NODE_ENV !== "production" &&
+        url?.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      if (!url || (!local && url.protocol !== "https:") || value.APP_URL.replace(/\/$/, "") !== url.origin) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["APP_URL"],
+          message: "Hub or OIDC connections require an HTTPS CRM origin without a path",
+        });
+      }
+    }
+    if (value.OIDC_ISSUER && URL.canParse(value.OIDC_ISSUER)) {
+      const url = new URL(value.OIDC_ISSUER);
+      if (
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash ||
+        !(
+          url.protocol === "https:" ||
+          (url.protocol === "http:" &&
+            value.NODE_ENV !== "production" &&
+            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+        )
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["OIDC_ISSUER"],
+          message: "Use an HTTPS issuer without credentials, query or fragment",
+        });
+      }
+      if (!value.OIDC_SCOPES.split(/\s+/).includes("openid"))
+        ctx.addIssue({ code: "custom", path: ["OIDC_SCOPES"], message: "Include the openid scope" });
     }
     const oidc = [value.OIDC_ISSUER, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET];
     if (oidc.some(Boolean) && !oidc.every(Boolean)) {

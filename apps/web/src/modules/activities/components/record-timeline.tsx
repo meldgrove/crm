@@ -13,6 +13,7 @@ import { useT } from "@/i18n";
 import { messages } from "../messages";
 import { useTimeline } from "../api";
 import { zonedDay } from "../lib/zoned-time";
+import { MeetingComposer } from "../../appointments/composer";
 import { ActivityComposer } from "./activity-composer";
 import { ActivityEntry } from "./activity-entry";
 
@@ -29,7 +30,7 @@ function previousDay(day: string): string {
 }
 
 /**
- * The activity timeline of a record: notes, calls, emails, registrations,
+ * The activity timeline of a record: notes, calls, emails,
  * stage changes, … newest first and grouped by day in the person's time
  * zone, with a composer for notes and calls, type filters and paging.
  * Organizations can include the entries of their linked contacts.
@@ -72,6 +73,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
         {t("timeline")}
       </h2>
       {canWrite ? <ActivityComposer entityType={entityType} entityId={entityId} /> : null}
+      {canWrite && entityType === "contact" ? <MeetingComposer key={entityId} contactId={entityId} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup
@@ -84,7 +86,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
           className="flex-wrap"
           aria-label={t("filter")}
         >
-          {ACTIVITY_TYPES.map((type) => (
+          {ACTIVITY_TYPES.filter((type) => type !== "attendance" || entityType === "contact").map((type) => (
             <ToggleGroupItem key={type} value={type}>
               {t(`type_${type}`)}
             </ToggleGroupItem>

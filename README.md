@@ -1,13 +1,15 @@
 # Meldgrove CRM
 
 Meldgrove CRM is a self-hosted CRM for nonprofits and small teams. It keeps your contacts,
-organizations and deals in one place, runs your events and forms, sends
+organizations and deals in one place, runs your forms, sends
 mailings, logs the email you exchange with people, and connects to other
 systems through a REST API, webhooks and an MCP server for AI agents.
 
 It runs as one application with PostgreSQL as its only dependency, on your
 own server, with your data under your control. The interface and the public
 pages are available in English and German.
+
+Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/event-transfer.md) before the database upgrade.
 
 ## Features
 
@@ -16,23 +18,19 @@ pages are available in English and German.
 - Contacts with several email addresses, linked to organizations with roles
   and a primary organization; parent and child organizations.
 - Duplicate detection and merging of contacts.
-- Custom fields (properties) for contacts, organizations, deals and events,
+- Custom fields (properties) for contacts, organizations and deals,
   in groups, with field-level permissions.
 - Tags, global search that ignores accents and German spellings, and a
   timeline of notes, calls, emails and other activities on every record.
 
-**Deals and meetings**
+**Deals and contact activities**
 
 - Pipelines with open, won and lost stages; a board with drag and drop
   (also by keyboard), weighted totals and stage history.
-- Meetings with participants, organizations and a deal; calendar files and
-  email invitations.
+- [Log a meeting](docs/guide/meeting-activities.md) on one contact after reviewing the text and audience. Calendars handle invitations.
 
-**Events and forms**
+**Forms**
 
-- Events with a public registration page, sessions, custom questions,
-  capacity and waitlist, confirmation by email (double opt-in), invitations
-  to a segment, door check-in, scheduled emails and a report.
 - Forms with a builder and live preview, publishing and embedding on other
   websites, and contacts created or matched from submissions.
 - Public pages work without JavaScript, set no cookies, load nothing from
@@ -42,7 +40,7 @@ pages are available in English and German.
 **Outreach**
 
 - Static and dynamic segments.
-- Mailings to segments, event registrants or filtered contacts, with
+- Mailings to segments or filtered contacts, with
   preview, test sends, scheduling, open and click counts, and a report per
   recipient.
 - One-to-one email with templates and merge fields.
@@ -57,11 +55,10 @@ pages are available in English and German.
   sharing with people, teams, API keys or everyone.
 - Lists with filters, saved and shared views, inline editing, bulk actions
   and CSV export.
-- CSV import with review, and a full JSON export.
+- [HubSpot migration and CSV import](docs/guide/import-export.md), and a full JSON export.
 - Notifications, an audit log of changes and security events, and a change
   history on every record.
-- Two-factor authentication, passkeys, and single sign-on with an OpenID
-  Connect identity provider.
+- Staff sign-in through OpenID Connect, with directory or local permissions.
 
 **Integrations**
 
@@ -80,11 +77,12 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL and a local mail catcher
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev
 ```
 
-Open http://localhost:5173. The CRM asks you to set up the first
-administrator; afterwards you are signed in. Every email the CRM sends in
+[Map the first administrator](docs/staff-identity.md) and open
+http://localhost:5173. Every email the CRM sends in
 development arrives in the mail catcher at http://localhost:8025.
 
 `npm run dev` starts the Vite dev server (port 5173) and the server (port
@@ -97,12 +95,15 @@ Each release publishes the image `ghcr.io/meldgrove/crm`; the Docker Compose
 files run it. In short:
 
 ```sh
-cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, SMTP_URL, …
+cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, …
 docker compose -f compose.yaml -f compose.postgres.yaml up -d
 ```
 
-Put a reverse proxy with HTTPS in front of port 3000, open your `APP_URL`
-and create the first administrator right away. Leave out
+Put a reverse proxy with HTTPS in front of port 3000,
+[map the first administrator](docs/staff-identity.md) and set up mail under
+**Administration → Email accounts**. Operators and AI can set everything the
+settings pages hold on the server instead
+([operator command](docs/deployment.md#settings-from-the-command-line)). Leave out
 `compose.postgres.yaml` when you use a PostgreSQL server of your own.
 
 Read [Deployment](docs/deployment.md) before you go live: it covers the
@@ -118,7 +119,7 @@ entry points:
 
 - [User guide](docs/user-guide.md) for staff
 - [Administration guide](docs/admin-guide.md) for administrators
-- [REST API](docs/api.md), [Webhooks](docs/webhooks.md) and
+- [REST API](docs/api.md), [Hub contact lookup](docs/hub.md), [Webhooks](docs/webhooks.md) and
   [MCP server](docs/mcp.md) for integrations
 - [Deployment](docs/deployment.md) and [Configuration](docs/configuration.md)
   for operators
@@ -150,3 +151,8 @@ development setup, the checks and what a pull request needs;
 Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md). It also lists hardening steps for your
 installation.
+
+## License
+
+Licensed under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`).

@@ -14,14 +14,15 @@ import { api, apiUrl, ApiError } from "@/lib/api";
 
 export const importKeys = {
   all: ["imports"] as const,
-  fields: (type: ImportType) => ["imports", "fields", type] as const,
+  fields: (type: ImportType, repeat: boolean) => ["imports", "fields", type, repeat] as const,
   runs: ["imports", "runs"] as const,
 };
 
-export function importFieldsQuery(type: ImportType) {
+export function importFieldsQuery(type: ImportType, repeat: boolean) {
   return queryOptions({
-    queryKey: importKeys.fields(type),
-    queryFn: ({ signal }) => api.get<ImportFields>(`/imports/${type}/fields`, undefined, signal),
+    queryKey: importKeys.fields(type, repeat),
+    queryFn: ({ signal }) =>
+      api.get<ImportFields>(`/imports/${type}/fields`, repeat ? { repeat } : undefined, signal),
     // The mapping must use the current fields: refetch whenever the wizard opens.
     staleTime: 0,
   });

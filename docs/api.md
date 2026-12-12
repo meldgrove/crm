@@ -14,6 +14,9 @@ scripts and AI agents use the same endpoints. The API lives under `/api/v1` on
 
 ## Authentication
 
+The [Hub contact lookup and follow-up](hub.md) endpoints use a personal OAuth grant.
+The remaining endpoints use the API keys or sessions described below.
+
 Send an API key as a bearer token in the `Authorization` header:
 
 ```http
@@ -52,8 +55,8 @@ replace it. The list shows when each key was last used (updated at most once a
 minute).
 
 API keys can never use account or administration endpoints: managing users,
-teams, settings, API keys, webhooks or the audit log needs a signed-in
-administrator.
+teams, settings, email accounts, the system email, API keys, webhooks or the
+audit log needs a signed-in administrator.
 
 The web app authenticates with a session cookie instead of a key. Requests
 with a cookie that change data must come from the app's own origin. When the
@@ -71,11 +74,11 @@ available during enrollment. API keys keep working under their own scopes.
 
 The role caps what a key may do with the records it can access.
 
-| Role    | May                                                                                                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| viewer  | Read records it may see. Never changes anything, even with write scopes.                                                                                                            |
-| member  | Create records, and change records shared with it for writing. Records shared with it for managing it may also share, delete and restore.                                           |
-| manager | Like a member, and also send, schedule, cancel and retry mailings, schedule event emails to a segment, and give the templates, forms, segments and mailings it creates to any team. |
+| Role    | May                                                                                                                                             |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| viewer  | Read records it may see. Never changes anything, even with write scopes.                                                                        |
+| member  | Create records, and change records shared with it for writing. Records shared with it for managing it may also share, delete and restore.       |
+| manager | Like a member, and also send, schedule, cancel and retry mailings, and give the templates, forms, segments and mailings it creates to any team. |
 
 Keys belong to no team, so the access a key has comes from what is shared
 with it (or with everyone); the role only caps it. A record a key creates is
@@ -95,8 +98,6 @@ Viewer keys can only hold read scopes.
 | Contacts              | `contacts:read`      | `contacts:write`      |
 | Organizations         | `organizations:read` | `organizations:write` |
 | Deals                 | `deals:read`         | `deals:write`         |
-| Meetings              | `meetings:read`      | `meetings:write`      |
-| Events                | `events:read`        | `events:write`        |
 | Forms                 | `forms:read`         | `forms:write`         |
 | Segments              | `segments:read`      | `segments:write`      |
 | Mailings              | `mailings:read`      | `mailings:write`      |
@@ -106,14 +107,14 @@ Viewer keys can only hold read scopes.
 A missing scope answers `403` with a message naming the scope. Scopes cannot be
 changed after a key is created; create a new key instead.
 
-**Contacts inside other records** need `contacts:read` as well. Event
-registrations, deal contacts, meeting participants and form submissions show
+[Imported attendance](attendance.md) is available only on the contact's
+timeline to a signed-in person in the approved audience. API keys do not
+receive it, including with `activities:read`.
+
+**Contacts inside other records** need `contacts:read` as well. Deal contacts and form submissions show
 a contact's name and email, so a key without `contacts:read` sees none of
-them: the registration list, its counts and the event report leave those
-contacts out, `contacts` of a deal and `participants` of a meeting are
-empty, filters on them match nothing, and a single registration answers
-`404`. Requests that name a contact (`contactId`, `contactIds`, the contact
-links of deals, meetings and organizations) answer `403` without the scope.
+them. Contact filters match nothing for that key. Requests that name a contact (`contactId`, `contactIds`, the contact
+links of deals and organizations) answer `403` without the scope.
 `POST /emails/send` still sends to plain addresses, but does not match them
 to contacts: no contact name, merge fields or timeline link.
 
@@ -142,6 +143,11 @@ Administrators manage keys in the app, or with these endpoints while signed in
 Leave out `expiresAt` for the default of one year; send `null` for a key that
 never expires. Creating, changing and revoking keys is recorded in the audit
 log (category security).
+
+On the server, the
+[operator command](deployment.md#settings-from-the-command-line) creates keys
+(`cli tokens create api-key`, with `exec` and into a private file, as shown
+there), lists and revokes them. The creator of such a key is empty.
 
 ## Requests and responses
 
@@ -285,3 +291,39 @@ its error responses.
 Idempotency records older than 24 hours are removed by the hourly maintenance
 job. All environment variables are described in
 [Configuration](configuration.md).
+
+## Private appointments and deliberate meeting entries
+
+These operations require an interactive session. API keys, MCP and delegated
+contact lookup cannot access the archive or post meetings.
+
+- `GET /appointment-archive` accepts an optional `after` cursor.
+  `GET /appointment-archive/{id}` returns a permitted read-only view.
+- `POST /meeting-activities/preview` checks the current user's contact write
+  access and returns the normalized entry, contact, audience and a ten-minute
+  confirmation for that exact change. Use a fresh UUID as `operationId`.
+- After explicit review, send the returned `entry`, `expiresAt` and
+  `confirmation` with `confirmed: true` to `POST /meeting-activities/confirm`.
+  Retry the same body after a timeout. Each installation and user has an
+  independent receipt per operation. A changed entry conflicts. CRM checks
+  current access and the target even on a retry.
+- `DELETE /meeting-activities/{id}` retracts a saved entry on its contact.
+  See [Meeting activities](guide/meeting-activities.md) for the correction
+  and retention rules.
+
+## Follow-ups
+
+`GET /follow-ups` lists the signed-in person's open actions, with today's
+date in their CRM time zone. `GET /follow-ups/{entityType}/{entityId}`
+returns the current `followUp` or null. Use `contact`, `organization` or
+`deal`. API keys need the record type's read scope for this lookup and
+write scope for the change. The record's access rules apply.
+
+To create, send a PUT to the same record path with this body.
+
+```json
+{ "revision": null, "value": { "action": "Call back", "dueDate": "2027-04-15", "remind": true } }
+```
+
+For edits, send the revision from the latest GET. To finish, send that
+revision and `"value": null`. A stale revision or missing owner returns 409.

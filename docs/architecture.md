@@ -14,6 +14,7 @@ are in [CONTRIBUTING.md](../CONTRIBUTING.md).
               ┌──────────────────────────────────────────────────────────┐
               │ web process (Hono)                                       │
               │  /api/auth   sign-in, sessions, two-factor, passkeys     │
+              │  /oauth/hub  personal Hub grants for contact lookup      │
               │  /api/v1     REST API + OpenAPI document                 │
               │  /mcp        MCP server (calls /api/v1 in-process)       │
               │  /public     server-rendered public pages                │
@@ -30,7 +31,7 @@ are in [CONTRIBUTING.md](../CONTRIBUTING.md).
               ┌───────────────────────────┴──────────────────────────────┐
               │ worker process (Graphile Worker)                         │
               │  SMTP sending · IMAP polling · webhook deliveries        │
-              │  mailings · event emails · schedules · cleanup           │
+              │  mailings · schedules · cleanup                          │
               └──────────────────────────────────────────────────────────┘
 ```
 
@@ -57,8 +58,8 @@ it starts:
 - `migrate`: applies the SQL migrations and the job queue's schema under an
   advisory lock, then exits.
 
-The production build bundles the server into `apps/server/dist/main.mjs`;
-the web app is built into `apps/web/dist` and served by the same server.
+The production build bundles the server into `apps/server/dist/main.mjs` and
+the operator command into `dist/cli.mjs`; the web app is built into `apps/web/dist` and served by the same server.
 One Docker image runs every role.
 
 PostgreSQL is the only stateful dependency. There is no cache, message
@@ -81,7 +82,11 @@ be one transaction.
 4. **`/api/auth/*`** goes to Better Auth. The app first replaces a
    client-supplied client-address header with the address it trusts
    (`http/client-ip.ts`, `TRUST_PROXY`).
-5. **`/api/v1/*`**, the REST API, through this middleware:
+5. **`/oauth/hub/*`** handles authorization, token exchange and revocation
+   for [Hub connections](hub.md). **`/api/v1/hub/*`** checks the delegated
+   token, requested scope and current access of the approving user.
+   This router runs before the usual session and API key middleware.
+6. **`/api/v1/*`**, the rest of the REST API, through this middleware:
    - body limit (12 MB);
    - `sameOrigin`: requests with a cookie that change data must come from
      `APP_URL` or `PUBLIC_URL` (cross-site request protection); bearer-token
@@ -89,9 +94,9 @@ be one transaction.
    - `authenticate`: resolves the **principal** (see below);
    - `apiKeyRateLimit` and `idempotency` (API keys only);
    - the module routers listed in `src/modules/index.ts`.
-6. **`/mcp`**, the MCP endpoint.
-7. **`/public/*`**, the public site.
-8. Everything else: the built web app (`index.html` for app routes, hashed
+7. **`/mcp`**, the MCP endpoint.
+8. **`/public/*`**, the public site.
+9. Everything else: the built web app (`index.html` for app routes, hashed
    assets under `/assets/`).
 
 A route is thin: it validates input with a shared schema, builds the
@@ -109,17 +114,23 @@ Every API request runs as a **principal**:
 | `api_key` | `Authorization: Bearer crm_…`         | Has a role and scopes, belongs to no team. Only a hash of the key is stored.                                                                                 |
 | `system`  | background work (`systemPrincipal()`) | Full access; used by jobs that act for the organization, never for a request.                                                                                |
 
-Better Auth handles passwords, sessions, TOTP two-factor authentication,
-passkeys (WebAuthn) and OpenID Connect sign-in. There is no public sign-up:
-accounts come from the first-run setup (`POST /api/v1/setup`, only while no
-user exists) or from invitations. Security events (sign-ins, failures,
-blocked attempts) go to the audit log.
+Better Auth manages sessions and legacy credentials. The OIDC plugin uses
+`openid-client` to verify the authorization code exchange and signed ID
+token. The [staff policy](staff-identity.md) binds an issuer and subject to
+a reviewed CRM ID. Directory snapshots expire and never overwrite local
+assignments. Sessions and personal Hub grants recheck access on each use.
 
 Services receive a `ServiceContext` (`core/context.ts`): the database, the
 principal and request metadata for the audit log. Helpers check the role
 (`requireRole`), an API key's scope (`requireScope`), and that the caller
 is a signed-in person (`requireUser`, `requireAdmin`) for account and
 administration endpoints that API keys must never use.
+
+The **operator command** (`cli.ts`, `src/cli/`) calls the services of the
+settings pages as an `OperatorPrincipal`: an object only the command can
+create (a symbol, so no request can carry one) and only services with
+`requireAdminOrOperator` accept. It is no `Principal`: record services never
+see it.
 
 ## The access rule
 
@@ -146,8 +157,8 @@ Services use the wrappers in `access/records.ts`:
   record. An invisible record answers **404**, never 403, so nobody learns
   that it exists.
 
-Contacts inside other records (event registrations, deal contacts, meeting
-participants, form submissions) carry a contact's name and email, so an API
+Contacts inside other records (deal contacts,
+form submissions) carry a contact's name and email, so an API
 key sees them only with `contacts:read`, whatever scope the other record
 needs. `access/contacts.ts` holds that rule: `seesContacts(principal)` and
 `readableContact(principal)` (SQL on `contacts`); `readableBy` in
@@ -160,7 +171,7 @@ to them.
 
 ## Records platform
 
-Contacts, organizations, deals, events and meetings share one platform in
+Contacts, organizations and deals share one platform in
 `apps/server/src/records/` (user-facing behavior: [Records](records.md)):
 
 - A **record type definition** (`records/types/<type>.ts`) declares the
@@ -175,8 +186,7 @@ Contacts, organizations, deals, events and meetings share one platform in
 - The **record lifecycle** (`records/lifecycle.ts`) deletes, restores and
   runs bulk actions for every type in one transaction each (access, version,
   attribution, audit, owner notification, webhook). A record module passes
-  its type's writer, whose hooks add what only that type does, such as
-  stopping an event's pending emails.
+  its type's writer, whose hooks add what only that type does.
 - Global search, sharing, saved views, tags, custom field administration,
   history and the timeline work for every registered type.
 
@@ -219,8 +229,7 @@ The worker (`jobs/worker.ts`) runs the tasks registered in `jobs/tasks.ts`:
   webhook, the IMAP poll of one account, the messages of one email account.
 - **Job keys** replace a waiting job instead of adding a second one (a
   redelivery replaces a pending retry).
-- **Recurring tasks** (cron expressions in UTC) start mailings and event
-  emails when they are due, poll IMAP every minute, refresh segment counts,
+- **Recurring tasks** (cron expressions in UTC) check optional follow-up reminders every ten minutes, start mailings when they are due, poll IMAP every minute, refresh segment counts,
   and clean up old rows (rate limits, idempotency records, webhook
   deliveries, inbound mail, notifications, audit entries when retention is
   set).
@@ -233,11 +242,12 @@ and failed jobs, schedules and recent errors.
 **Sending.** `queueMessage` stores the message (with its Message-ID, so
 retries keep it) and enqueues `email.send-outbound`. The job picks the
 sender (the chosen account, a team default, the organization default, or the
-`SMTP_URL` fallback), takes a slot of the account's per-minute send limit
+system email, `email/system-email.ts`), takes a slot of the account's per-minute send limit
 (`email/throttle.ts`, counted in PostgreSQL so all workers share it; no
 slot means the job is rescheduled, not failed) and hands the message to the
 SMTP server. Sent messages can be stored in the email log and on contacts'
-timelines.
+timelines. A message whose system email can't be decrypted (another
+`ENCRYPTION_KEY`) is rescheduled, not failed.
 
 **Mailings** freeze their recipients when they start: the audience's
 contacts the sender can read, one message per address, minus the
@@ -265,8 +275,8 @@ Details for users and integrators: [Email](email.md).
 
 ## Public site
 
-`/public/*` holds event pages and registration, forms, and the pages behind
-links in emails (registration confirmation and management, unsubscribe,
+`/public/*` holds forms, and the pages behind
+links in emails (unsubscribe,
 tracking). These pages are rendered on the server with hono/jsx inside
 `PublicLayout` and work without JavaScript: plain form posts and
 redirects. They set no cookies, load nothing from other servers and are
@@ -285,7 +295,7 @@ Building blocks and rules: [Public pages](public-pages.md#for-developers).
 
 There is **one API for everyone**: the web app, integrations and AI agents
 use the same endpoints under `/api/v1`. Only inherently interactive steps
-(sign-in, first-run setup) exist for the web app alone.
+(sign-in, legacy setup) exist for the web app alone.
 
 - Routes are declared with Hono's OpenAPI integration and the shared
   schemas, so `GET /api/v1/openapi.json` (OpenAPI 3.1) always matches the
@@ -294,7 +304,7 @@ use the same endpoints under `/api/v1`. Only inherently interactive steps
   retries of writes. Webhooks push changes out, signed with HMAC-SHA256.
 - The **MCP server** (`/mcp`, stateless Streamable HTTP) offers a few tools
   (search, describe a record type, list, get, create, update, timeline,
-  notes, pipelines, events). Each tool calls the REST API **in-process**
+  notes and pipelines). Each tool calls the REST API **in-process**
   with the caller's API key (`mcp/client.ts`), so authentication, scopes,
   access, validation, rate limits, idempotency, audit and webhooks apply
   exactly as for a direct API call. There is no second permission model.

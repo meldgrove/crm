@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Meldgrove CRM is a self-hosted CRM for nonprofits and small teams: contacts, organizations,
-deals, meetings, events with public registration, forms, segments, mailings,
+deals, meeting activities, forms, segments, mailings,
 email logging, custom fields, sharing, a REST API, webhooks and an MCP server.
 User documentation is in `docs/`; contributor setup is in `CONTRIBUTING.md`.
 
@@ -28,6 +28,7 @@ the web server, the worker, or both (`APP_ROLE`).
 ```
 apps/server/src/
   main.ts            entry; APP_ROLE = all | web | worker | migrate
+  cli.ts, cli/       the operator command: `cli settings …`, `cli tokens …`
   config.ts          every environment variable (zod); read only via config()
   db/schema/*.ts     Drizzle schema, one file per domain; db/client.ts
   auth/              Better Auth setup, principals, API keys
@@ -37,7 +38,7 @@ apps/server/src/
   http/              app factory, middleware, OpenAPI helpers, errors, rate limits
   modules/<name>/    routes.ts (thin) · service.ts (logic) · tasks.ts · public.tsx · tests
   public/            layout and assets of the public site (/public/*)
-  email/             SMTP transport, transactional outbox, system mail
+  email/             SMTP transport, system email, transactional outbox, system mail
   mcp/               MCP endpoint (/mcp)
 apps/web/src/
   routes/            root, signed-in app route, sign-in pages
@@ -53,6 +54,10 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`createRoute` + `c.req.valid`), builds the context with `ctx(c)` (throws 401
   for anonymous requests), calls a service, and returns `c.json(result, 200)`.
   Put logic in `service.ts`. Mount new routers in `src/modules/index.ts`.
+- **In-app updates** (`modules/updates/`): the answers come from
+  `@meldgrove/ui/updates/server`; the CRM adds the admin check and the audit
+  entries. The server bundles it (scripts/build.mjs): keep `@meldgrove/ui` a
+  root devDependency, never one of `apps/server`, or the image installs React.
 - **One API for everyone.** The web app, integrations and AI agents use the
   same REST endpoints. Never add endpoints only the web app can use unless
   they are inherently interactive (sign-in, setup).
@@ -64,7 +69,7 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (never API keys). Field-level restrictions: `assertFieldsWritable`. A
   shareable item an API key creates gets `grantCreatorAccess` (keys own
   nothing, so the key keeps manage access through a grant).
-  Contacts shown inside other records (registrations, deal contacts,
+  Contacts shown inside other records (deal contacts,
   participants, submissions) use `readableContact`/`seesContacts`
   (`access/contacts.ts`; `readableBy` applies it), so API keys see them only
   with `contacts:read`; requests that name a contact also call
@@ -74,7 +79,7 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`addActivity`), webhook events (`emitEvent`), queued emails
   (`queueMessage`) and jobs (`enqueue`). Jobs and webhook deliveries are rows
   in the same database, so they exist exactly when the transaction commits.
-- Core records (contacts, organizations, deals, events, meetings) have
+- Core records (contacts, organizations, deals) have
   `deleted_at` (soft delete: always filter it), `version` (edits send the
   version they started from; a mismatch is a 409), attribution columns
   (`createdByColumns`/`updatedByColumns` from `actorOf(ctx.principal)`), and
@@ -85,8 +90,16 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
 - **Jobs:** define tasks with `defineTask` in the module's `tasks.ts` and list
   them in `jobs/tasks.ts`. Handlers must be idempotent; throwing retries.
 - **Settings** of the organization: `getSettings(db)` (catalog in
-  `core/settings.ts`). Environment: `config()` only; document new variables in
-  `docs/configuration.md`.
+  `core/settings.ts`). Environment: `config()` only, for what the CRM needs
+  before it can read its database; document new variables in
+  `docs/configuration.md`. Credentials of outside services live in the
+  database, encrypted.
+- **Operator command** (`src/cli/`): everything an administrator sets on a
+  settings page can also be set with `cli settings` or `cli tokens`, with the
+  same services. Such a service takes an `AdminContext` and calls
+  `requireAdminOrOperator`; only `src/cli` creates an operator. A new settings
+  page gets a `Setting` there and a row in
+  `docs/deployment.md#settings-from-the-command-line`.
 - **Public pages** (`/public/...`) are server-rendered with hono/jsx inside
   `PublicLayout`, work without JavaScript (plain form posts and redirects),
   are translated (en, de), rate-limited, and never reveal whether an email
@@ -153,6 +166,7 @@ docker compose -f compose.dev.yaml up -d   # PostgreSQL 18 (port 55433) and Mail
 cp .env.example .env.local
 npm ci
 npm run db:migrate
+echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply system-email
 npm run dev                                # web app http://localhost:5173, server :3000 (web + worker)
 
 npm run lint && npm run typecheck && npm test
@@ -176,7 +190,7 @@ not in tests and fixtures: use `example.org` addresses.
 
 ## Records
 
-Contacts, organizations, deals, events and meetings share one platform in
+Contacts, organizations and deals share one platform in
 `apps/server/src/records/` (behavior for users and integrators:
 docs/records.md):
 
@@ -220,7 +234,7 @@ Adding a record type (e.g. organizations):
    with `recordListQuerySchema`/`recordListSchema`; `POST /<path>/export` →
    `exportRecords` (see `modules/contacts/routes.ts`).
 3. Delete, restore and bulk: define the type's `RecordWriter` in its service
-   and call `records/lifecycle.ts` (see `modules/meetings/service.ts` for
+   and call `records/lifecycle.ts` (see `modules/deals/service.ts` for
    hooks); `records/lifecycle.int.test.ts` runs every registered type.
    Create and update in the service, inside the transaction:
    `lockDefinitionsShared(tx, type)`, `loadCustomDefinitions` +

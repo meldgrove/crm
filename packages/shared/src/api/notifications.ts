@@ -6,6 +6,7 @@ import { z } from "zod";
  */
 export const NOTIFICATION_TYPES = [
   "owner_assigned",
+  "follow_up_due",
   "form_submission",
   "mailing_sent",
   "mailing_failed",

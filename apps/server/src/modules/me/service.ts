@@ -1,7 +1,7 @@
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { resolvePreferences } from "@crm/shared/preferences";
 import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
-import { sessions, teamMembers, teams, users } from "../../db/schema";
+import { sessions, teams, users } from "../../db/schema";
 import { hasPasswordAccount } from "../../auth/resolve";
 import { getSettings } from "../../core/settings";
 import { audit } from "../../core/audit";
@@ -20,25 +20,30 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
     .from(users)
     .where(eq(users.id, principal.id));
   if (!user) throw notFound();
-  const memberships = await ctx.db
-    .select({ id: teams.id, name: teams.name, role: teamMembers.role, archivedAt: teams.archivedAt })
-    .from(teamMembers)
-    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-    .where(eq(teamMembers.userId, user.user.id))
-    .orderBy(teams.name);
+  const memberships = principal.teamIds.length
+    ? await ctx.db
+        .select({ id: teams.id, name: teams.name })
+        .from(teams)
+        .where(and(inArray(teams.id, principal.teamIds), isNull(teams.archivedAt)))
+        .orderBy(teams.name)
+    : [];
   const org = await getSettings(ctx.db);
-  const twoFactorEnabled = Boolean(user.user.twoFactorEnabled);
-  const hasPassword = Boolean(user.hasPassword);
+  const twoFactorEnabled = !principal.oidc && Boolean(user.user.twoFactorEnabled);
+  const hasPassword = !principal.oidc && Boolean(user.hasPassword);
   return {
     user: {
       id: user.user.id,
       name: user.user.name,
       email: user.user.email,
-      role: user.user.role,
+      role: principal.role,
       image: user.user.image,
       twoFactorEnabled,
     },
-    teams: memberships.filter((team) => !team.archivedAt).map(({ id, name, role }) => ({ id, name, role })),
+    teams: memberships.map(({ id, name }) => ({
+      id,
+      name,
+      role: principal.leadTeamIds.includes(id) ? "lead" : "member",
+    })),
     preferences: resolvePreferences(user.user.preferences, {
       locale: org.defaultLocale,
       timeZone: org.defaultTimeZone,
@@ -53,7 +58,8 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
     },
     security: {
       hasPassword,
-      hasSso: Boolean(user.hasSso),
+      hasSso: Boolean(principal.oidc || user.hasSso),
+      oidc: principal.oidc,
       // Single sign-on only accounts rely on the identity provider's own second factor.
       twoFactorRequired: org.requireTwoFactor && hasPassword && !twoFactorEnabled,
     },

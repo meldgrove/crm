@@ -31,9 +31,8 @@ import { loadUserPrincipal } from "../../auth/resolve";
 import { apiKeyStatus } from "../../auth/api-keys";
 import { AppError, conflict, fieldError, notFound } from "../../http/errors";
 import { logger } from "../../logger";
-import { config } from "../../config";
 import { queueMessage } from "../../email/outbox";
-import { resolveSender } from "../../email/transport";
+import { canSend, resolveSender } from "../../email/transport";
 import {
   exampleMergeData,
   mergeDataForContact,
@@ -361,7 +360,7 @@ async function testSender(ctx: ServiceContext, row: MailingRow) {
     if (account?.isActive) return { accountId: account.id, teamId: row.teamId };
   }
   const sender = await resolveSender(ctx.db, row.teamId, null);
-  if (!sender.account && !config().SMTP_URL) throw fieldError("accountId", "No email account is set up yet");
+  if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
   return { accountId: sender.account?.id ?? null, teamId: row.teamId };
 }
 

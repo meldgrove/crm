@@ -12,7 +12,13 @@ import { recordEmail } from "../../email/log";
 import { newMessageId } from "../../email/outbox";
 import { mailErrorMessage } from "../../email/errors";
 import { reserveSendSlot, retryAt } from "../../email/throttle";
-import { resolveSender, sendMessage, type Sender } from "../../email/transport";
+import {
+  resolveSender,
+  sendMessage,
+  SystemEmailUnreadableError,
+  unreadableRetryAt,
+  type Sender,
+} from "../../email/transport";
 import { notify } from "../../core/notify";
 import { suppressionsOf } from "./audience";
 import { toMailingDtos, type MailingRow } from "./dto";
@@ -418,6 +424,12 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
       });
     } catch (error) {
       const reason = mailErrorMessage(error, "Sending failed");
+      if (error instanceof SystemEmailUnreadableError) {
+        // Every other recipient of the batch would meet the same error: wait.
+        await release(db, recipient, { countAttempt: false, error: reason });
+        await continueLater(queue.slice(index), payload.round, unreadableRetryAt());
+        return;
+      }
       if (isPermanentFailure(error) || recipient.attempts >= MAX_RECIPIENT_ATTEMPTS) {
         await fail(db, mailingId, [recipient.id], reason, "sending");
         continue;

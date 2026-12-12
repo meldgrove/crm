@@ -52,7 +52,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * carry no ambient credentials and are exempt.
  */
 export const sameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (SAFE_METHODS.has(c.req.method) || !c.req.header("cookie") || bearerToken(c.req.raw.headers) !== null) {
+  if (SAFE_METHODS.has(c.req.method) || !c.req.header("cookie") || bearerToken(c.req.raw.headers)) {
     return next();
   }
   const origin = c.req.header("origin");

@@ -5,10 +5,12 @@ starts. The source of truth is `apps/server/src/config.ts`; this page lists
 every variable it reads, plus the few that other parts of the code read
 directly.
 
-Organization settings such as the organization name, brand color or the
-two-factor requirement are not environment variables. Administrators change
-them in the app under **Administration → Settings**, and they apply at once
-(see [Administration](administration.md#organization-settings)).
+Settings of the organization are not environment variables: its name, brand
+color and sign-in rules, the mail servers, webhooks and API keys. They are in
+the database and apply at once. Administrators change them in the app
+(see [Administration](administration.md#organization-settings)); operators
+can also use the
+[operator command](deployment.md#settings-from-the-command-line).
 
 ## How variables are read
 
@@ -74,16 +76,17 @@ Store both values in your password manager or secret store, and keep them
 with your backups (but not in the same place as the database dumps). A
 database restored without them is only partly usable:
 
-- **Without the original `ENCRYPTION_KEY`**, stored SMTP and IMAP passwords
-  and webhook signing secrets can't be decrypted. Re-enter every email
-  account password and rotate every webhook secret.
+- **Without the original `ENCRYPTION_KEY`**, stored SMTP and IMAP passwords,
+  the system email's SMTP URL, and webhook URLs and signing secrets can't be
+  decrypted. Re-enter every email account password, the SMTP URL and every
+  webhook URL, and rotate every webhook secret. Messages that go through the
+  system email wait until its URL is entered again.
 - **Without the original `AUTH_SECRET`**, or after changing it:
   - everyone is signed out;
   - two-factor authentication stops working for everyone who set it up (an
     administrator has to turn it off for each person, see
     [Users and access](users-and-access.md#two-factor-authentication));
-  - links in emails already sent stop working: unsubscribe links, event
-    registration confirmation and manage links, mailing tracking links.
+  - links in emails already sent stop working: unsubscribe links and mailing tracking links.
 
   The suppression list doesn't depend on `AUTH_SECRET`: addresses that
   unsubscribed, bounced or complained stay suppressed.
@@ -98,7 +101,8 @@ rotation procedure for either value.
 | `NODE_ENV`          | `development`           | all     | set by the image | `development`, `test` or `production`. The Docker image sets `production`. Set it yourself when you run the build without Docker: in `development` the example `AUTH_SECRET` is accepted and `http://` webhook URLs are allowed.                                                                                                                     |
 | `APP_ROLE`          | `all`                   | all     | yes (command)    | What the process runs: `all` (web server and worker), `web`, `worker`, or `migrate` (apply migrations, then exit). In Docker the container command sets it (`all`, `web`, `worker` or `migrate`).                                                                                                                                                    |
 | `APP_URL`           | `http://localhost:3000` | all     | yes (required)   | The address people use for the staff app, for example `https://crm.example.org`, without a path. It must match the address in the browser exactly. Used for links in emails, the allowed origin of browser requests, secure cookies (when it starts with `https://`), passkeys (bound to its host name), the OpenAPI server address and Message-IDs. |
-| `APP_NAME`          | `Meldgrove CRM`         | all     | yes              | Up to 100 characters. Shown in authenticator apps (two-factor), passkey prompts, the API document title, calendar files and the webhook `User-Agent`; the sender name of system mail when `MAIL_FROM` has none; and the organization name until the first-run setup sets one.                                                                        |
+| `HUB_ORIGIN`        | none                    | web     | yes              | Exact HTTPS origin of the one [Hub installation](hub.md) allowed to request [app switching](app-switching.md) or personal contact lookup, e.g. `https://hub.example.org`. Leave empty to disable it. When enabled, `APP_URL` must also use an HTTPS origin. Local development allows HTTP on a loopback address for CRM.                             |
+| `APP_NAME`          | `Meldgrove CRM`         | all     | yes              | Up to 100 characters. Shown in authenticator apps (two-factor), passkey prompts, the API document title, calendar files and the webhook `User-Agent`; the sender name of the [system email](email.md#system-email) when none is set; and the organization name until an administrator changes it.                                                    |
 | `PORT`              | `3000`                  | web     | set by the image | The port the web server listens on.                                                                                                                                                                                                                                                                                                                  |
 | `HOST`              | `0.0.0.0`               | web     | set by the image | The address the web server binds to. Use `127.0.0.1` to accept only local connections when you run without Docker.                                                                                                                                                                                                                                   |
 | `DEFAULT_LOCALE`    | `en`                    | all     | yes              | `en` or `de`. The default of the organization's default language (Administration → Settings), and the language of public pages and emails when nothing else decides.                                                                                                                                                                                 |
@@ -119,9 +123,9 @@ administrator saves the settings page, the stored settings win.
 
 | Variable                   | Default          | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                             |
 | -------------------------- | ---------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SETUP_TOKEN`              | unset            | web     | yes             | At least 16 characters. When set, the first-run setup asks for this value, so nobody who finds a new installation first can claim it. Not needed after setup.                                                                                                                                                            |
+| `SETUP_TOKEN`              | unset            | web     | yes             | Legacy setup only. Never enables first-run setup on a new installation.                                                                                                                                                                                                                                                  |
 | `AUTH_SECRET`              | none             | all     | yes (required)  | At least 32 characters. Signs sessions, cookies and links, and encrypts two-factor secrets. See [above](#generating-auth_secret-and-encryption_key).                                                                                                                                                                     |
-| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords and webhook signing secrets (AES-256-GCM).                                                                                                                                                                                                                    |
+| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL, and webhook URLs and signing secrets (AES-256-GCM).                                                                                                                                                                             |
 | `TRUST_PROXY`              | `false`          | web     | yes, `true`     | How many reverse proxies in front of the CRM add to `X-Forwarded-For`: `true` (one), a number, or `false`. The CRM takes the client address from that many entries from the right of the header, the part your proxies wrote. Without it, all visitors appear with the proxy's address and share one rate-limit counter. |
 | `AUDIT_LOG_RETENTION_DAYS` | unset (keep all) | worker  | yes             | Delete audit log entries older than this many days (1–36500), every night at 03:41 UTC. See [Administration](administration.md#audit-log-retention).                                                                                                                                                                     |
 
@@ -132,34 +136,31 @@ reach it. If you publish the port on a public address, set
 
 ## Email
 
-| Variable    | Default                                        | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                               |
-| ----------- | ---------------------------------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SMTP_URL`  | unset                                          | all     | yes             | Fallback SMTP server, used when no email account applies to a message: invitations and password links before an account exists, and any other mail when no default account is set. `smtps://user:password@smtp.example.org:465` (TLS) or `smtp://user:password@smtp.example.org:587` (STARTTLS when the server offers it). |
-| `MAIL_FROM` | `no-reply@<host of APP_URL>`, named `APP_NAME` | all     | yes             | Sender of mail sent through `SMTP_URL`: `Meldgrove CRM <crm@example.org>` or a bare address.                                                                                                                                                                                                                               |
-
-Without an email account and without `SMTP_URL`, the CRM cannot send
-anything, not even invitations. Email accounts (SMTP for sending, IMAP for
-logging) are set up in the app; see [Email](email.md#email-accounts).
+No variables. Mail servers are set under **Administration → Email accounts**
+or with the [operator command](deployment.md#settings-from-the-command-line):
+[email accounts](email.md#email-accounts), and the
+[system email](email.md#system-email) for messages no account applies to.
+`SMTP_URL` and `MAIL_FROM` of earlier versions are no longer read
+([Upgrades](deployment.md#upgrades)).
 
 ## Single sign-on
 
-Optional sign-in with an OpenID Connect identity provider. Set the first
-three variables together, or none of them. Setup steps:
-[Deployment](deployment.md#single-sign-on).
+New staff installations require a provider and a reviewed
+[staff mapping](staff-identity.md). Set the first three variables together
+for every process. Without them public pages remain available.
 
-| Variable                 | Default                | Read by | In compose.yaml | What it does                                                                                                                                                         |
-| ------------------------ | ---------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OIDC_ISSUER`            | unset                  | web     | yes             | The issuer URL of the provider. The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`.                                                                      |
-| `OIDC_CLIENT_ID`         | unset                  | web     | yes             | The client id the provider issued for the CRM.                                                                                                                       |
-| `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                                                                                                   |
-| `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                                                                                         |
-| `OIDC_SCOPES`            | `openid email profile` | web     | no              | Scopes to request, separated by spaces.                                                                                                                              |
-| `OIDC_AUTO_CREATE_USERS` | `false`                | web     | yes             | Create a **viewer** account when an unknown person signs in through the provider. Otherwise only invited people can sign in.                                         |
-| `DISABLE_PASSWORD_LOGIN` | `false`                | web     | yes             | Hide the password form; people sign in only through the provider. Turn it on only after single sign-on works for every administrator, or nobody can sign in anymore. |
+| Variable                 | Default                | Read by | In compose.yaml | What it does                                                                                    |
+| ------------------------ | ---------------------- | ------- | --------------- | ----------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`            | unset                  | web     | yes             | The issuer URL of the provider. The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`. |
+| `OIDC_CLIENT_ID`         | unset                  | web     | yes             | The client id the provider issued for the CRM.                                                  |
+| `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                              |
+| `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                    |
+| `OIDC_SCOPES`            | `openid email profile` | web     | no              | Scopes to request, separated by spaces.                                                         |
+| `DISABLE_PASSWORD_LOGIN` | `false`                | web     | yes             | Disable the legacy password path during migration. OIDC policies always block it.               |
 
 ## Public site
 
-Event pages, forms and the pages behind links in emails. See
+Forms and the pages behind links in emails. See
 [Public pages](public-pages.md).
 
 | Variable                    | Default   | Read by | In compose.yaml | What it does                                                                                                                                                                                                 |
@@ -221,11 +222,14 @@ get no tracing headers. The rules are in
 
 ## Updates
 
-| Variable      | Default               | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                                                         |
-| ------------- | --------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `UPDATER_URL` | `http://updater:8080` | web     | yes             | The API of the update service, the `updater` of `compose.yaml`, for administrators' update button and the **Updates** settings. Under Docker Compose, empty or unset gives the default; where the CRM reads its environment directly, empty switches them off. Never make that API public: it has no authentication. |
+| Variable      | Default               | Read by | In compose.yaml | What it does                                                                                                                                                                                                                                                                               |
+| ------------- | --------------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UPDATER_URL` | `http://updater:8080` | web     | yes             | The API of the update service, the `updater` of `compose.yaml`, for administrators' update button and the **Updates** settings. Under Docker Compose, empty or unset gives the default; where the CRM reads its environment directly, empty switches them off. Never make that API public. |
 
-See [Automatic updates](deployment.md#automatic-updates).
+| `UPDATER_TOKEN` | none | web | yes | Recommended. The token the update service requires: `compose.yaml` passes the same value to `updater` (as `API_TOKEN`), and the CRM sends it with every request. Make one with `openssl rand -hex 32`. Unset: the update service takes requests from anything on the CRM's Docker network, as before, and the **Updates** settings warn (updater 0.2.4 and later). |
+
+See [Automatic updates](deployment.md#automatic-updates) and
+[Protect the update service](deployment.md#protect-the-update-service).
 
 ## File locations
 

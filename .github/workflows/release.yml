@@ -45,12 +45,13 @@ jobs:
       id-token: write # sign the attestation
       attestations: write
       artifact-metadata: write
-    uses: meldgrove/.github/.github/workflows/release.yml@552f1c479d78260ebf06e931fae48074be994056 # v1.1.1
+    uses: meldgrove/.github/.github/workflows/release.yml@f7e98678028626b5da19ab41ca87fd25b1d990ba # v1.4.0
     with:
       bump: ${{ inputs.bump || 'patch' }}
       candidate: ${{ inputs.candidate || false }}
       dry_run: ${{ inputs.dry_run || false }}
       image: ghcr.io/meldgrove/crm
+      license: AGPL-3.0-only
       upgrade_doc: docs/deployment.md#upgrades
       title: Meldgrove CRM
       description: "A self-hosted CRM for nonprofits and small teams: contacts, deals, events, mailings, a REST API, and an MCP server."

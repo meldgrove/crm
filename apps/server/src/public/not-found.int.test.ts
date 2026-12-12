@@ -14,8 +14,15 @@ describe("unknown public addresses", () => {
     expect(german.body).toContain("Seite nicht gefunden");
   });
 
-  it("leave the existing public pages alone", async () => {
-    const events = await request("GET", "/public/events", { headers: { accept: "text/html" } });
-    expect(events.status).toBe(200);
+  it("retire event pages including private links", async () => {
+    for (const path of [
+      "/public/events",
+      "/public/events/example",
+      "/public/events/confirm?token=invalid",
+      "/public/events/manage?token=invalid",
+    ]) {
+      expect((await request("GET", path)).status).toBe(404);
+    }
+    expect((await request("POST", "/public/events/example/register", { body: {} })).status).toBe(404);
   });
 });

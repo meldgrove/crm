@@ -1,0 +1,310 @@
+import { eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hubSpotScopes } from "@crm/shared/api/hubspot";
+import { getDb } from "../../db/client";
+import {
+  auditLog,
+  contacts,
+  contactOrganizations,
+  customFieldDefinitions,
+  hubSpotRuns,
+  organizations,
+  users,
+} from "../../db/schema";
+import {
+  contextFor,
+  createApiKey,
+  createUser,
+  drainJobs,
+  pendingJobs,
+  request,
+  resetDatabase,
+  runTask,
+  signIn,
+} from "../../test/helpers";
+import { createContact } from "../contacts/service";
+import { createOrganization } from "../organizations/service";
+import { extraKey } from "./mapping";
+import { latestRun, startHubSpot, stopHubSpot } from "./service";
+
+const token = "private-test-token";
+const input = { token, hubId: "42", contacts: ["favorite_color"], companies: ["area"] };
+const company = {
+  id: "10",
+  properties: {
+    name: "Garden",
+    domain: "garden.example.org",
+    hubspot_owner_id: "7",
+    area: "West",
+    industry: "Education",
+  },
+};
+const contact = {
+  id: "11",
+  properties: {
+    firstname: "Casey",
+    lastname: "Example",
+    phone: "123",
+    email: "casey@example.org",
+    hs_additional_emails: "other@example.org",
+    hubspot_owner_id: "7",
+    favorite_color: "Blue",
+    hs_email_optout: "true",
+  },
+};
+const next = { next: { after: "next", link: "https://example.org/ignored" } };
+type RecordInput = { id: string; properties: Record<string, string> };
+function fixture(companies: RecordInput[] = [company], people: RecordInput[] = [contact]) {
+  const fetch = vi.fn(async (url: string, options: RequestInit) => {
+    const { pathname, searchParams } = new URL(url);
+    const more = searchParams.has("after");
+    if (pathname.startsWith("/oauth/")) return Response.json({ hubId: 42, scopes: hubSpotScopes });
+    if (pathname.includes("/properties/"))
+      return Response.json({
+        results: [
+          { name: "address", label: "Street" },
+          { name: "private", label: "Hidden", dataSensitivity: "sensitive" },
+          pathname.endsWith("companies")
+            ? { name: "area", label: "Area" }
+            : { name: "favorite_color", label: "Favorite color" },
+        ],
+      });
+    if (pathname.includes("/owners/"))
+      return Response.json(
+        more ? { results: [{ id: "7", email: "OWNER@example.org" }] } : { results: [], paging: next },
+      );
+    if (pathname.includes("/associations/")) {
+      const { inputs } = JSON.parse(String(options.body)) as { inputs: { id: string; after?: string }[] };
+      const links = inputs
+        .filter((i) => i.id === "11")
+        .map((i) => ({
+          from: { id: i.id },
+          paging: i.after ? undefined : next,
+          to: [
+            {
+              toObjectId: i.after ? "10" : "20",
+              associationTypes: [{ category: "HUBSPOT_DEFINED", typeId: i.after ? 1 : 279 }],
+            },
+          ],
+        }));
+      return Response.json({ results: links, status: "COMPLETE" });
+    }
+    if (pathname.endsWith("/companies"))
+      return Response.json(
+        more
+          ? { results: [{ id: "20", properties: { name: "Club" } }] }
+          : { results: companies, paging: next },
+      );
+    if (pathname.endsWith("/contacts")) return Response.json({ results: people });
+    throw new Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+describe("HubSpot import", () => {
+  beforeEach(resetDatabase);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("only lets signed-in admins inspect or start an import and checks the selected fields again", async () => {
+    const password = "long-enough-password";
+    const member = await createUser({ password });
+    const user = await createUser({ role: "admin", password });
+    const cookie = await signIn(user.email, password);
+    const memberCookie = await signIn(member.email, password);
+    const key = await createApiKey({ role: "admin" });
+    const fetch = fixture();
+    expect(
+      (await request("POST", "/api/v1/hubspot/properties", { cookie: memberCookie, body: { token } })).status,
+    ).toBe(403);
+    expect((await request("POST", "/api/v1/hubspot/imports", { token: key.token, body: input })).status).toBe(
+      403,
+    );
+    expect((await request("GET", "/api/v1/hubspot/imports/latest")).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+    const inspected = await request("POST", "/api/v1/hubspot/properties", { cookie, body: { token } });
+    expect(inspected.body).toEqual({
+      hubId: "42",
+      companies: [{ name: "area", label: "Area" }],
+      contacts: [{ name: "favorite_color", label: "Favorite color" }],
+    });
+    const bad = await request("POST", "/api/v1/hubspot/imports", {
+      cookie,
+      body: { ...input, contacts: ["private"] },
+    });
+    expect(bad.status).toBe(422);
+    expect(await getDb().select().from(customFieldDefinitions)).toEqual([]);
+    const run = await request("POST", "/api/v1/hubspot/imports", { cookie, body: input });
+    expect(run.status).toBe(200);
+    expect((await request("GET", "/api/v1/hubspot/imports/latest", { cookie })).body).toEqual(run.body);
+    expect(JSON.stringify(run.body)).not.toContain(token);
+    expect(
+      (await request("POST", `/api/v1/hubspot/imports/${run.body.id}/stop`, { cookie })).body.stage,
+    ).toBe("stopped");
+  });
+
+  it("pages through companies, owners and links, keeps primary links and can safely replay jobs and runs", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "admin" });
+    const owner = await createUser({ email: "owner@example.org" });
+    const ctx = contextFor(admin);
+    const fetch = fixture(
+      [company],
+      [contact, { id: "12", properties: { email: "nameless@example.org" } }, { id: "13", properties: {} }],
+    );
+    const run = await startHubSpot(ctx, input);
+    expect((await db.select().from(hubSpotRuns))[0]?.secret).not.toContain(token);
+    expect(await pendingJobs("hubspot.page")).toEqual([{ id: run.id, step: 0 }]);
+    await expect(startHubSpot(ctx, input)).rejects.toMatchObject({ status: 409 });
+    await runTask("hubspot.page", { id: run.id, step: 0 });
+    await drainJobs(["hubspot.page"]);
+    expect(await latestRun(ctx, 1)).toMatchObject({ stage: "completed", created: 5, matched: 0, review: 0 });
+    expect((await db.select().from(hubSpotRuns))[0]?.secret).toBeNull();
+    const [garden] = await db.select().from(organizations).where(eq(organizations.name, "Garden"));
+    expect(garden).toMatchObject({
+      website: "https://garden.example.org",
+      ownerId: owner.id,
+      customFields: { [extraKey("42", "area")]: "West" },
+    });
+    const people = await db.select().from(contacts);
+    const casey = people.find((c) => c.firstName === "Casey")!;
+    expect(casey).toMatchObject({
+      emailStatus: "unsubscribed",
+      ownerId: owner.id,
+      additionalEmails: ["other@example.org"],
+      createdByKind: "import",
+      customFields: { [extraKey("42", "favorite_color")]: "Blue" },
+    });
+    expect(people.find((c) => c.lastName === "HubSpot #13")?.ownerId).toBe(admin.id);
+    expect(people.find((c) => c.lastName === "nameless@example.org")).toBeDefined();
+    const links = await db.select().from(contactOrganizations);
+    expect(links).toHaveLength(2);
+    expect(links.find((link) => link.isPrimary)?.organizationId).toBe(garden!.id);
+    expect(JSON.stringify(await db.select().from(auditLog))).not.toContain(token);
+    expect(
+      fetch.mock.calls.every(
+        ([url, options]) =>
+          url.startsWith("https://api.hubapi.com/") && !url.includes(token) && options.redirect === "error",
+      ),
+    ).toBe(true);
+    expect(
+      fetch.mock.calls.some(
+        ([url]) => url.includes("/contacts?") && url.includes("favorite_color") && !url.includes("private"),
+      ),
+    ).toBe(true);
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect(await latestRun(ctx, 1)).toMatchObject({ stage: "completed", created: 0, matched: 5, review: 0 });
+    expect(await db.select().from(contactOrganizations)).toHaveLength(2);
+    expect(await db.select().from(customFieldDefinitions)).toHaveLength(2);
+  });
+
+  it("fills gaps only on clear matches and flags conflicts and invalid rows", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "admin" });
+    const ctx = contextFor(admin);
+    const org = await createOrganization(ctx, { name: "Existing", website: "www.garden.example.org/about" });
+    const original = await createContact(ctx, {
+      firstName: "Keep",
+      email: "main@example.org",
+      additionalEmails: ["casey@example.org"],
+      organizations: [{ organizationId: org.id }],
+    });
+    await createContact(ctx, { firstName: "Second", email: "second@example.org" });
+    const unclear = await createOrganization(ctx, { name: "Example Team" });
+    fixture(
+      [company, { id: "30", properties: { name: "Example Team", phone: "123" } }],
+      [
+        contact,
+        { id: "31", properties: { email: "main@example.org", hs_additional_emails: "second@example.org" } },
+        { id: "32", properties: { email: "invalid" } },
+        { id: "33", properties: { firstname: "Valid" } },
+      ],
+    );
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    const run = await latestRun(ctx, 1);
+    expect(run).toMatchObject({ stage: "completed", matched: 2, created: 2, review: 3 });
+    expect(run?.issues).toMatchObject([
+      { sourceId: "30", reason: "ambiguous", candidates: [unclear.id] },
+      { sourceId: "31", reason: "ambiguous" },
+      { sourceId: "32", reason: "invalid", fields: ["email"] },
+    ]);
+    expect((await db.select().from(organizations).where(eq(organizations.id, org.id)))[0]).toMatchObject({
+      name: "Existing",
+      industry: "Education",
+    });
+    expect((await db.select().from(contacts).where(eq(contacts.id, original.id)))[0]).toMatchObject({
+      firstName: "Keep",
+      lastName: "Example",
+      phone: "123",
+      email: "main@example.org",
+      additionalEmails: ["casey@example.org"],
+      ownerId: admin.id,
+    });
+    expect(await db.select().from(contactOrganizations)).toHaveLength(2);
+    fixture(
+      [],
+      [
+        {
+          ...contact,
+          id: "11",
+          properties: { ...contact.properties, firstname: "Changed", favorite_color: "Red" },
+        },
+      ],
+    );
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect((await db.select().from(contacts).where(eq(contacts.id, original.id)))[0]?.customFields).toEqual({
+      [extraKey("42", "favorite_color")]: "Blue",
+    });
+  });
+
+  it("leaves ambiguous domains alone, reports missing links and never resurrects a deleted match", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "admin" });
+    const ctx = contextFor(admin);
+    const owner = await createUser({ email: "owner@example.org" });
+    await db.update(users).set({ isActive: false }).where(eq(users.id, owner.id));
+    for (const name of ["North", "South"])
+      await createOrganization(ctx, { name, website: "garden.example.org" });
+    fixture();
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect((await latestRun(ctx, 1))?.issues).toMatchObject([
+      { sourceId: "10", reason: "ambiguous" },
+      { sourceId: "11", reason: "missingCompany" },
+    ]);
+    const [saved] = await db.select().from(contacts);
+    expect(saved?.ownerId).toBe(admin.id);
+    await db.update(contacts).set({ deletedAt: new Date() }).where(eq(contacts.id, saved!.id));
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect((await latestRun(ctx, 1))?.issues).toContainEqual(
+      expect.objectContaining({ sourceId: "11", reason: "deleted" }),
+    );
+    expect(await db.select().from(contacts)).toHaveLength(1);
+  });
+
+  it("discards credentials on stop, permission loss and terminal failures, and retries temporary failures", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "admin" });
+    const ctx = contextFor(admin);
+    const fetch = fixture();
+    const stopped = await startHubSpot(ctx, input);
+    await stopHubSpot(ctx, stopped.id);
+    await drainJobs(["hubspot.page"]);
+    expect(await db.select().from(organizations)).toHaveLength(0);
+    const run = await startHubSpot(ctx, input);
+    fetch.mockResolvedValue(new Response(token, { status: 429 }));
+    await expect(runTask("hubspot.page", { id: run.id, step: 0 })).rejects.toThrow("HubSpot page failed");
+    await runTask("hubspot.page", { id: run.id, step: 0 }, 10);
+    expect(await latestRun(ctx, 1)).toMatchObject({ stage: "failed" });
+    fixture();
+    await startHubSpot(ctx, input);
+    await db.update(users).set({ role: "member" }).where(eq(users.id, admin.id));
+    await drainJobs(["hubspot.page"]);
+    expect((await db.select().from(hubSpotRuns)).every((r) => !r.secret)).toBe(true);
+    expect(await db.select().from(organizations)).toHaveLength(0);
+  });
+});

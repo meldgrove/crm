@@ -6,10 +6,8 @@ import {
   contacts,
   deals,
   emailTemplates,
-  events,
   forms,
   mailings,
-  meetings,
   objectGrants,
   organizations,
   segments,
@@ -24,8 +22,6 @@ export const SHAREABLE_TABLES = {
   contact: contacts,
   organization: organizations,
   deal: deals,
-  event: events,
-  meeting: meetings,
   segment: segments,
   form: forms,
   email_template: emailTemplates,
@@ -48,13 +44,15 @@ export async function loadScope(
   db: DbOrTx,
   entityType: ShareableType,
   entityId: string,
+  lockReference = false,
 ): Promise<RecordScope | null> {
   const table = SHAREABLE_TABLES[entityType];
-  const [row] = await db
+  const query = db
     .select({ ownerId: table.ownerId, teamId: table.teamId })
     .from(table)
     .where(and(eq(table.id, entityId), isNull(table.deletedAt)))
     .limit(1);
+  const [row] = lockReference ? await query.for("key share") : await query;
   if (!row) return null;
   return { ...row, grants: await loadGrants(db, entityType, entityId) };
 }
@@ -70,8 +68,10 @@ export async function requireAccess(
   entityId: string,
   required: AccessLevel,
   db: DbOrTx = ctx.db,
+  // Writers linking to a record must finish before a merge or erasure can inventory its links.
+  lockReference = false,
 ): Promise<AccessLevel> {
-  const scope = await loadScope(db, entityType, entityId);
+  const scope = await loadScope(db, entityType, entityId, lockReference);
   const level = scope ? levelFor(ctx.principal, scope) : null;
   if (!level) throw notFound();
   if (!levelAtLeast(level, required)) throw forbidden();

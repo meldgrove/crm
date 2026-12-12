@@ -10,14 +10,8 @@ Running the server itself (Docker, HTTPS, backups, upgrades) is covered in
 
 ## First-run setup
 
-A new installation has no accounts. Opening the CRM shows **Set up your
-CRM**: enter the organization name, your name, email address and a password
-of at least 10 characters, then choose **Create administrator**. You are
-signed in as the first administrator.
-
-Do this right after the server starts: until the first account exists,
-anyone who can reach the address can create it. If the server sets
-`SETUP_TOKEN`, the setup also asks for that value.
+The server operator [maps the first administrator](staff-identity.md)
+before sign-in. Choose **Continue with …** and sign in at the provider.
 
 Then work through this list:
 
@@ -65,7 +59,7 @@ sessions: [Users and access](users-and-access.md).
 ## Properties
 
 **Administration → Properties** holds the custom fields of contacts,
-organizations, deals and events (meetings have none).
+organizations and deals.
 
 - **New property** adds a field: text, long text, number, currency, date,
   date and time, select, multi-select, checkbox, email, phone or URL. Mark it
@@ -105,9 +99,15 @@ with deals can be deactivated but not deleted. See
 - the **Suppressions** tab: addresses mailings skip (unsubscribed, bounced,
   complained, or added by hand).
 
-Before the first account exists, invitations and password links go through
-the server's fallback (`SMTP_URL`). Everything about sending, logging,
-sender authentication and unsubscribes: [Email](email.md).
+The **System email** below the accounts is the mail server for messages no
+account applies to: invitations and password links before the first account
+exists, and any other mail while there is no default account. Everything
+about sending, logging, sender authentication and unsubscribes:
+[Email](email.md).
+
+Email accounts, the system email, settings, webhooks and API keys can also be
+set on the server, without a browser: see the
+[operator command](deployment.md#settings-from-the-command-line).
 
 ## Settings, branding and public pages
 
@@ -115,10 +115,9 @@ sender authentication and unsubscribes: [Email](email.md).
 
 - organization name, default time zone, currency and language;
 - **brand color**, **logo URL** and **privacy policy URL** for the public
-  pages (event registration, forms, unsubscribe); the brand color also
+  pages (forms, unsubscribe); the brand color also
   colors the buttons of system emails;
 - the **email signature** added to emails sent from the CRM;
-- whether published events appear on the **public events page**;
 - whether logged emails **create contacts** for unknown addresses;
 - **Require two-factor authentication** for everyone who signs in with a
   password.
@@ -144,10 +143,10 @@ revoke keys you no longer use.
 
 ## Import and export
 
-**Administration → Import & export** imports contacts, organizations and
-deals from CSV files (with a review step before anything is saved), shows
-the import history, and downloads a full export of all data as one JSON
-file. See [Import and export](guide/import-export.md).
+In **Administration → Import & export**, you can [copy contacts and companies
+from HubSpot](guide/import-export.md#importing-from-hubspot), import contacts,
+organizations and deals from CSV files, review import results and download
+a [full JSON export](guide/import-export.md#full-export).
 
 The full export contains every record's personal data. Store it only where
 your organization allows.

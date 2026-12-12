@@ -2,10 +2,12 @@ import { serve } from "@hono/node-server";
 import type { Runner } from "graphile-worker";
 import { config } from "./config";
 import { logger } from "./logger";
-import { closeDb } from "./db/client";
-import { runAllMigrations } from "./db/migrate";
+import { closeDb, getDb } from "./db/client";
+import { assertAppointmentsArchived } from "./db/appointment-guard";
+import { assertEventTransferComplete, runAllMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
 import { startWorker } from "./jobs/worker";
+import { sealWebhookUrls } from "./modules/webhooks/url";
 import { flushErrorReports, startErrorReporting } from "./error-reporting";
 
 /**
@@ -19,15 +21,20 @@ async function main() {
   const settings = config();
   startErrorReporting();
   const role = settings.APP_ROLE;
+  if (role === "migrate" || settings.RUN_MIGRATIONS) await runAllMigrations();
+  await assertAppointmentsArchived();
+  await assertEventTransferComplete();
   if (role === "migrate") {
-    await runAllMigrations();
     await closeDb();
     return;
   }
-  if (settings.RUN_MIGRATIONS) await runAllMigrations();
   let runner: Runner | undefined;
   let server: ReturnType<typeof serve> | undefined;
-  if (role === "all" || role === "worker") runner = await startWorker();
+  if (role === "all" || role === "worker") {
+    // Not before: a worker of 0.2.3 that still runs could not deliver to an encrypted URL.
+    await sealWebhookUrls(getDb());
+    runner = await startWorker();
+  }
   if (role === "all" || role === "web") {
     const app = createApp();
     server = serve({ fetch: app.fetch, port: settings.PORT, hostname: settings.HOST }, (info) => {

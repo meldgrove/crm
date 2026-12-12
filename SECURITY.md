@@ -49,6 +49,10 @@ these points before you go live and after every change to your setup.
   CRM is in use: changing `AUTH_SECRET` signs everyone out, breaks two-factor
   authentication and invalidates links in emails already sent.
 - Restrict who can read `.env` on the server (`chmod 600 .env`).
+- Whoever can run the operator command (`cli …`) in a container of the CRM can
+  change its settings and issue API keys, as an administrator. Pass secrets to
+  it only on stdin (see
+  [Settings from the command line](docs/deployment.md#settings-from-the-command-line)).
 
 **HTTPS and addresses**
 
@@ -115,6 +119,8 @@ these points before you go live and after every change to your setup.
 **Updates**
 
 - Install new releases promptly; they may contain security fixes.
+- Set `UPDATER_TOKEN`, so that the update service takes only the CRM's
+  requests ([Deployment](docs/deployment.md#protect-the-update-service)).
 - Rebuild the image regularly (`docker compose build --pull`) so it picks up
   fixes of the Node.js base image, and keep PostgreSQL, Docker and the
   server's operating system updated.

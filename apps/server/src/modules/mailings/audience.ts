@@ -3,17 +3,10 @@ import type { MailingAudiencePreview } from "@crm/shared/api/mailings";
 import type { SuppressionReason } from "@crm/shared/api/email";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
-import {
-  contacts,
-  eventRegistrations,
-  events,
-  REGISTRATION_STATUSES,
-  segments,
-  type MailingAudience,
-} from "../../db/schema";
+import { contacts, segments, type MailingAudience } from "../../db/schema";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { requireAccess, visibleWhere } from "../../access/records";
-import { AppError, fieldError, notFound } from "../../http/errors";
+import { AppError, fieldError } from "../../http/errors";
 import { mergeOrganizationName } from "../../email/merge";
 import { suppressionsFor } from "../../email/suppression";
 import { contactFilterCondition, evaluating, loadSegmentRow, segmentCondition } from "../segments/evaluate";
@@ -30,8 +23,8 @@ const audienceError = (message: string) => fieldError("audience", message);
 
 /**
  * The condition selecting the audience's contacts (ignoring access), plus a
- * label (segment name, event title). Checks access to the segment or event:
- * a segment or event the principal can't read answers 404.
+ * label (segment name). Checks access to the segment:
+ * a segment the principal can't read answers 404.
  */
 export async function audienceCondition(
   db: DbOrTx,
@@ -42,11 +35,7 @@ export async function audienceCondition(
     return await conditionOf(db, ctx, audience);
   } catch (error) {
     if (error instanceof AppError && error.status === 404) {
-      throw audienceError(
-        audience.kind === "event"
-          ? "The event of the audience doesn't exist, or you can't see it"
-          : "The segment of the audience doesn't exist, or you can't see it",
-      );
+      throw audienceError("The segment of the audience doesn't exist, or you can't see it");
     }
     throw error;
   }
@@ -78,35 +67,15 @@ async function conditionOf(
         ),
         label: null,
       };
-    case "event": {
-      requireScope(ctx, "events:read");
-      const statuses = [...new Set(audience.statuses)];
-      const unknown = statuses.filter(
-        (status) => !(REGISTRATION_STATUSES as readonly string[]).includes(status),
-      );
-      if (statuses.length === 0 || unknown.length > 0) {
-        throw audienceError("Choose registration statuses of the event");
-      }
-      await requireAccess(ctx, "event", audience.eventId, "read", db);
-      const [event] = await db
-        .select({ title: events.title })
-        .from(events)
-        .where(eq(events.id, audience.eventId));
-      if (!event) throw notFound();
-      return {
-        condition: sql`exists (select 1 from ${eventRegistrations} where ${eventRegistrations.eventId} = ${audience.eventId} and ${eventRegistrations.contactId} = ${contacts.id} and ${eventRegistrations.status} = any(${`{${statuses.join(",")}}`}::text[]))`,
-        label: event.title,
-      };
-    }
   }
 }
 
-/** Checks a saved audience (a draft): the segment or event is readable, the filter fits. */
+/** Checks a saved audience (a draft): the segment is readable, the filter fits. */
 export async function checkAudience(ctx: ServiceContext, audience: MailingAudience): Promise<void> {
   await audienceCondition(ctx.db, ctx, audience);
 }
 
-/** The audience's label (segment name or event title) when the principal can read it; no errors. */
+/** The audience's label (segment name) when the principal can read it; no errors. */
 export async function audienceLabel(
   ctx: ServiceContext,
   audience: MailingAudience | null,
@@ -118,13 +87,6 @@ export async function audienceLabel(
       .from(segments)
       .where(and(eq(segments.id, audience.segmentId), visibleWhere(ctx, "segment", "read")));
     return row?.name ?? null;
-  }
-  if (audience.kind === "event") {
-    const [row] = await ctx.db
-      .select({ title: events.title })
-      .from(events)
-      .where(and(eq(events.id, audience.eventId), visibleWhere(ctx, "event", "read")));
-    return row?.title ?? null;
   }
   return null;
 }

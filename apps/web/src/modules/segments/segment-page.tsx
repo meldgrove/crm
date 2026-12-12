@@ -391,7 +391,6 @@ function MembersCard(props: {
 
 function UsageCard({ id }: { id: string }) {
   const t = useT(segmentMessages);
-  const format = useFormatter();
   const usage = useSegmentUsage(id);
   return (
     <Card>
@@ -403,7 +402,7 @@ function UsageCard({ id }: { id: string }) {
           <LoadingState />
         ) : usage.isError ? (
           <ErrorState error={usage.error} />
-        ) : usage.data.mailings.length + usage.data.eventSchedules.length + usage.data.hidden === 0 ? (
+        ) : usage.data.mailings.length + usage.data.hidden === 0 ? (
           <p className="text-muted-foreground text-sm">{t("usageNone")}</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
@@ -417,22 +416,6 @@ function UsageCard({ id }: { id: string }) {
                 >
                   {mailing.name}
                 </Link>
-              </li>
-            ))}
-            {usage.data.eventSchedules.map((schedule) => (
-              <li key={schedule.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-muted-foreground">{t("usageEvent")}</span>
-                <Link
-                  to="/events/$id"
-                  params={{ id: schedule.eventId }}
-                  className="font-medium underline-offset-2 hover:underline"
-                >
-                  {schedule.eventTitle}
-                </Link>
-                <span>
-                  {t(`kind_${schedule.kind as "invitation" | "reminder" | "followup"}`)} ·{" "}
-                  {format.dateTime(schedule.scheduledAt)}
-                </span>
               </li>
             ))}
             {usage.data.hidden > 0 ? (

@@ -9,12 +9,12 @@ happened.
 Every person has one role. The role sets the most they can do; teams,
 ownership and sharing decide which records they can do it on.
 
-| Role          | What they can do                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Viewer        | Read the records they have access to. They change nothing.                                                                           |
-| Member        | Create records and edit their own records and their teams' records.                                                                  |
-| Manager       | Like a member, and manage every record of their teams (sharing, deleting); send and schedule mailings and event emails to a segment. |
-| Administrator | Everything: users, teams, settings, the audit log, the status page, and every record.                                                |
+| Role          | What they can do                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| Viewer        | Read the records they have access to. They change nothing.                                             |
+| Member        | Create records and edit their own records and their teams' records.                                    |
+| Manager       | Like a member, and manage every record of their teams (sharing, deleting); send and schedule mailings. |
+| Administrator | Everything: users, teams, settings, the audit log, the status page, and every record.                  |
 
 The CRM always keeps at least one active administrator: it refuses changes
 that would leave the organization without one. Administrators also cannot remove their own administrator
@@ -47,45 +47,24 @@ Deleting removes the memberships; each removal is recorded in the audit log.
 
 ## Inviting people
 
-There is no public sign-up. People get an account in one of two ways:
+Use **Administration → Users → Invite person** to create an account
+with an explicit role and optional teams. Ask the server operator to
+[map the account](staff-identity.md) to the person's OpenID Connect
+identity. A pending invitation alone grants no access.
 
-1. **Invitation** (Administration → Users → Invite person): enter the name, email
-   address and role, and optionally teams. The CRM emails a link that is
-   valid for **7 days**. The person opens it, may correct their name,
-   chooses a password (at least 10 characters) and is signed in right away.
-   Their email address counts as verified.
-2. **Single sign-on** (if configured, see below).
-
-After inviting, the dialog also shows the link, so you can pass it on
-another way if the email doesn't arrive. Treat it like a password: whoever
-has it can activate the account.
-
-The user list shows invited people with the status **Invited** until they
-first sign in. If the link has expired or got lost, open the person and
-choose **Send new invitation**: this creates a new link and the old ones stop
-working. People who already have a password can't be invited again; they use
-**Forgot your password?** on the sign-in page.
-
-Each link works once. It also stops working when you deactivate the person.
+During a legacy password migration, the invitation link allows a person
+to choose a password. It expires after seven days. Treat it as a secret.
+**Send new invitation** replaces the old link.
 
 ## Single sign-on
 
-With an OpenID Connect identity provider configured (`OIDC_ISSUER`,
-`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`), the sign-in page shows **Continue
-with …**. The provider needs the redirect URI
-`<APP_URL>/api/auth/callback/oidc`; the setup steps are in
-[Deployment](deployment.md#single-sign-on).
+Choose **Continue with …**. Only a person with a reviewed account link
+can sign in. Deactivating someone in the CRM blocks access immediately.
 
-- Invited people can simply sign in with the provider instead of setting a
-  password, as long as the provider confirms the same email address. Their
-  CRM account is linked on the first sign-in.
-- With `OIDC_AUTO_CREATE_USERS=true`, unknown people who sign in through the
-  provider get a **Viewer** account. Otherwise only invited people can sign in.
-- With `DISABLE_PASSWORD_LOGIN=true`, the password form is hidden and
-  invitations only explain how to sign in with the provider.
-
-Deactivating someone in the CRM blocks them here even if the provider still
-lets them in.
+In group mode the signed directory claim determines roles and teams.
+Administration pages show the stored local assignments, which only apply
+in local mode or during password migration. An unavailable directory never
+enables local permissions. See [Staff sign-in and migration](staff-identity.md).
 
 ## Two-factor authentication
 
@@ -132,11 +111,19 @@ and are renewed while people use the CRM.
 - Administrators can sign a person out everywhere: **Administration → Users**, open
   the person, **Sign out everywhere**. The person can sign in again.
 - **Deactivating** a person (switch off **Active** and save) signs them out
-  everywhere at once, closes their open invitations and blocks every sign-in
-  method. Their records, history and API keys stay. Reactivating them lets
-  them sign in again but restores no sessions.
+  everywhere at once, closes their open invitations, revokes their Hub connections
+  and blocks every sign-in method. Their records, history and API keys stay.
+  Reactivating them restores neither sessions nor Hub connections.
 - Changing the password can sign out the other browsers (checked by
   default). Resetting a forgotten password signs out everywhere.
+
+## Personal Hub connections
+
+With [Hub connections](hub.md) enabled, each person can approve contact lookup
+and optionally their own follow-ups for up to 30 days. Sign-out alone leaves this access in place. To disconnect,
+open **Account settings → Security → Hub connections** and choose **Revoke
+access** for the relevant connection. Each approval creates its own connection.
+Changes to teams, roles, ownership and sharing apply on the next request.
 
 ## Audit log
 
@@ -149,6 +136,7 @@ Security events include:
 
 | Event                                                | When                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Hub connection approved, Hub access revoked          | A person approved or revoked a Hub connection in CRM.                                 |
 | Signed in                                            | A completed sign-in, with the method (password, two-factor, passkey, single sign-on). |
 | Sign-in failed                                       | A wrong password for an existing account. Unknown addresses are not recorded.         |
 | Sign-in blocked                                      | A deactivated person tried to sign in.                                                |
@@ -162,14 +150,17 @@ Security events include:
 | Passkey added, Passkey removed                       | Passkey changes.                                                                      |
 | Team created, changed, archived, unarchived, deleted | Team administration.                                                                  |
 | Settings changed                                     | Organization settings (security-relevant ones are marked Security).                   |
+| System email changed, copied from the environment    | The mail server when no email account applies.                                        |
+
+Changes with the [operator command](deployment.md#settings-from-the-command-line)
+on the server name the command as the actor, of the kind `operator`.
 
 The **action** filter matches exactly, or a whole family when it ends with a
 dot (`user.`, `team.`, `sign_in.`).
 
 ### Record history
 
-Administrators also see a **History** tab on contacts, organizations, deals,
-events and meetings. It shows each change with readable field names, option
+Administrators also see a **History** tab on contacts, organizations and deals. It shows each change with readable field names, option
 labels and the names of linked people, teams and records ("Unavailable
 record" when that record was deleted). Long texts are shortened. Internal
 columns are never shown. Values of custom fields that were removed since are

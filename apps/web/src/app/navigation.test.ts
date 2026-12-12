@@ -21,7 +21,6 @@ describe("NAVIGATION", () => {
       ["o", "/"],
       ["c", "/contacts"],
       ["d", "/deals"],
-      ["e", "/events"],
       ["m", "/mailings"],
     ]);
     expect(new Set(shortcuts.map((item) => item.shortcut)).size).toBe(shortcuts.length);
@@ -42,7 +41,6 @@ describe("NAVIGATION", () => {
 describe("recordOf", () => {
   it("finds the record of a record page and the pages below it", () => {
     expect(recordOf(`/contacts/${ID}`, items)).toEqual({ itemHref: "/contacts", id: ID });
-    expect(recordOf(`/events/${ID}/check-in`, items)).toEqual({ itemHref: "/events", id: ID });
     expect(recordOf(`/admin/teams/${ID}`, items)).toEqual({ itemHref: "/admin/teams", id: ID });
   });
 
@@ -81,15 +79,6 @@ describe("breadcrumbsFor", () => {
       { label: "Deals", href: "/deals" },
       { label: "Roof repair", href: `/deals/${ID}` },
       { label: "Edit" },
-    ]);
-    expect(breadcrumbsFor(`/events/${ID}/check-in`, { ...context, recordName: "Harvest supper" })).toEqual([
-      { label: "Events", href: "/events" },
-      { label: "Harvest supper", href: `/events/${ID}` },
-      { label: "Check-in" },
-    ]);
-    expect(breadcrumbsFor(`/events/${ID}/check-in`, context)).toEqual([
-      { label: "Events", href: "/events" },
-      { label: "Check-in" },
     ]);
   });
 

@@ -1,3 +1,5 @@
+import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
+import { ContactPrivacy } from "./privacy";
 import { createRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -133,18 +135,23 @@ function ContactPage() {
               .filter(Boolean)
               .join(" · ")}
             actions={
-              canEmail ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    compose.open({ to: [{ contactId: record.id, email: record.email!, name: record.name }] })
-                  }
-                >
-                  <Mail />
-                  {t("sendEmail")}
-                </Button>
-              ) : null
+              <>
+                {isAdmin ? <ContactPrivacy key={record.id} id={record.id} name={record.name} /> : null}
+                {canEmail ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      compose.open({
+                        to: [{ contactId: record.id, email: record.email!, name: record.name }],
+                      })
+                    }
+                  >
+                    <Mail />
+                    {t("sendEmail")}
+                  </Button>
+                ) : null}
+              </>
             }
             editTo={record.deletedAt ? undefined : `/contacts/${record.id}/edit`}
             onDelete={record.deletedAt ? undefined : remove}
@@ -163,6 +170,15 @@ function ContactPage() {
             </AlertDescription>
           </Alert>
         ) : null}
+        {!record.deletedAt && (
+          <RecordFollowUp
+            key={record.id}
+            entityType="contact"
+            entityId={record.id}
+            owner={record.owner?.label ?? null}
+            canWrite={canWrite}
+          />
+        )}
         <Tabs
           value={activeTab}
           onValueChange={(next) =>

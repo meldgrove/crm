@@ -1,4 +1,5 @@
 import path from "node:path";
+import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { runMigrations } from "graphile-worker";
 import { config } from "../config";
@@ -6,6 +7,15 @@ import { SERVER_ROOT } from "../paths";
 import { getDb, getPool } from "./client";
 import { logger } from "../logger";
 import { workerLogger } from "../jobs/logger";
+
+// Separately managed migrations can be disabled. Never run the new web or
+// worker code against legacy rows without the old visibility and queue rules.
+export async function assertEventTransferComplete(db = getDb()) {
+  const { rows } = await db.execute<{ legacy: boolean }>(
+    sql`SELECT to_regclass('public.events') IS NOT NULL AS legacy`,
+  );
+  if (rows[0]?.legacy) throw new Error("Run the CRM event transfer and database migrations before starting.");
+}
 
 export function migrationsFolder(): string {
   return config().MIGRATIONS_DIR ?? path.join(SERVER_ROOT, "drizzle");

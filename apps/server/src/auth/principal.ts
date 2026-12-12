@@ -12,6 +12,8 @@ export type UserPrincipal = {
   /** Teams where the user is a lead. */
   leadTeamIds: string[];
   sessionId?: string;
+  /** The active OIDC authorization source. Absent for legacy sessions. */
+  oidc?: "local" | "groups";
   /**
    * Attribution of writes the person makes through another channel, e.g.
    * `{ kind: "import", id, label }` for records a CSV import creates. Access
@@ -38,6 +40,30 @@ export type SystemPrincipal = {
 };
 
 export type Principal = UserPrincipal | ApiKeyPrincipal | SystemPrincipal;
+
+const OPERATOR = Symbol("operator");
+
+/**
+ * Whoever runs the operator command (`cli …`) on the server, with an
+ * administrator's rights over the settings pages. Only the command creates
+ * one (src/cli): a request carries no symbol, so no route can stand for it.
+ * Not a `Principal`: services that expect a `ServiceContext` never get one.
+ */
+export type OperatorPrincipal = {
+  readonly [OPERATOR]: true;
+  id: null;
+  /** The command without its body, for the audit log, e.g. `cli settings apply system-email`. */
+  readonly command: string;
+};
+
+/** The operator running `command`. Command line only. */
+export function operator(command: string): OperatorPrincipal {
+  return { [OPERATOR]: true, id: null, command };
+}
+
+export function isOperator(principal: unknown): principal is OperatorPrincipal {
+  return typeof principal === "object" && principal !== null && OPERATOR in principal;
+}
 
 export function systemPrincipal(name = "System"): SystemPrincipal {
   return { kind: "system", id: null, role: "admin", name };

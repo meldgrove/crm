@@ -234,7 +234,7 @@ async function requireReadable(
   field: string,
 ) {
   try {
-    await requireAccess(ctx, type, id, "read", db);
+    await requireAccess(ctx, type, id, "read", db, true);
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     throw validationError({

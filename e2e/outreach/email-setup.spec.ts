@@ -35,6 +35,26 @@ test("an administrator sets up an SMTP account and sends a test email", async ({
   expect(mail.text).toContain(name);
 });
 
+test("an administrator sets the system email and sends a test email", async ({ page, problems }) => {
+  problems.allow(/\/api\/v1\/system-email$/, 422);
+  await page.goto("/admin/email-accounts");
+  const card = page.locator('[data-slot="card"]').filter({ hasText: "System email" });
+  await card.getByRole("button", { name: "Replace" }).click();
+  await card.getByLabel("SMTP URL").fill("https://smtp.example.org");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByText("The URL must start with smtps:// or smtp://")).toBeVisible();
+  await card.getByLabel("SMTP URL").fill("smtp://localhost:1025");
+  await card.getByLabel("Sender").fill("Example Nonprofit <system@example.org>");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("System email saved")).toBeVisible();
+  await expect(card.getByText("Stored (smtp://localhost:1025)")).toBeVisible();
+
+  await card.getByRole("button", { name: "Send test email" }).click();
+  await expect(page.getByText("Test passed")).toBeVisible();
+  const mail = await waitForMail("admin@example.org", { subject: /Test message: system email/ });
+  expect(mail.text).toContain("through the system email");
+});
+
 test("an administrator suppresses an address and allows it again", async ({ page }) => {
   const email = uniqueEmail("suppressed");
   await page.goto("/admin/email-accounts?tab=suppressions");

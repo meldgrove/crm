@@ -12,5 +12,3 @@ process.env.APP_URL = "http://localhost:3000";
 process.env.AUTH_SECRET ??= "test-secret-test-secret-test-secret-1234";
 process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.LOG_LEVEL = "silent";
-process.env.SMTP_URL ??= "smtp://localhost:1025";
-process.env.MAIL_FROM ??= "CRM Test <crm@example.org>";

@@ -11,6 +11,8 @@ export const authMessages = defineMessages({
     passkey: "Sign in with a passkey",
     or: "or",
     sso: "Continue with {name}",
+    signInUnavailable: "Staff sign-in needs setup. Contact the server operator.",
+    ssoError: "Sign-in failed. Try again or ask an administrator to check your access.",
     invalidLogin: "The email or password is wrong.",
     tooManyAttempts: "Too many attempts. Wait a minute, then try again.",
     invalidCode: "The code is wrong or expired.",
@@ -51,6 +53,9 @@ export const authMessages = defineMessages({
     passkey: "Mit Passkey anmelden",
     or: "oder",
     sso: "Weiter mit {name}",
+    signInUnavailable:
+      "Die Anmeldung für Mitarbeitende ist nicht eingerichtet. Wende dich an den Serverbetrieb.",
+    ssoError: "Anmeldung fehlgeschlagen. Versuche es erneut oder lass deinen Zugriff prüfen.",
     invalidLogin: "E-Mail oder Passwort sind falsch.",
     tooManyAttempts: "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
     invalidCode: "Der Code ist falsch oder abgelaufen.",

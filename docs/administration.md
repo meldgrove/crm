@@ -19,9 +19,8 @@ the old and new values.
 | Default language                   | English or German; for new people and for public pages and emails.                                                                                               |
 | Brand color                        | Buttons and accents of public pages and emails, as `#rrggbb`. The preview shows a button in that color.                                                          |
 | Logo URL                           | An `https://` image shown in the header of public pages. Leave empty for none.                                                                                   |
-| Privacy policy URL                 | Linked from public forms and event registration.                                                                                                                 |
+| Privacy policy URL                 | Linked from public forms.                                                                                                                                        |
 | Email signature                    | HTML added to emails sent from the CRM. The preview shows how it looks; scripts, forms, event handlers and `javascript:` links are removed when you save.        |
-| Public events page                 | Lists published events marked as listed.                                                                                                                         |
 | Create contacts from logged emails | Unknown recipients of logged emails become contacts to review.                                                                                                   |
 | Require two-factor authentication  | People who sign in with a password must set up an authenticator app before they continue. See [Users and access](users-and-access.md#two-factor-authentication). |
 
@@ -34,7 +33,9 @@ The same settings are available to administrators through the REST API:
 `GET /api/v1/settings` returns every setting with its default, and
 `PUT /api/v1/settings` changes only the keys you send. Unknown keys and
 invalid values are rejected (422) without changing anything. API keys can't
-use these endpoints.
+use these endpoints. On the server, `cli settings apply organization` takes
+the same body
+([Deployment](deployment.md#settings-from-the-command-line)).
 
 ## Status page
 
@@ -62,8 +63,8 @@ old it is.
 - **Configuration:** the version of a release image ("Not set" for an image
   built from source, see [`APP_VERSION`](configuration.md#error-reports)),
   the application and public addresses, the process role, whether single
-  sign-on, password sign-in, a fallback mail server and a sender address are
-  set, whether a trusted proxy is configured, and the audit log retention.
+  sign-on, password sign-in, and the [system email](email.md#system-email)'s
+  server and sender are set, whether a trusted proxy is configured, and the audit log retention.
   Secrets are never shown, only whether a setting is present.
 
 The same data is available as `GET /api/v1/status` for monitoring by an
@@ -102,6 +103,14 @@ update button at once. Switching back to Stable keeps the version that runs
 until a release is newer. Where the server's platform decides the channel,
 the setting is locked and says why. Installations and channel changes
 appear in the audit log (**Update requested**, **Update channel changed**).
+
+While the update service takes requests without a token, the settings say
+so (updater 0.2.4 and later). Whoever runs the server sets `UPDATER_TOKEN`:
+see [Protect the update service](deployment.md#protect-the-update-service).
+
+## Automatic cleanup
+
+[Contact and message retention](guide/data-quality.md#automatic-cleanup) is off by default. Configure it under Settings. It runs separately from audit log retention.
 
 ## Audit log retention
 

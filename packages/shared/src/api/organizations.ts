@@ -168,3 +168,33 @@ export const similarOrganizationSchema = organizationSummarySchema
 export type SimilarOrganization = z.infer<typeof similarOrganizationSchema>;
 
 export const similarOrganizationsSchema = z.object({ items: z.array(similarOrganizationSchema) });
+
+export const organizationPairSchema = z.object({ sourceId: z.uuid(), targetId: z.uuid() });
+export type OrganizationPair = z.infer<typeof organizationPairSchema>;
+
+export const organizationDuplicatesSchema = z.object({
+  items: z.array(
+    z.object({
+      first: refSchema,
+      second: refSchema,
+      reason: z.enum(SIMILAR_REASONS),
+    }),
+  ),
+});
+export type OrganizationDuplicates = z.infer<typeof organizationDuplicatesSchema>;
+
+export const organizationPreviewSchema = z.object({
+  source: organizationSchema,
+  target: organizationSchema,
+  contacts: z.number(),
+  children: z.number(),
+  deals: z.number(),
+  activities: z.number(),
+  revision: z.string(),
+});
+export type OrganizationPreview = z.infer<typeof organizationPreviewSchema>;
+export const organizationMergeSchema = organizationPairSchema.extend({
+  revision: z.string().length(64),
+  takeFromSource: z.array(z.string().max(200)).max(500),
+});
+export type OrganizationMerge = z.infer<typeof organizationMergeSchema>;

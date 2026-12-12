@@ -1,14 +1,13 @@
 import { and, sql, type SQL } from "drizzle-orm";
 import { SEARCH_TYPES, type SearchResult, type SearchType } from "@crm/shared/api/search";
 import type { ApiScope } from "@crm/shared/roles";
-import { contacts, deals, events, meetings, organizations, segments } from "../../db/schema";
+import { contacts, deals, organizations, segments } from "../../db/schema";
 import type { ServiceContext } from "../../core/context";
 import { searchCondition } from "../../core/search-text";
 import { visibleWhere } from "../../access/records";
 import { validationError } from "../../http/errors";
 import { hasScope, TYPE_SCOPES } from "../../records/scopes";
-import { isValidTimeZone, param } from "../../records/sql";
-import { getSetting } from "../../core/settings";
+import { param } from "../../records/sql";
 
 /**
  * Global search across the record types the principal can read. Matching is
@@ -36,7 +35,7 @@ type Source = {
 
 const contactName = sql`concat_ws(' ', ${contacts.firstName}, ${contacts.lastName})`;
 
-function sources(timeZone: string): Source[] {
+function sources(): Source[] {
   return [
     {
       type: "contact",
@@ -68,26 +67,6 @@ function sources(timeZone: string): Source[] {
       names: [sql`${deals.title}`],
       emails: [],
       match: (q) => searchCondition(deals.searchText, q),
-    },
-    {
-      type: "event",
-      table: sql`${events}`,
-      scope: TYPE_SCOPES.event.read,
-      title: sql`${events.title}`,
-      subtitle: sql`to_char(${events.startAt} at time zone ${events.timeZone}, 'YYYY-MM-DD')`,
-      names: [sql`${events.title}`],
-      emails: [],
-      match: (q) => searchCondition(events.searchText, q),
-    },
-    {
-      type: "meeting",
-      table: sql`${meetings}`,
-      scope: TYPE_SCOPES.meeting.read,
-      title: sql`${meetings.title}`,
-      subtitle: sql`to_char(${meetings.startAt} at time zone ${param.text(timeZone)}, 'YYYY-MM-DD')`,
-      names: [sql`${meetings.title}`],
-      emails: [],
-      match: (q) => searchCondition(meetings.searchText, q),
     },
     {
       type: "segment",
@@ -189,10 +168,7 @@ export async function globalSearch(
     : [...SEARCH_TYPES];
   const unknown = requested.filter((type) => !(SEARCH_TYPES as readonly string[]).includes(type));
   if (unknown.length > 0) throw validationError({ types: [`Unknown types: ${unknown.join(", ")}`] });
-  const zone = await getSetting(ctx.db, "defaultTimeZone");
-  const chosen = sources(isValidTimeZone(zone) ? zone : "UTC").filter(
-    (source) => requested.includes(source.type) && hasScope(ctx, source.scope),
-  );
+  const chosen = sources().filter((source) => requested.includes(source.type) && hasScope(ctx, source.scope));
   const groups = await Promise.all(chosen.map((source) => searchSource(ctx, source, query.q, query.limit)));
   const order = new Map(SEARCH_TYPES.map((type, index) => [type, index]));
   const results = groups

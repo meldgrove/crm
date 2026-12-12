@@ -1,13 +1,13 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { integer, primaryKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const ACTIVITY_TYPES = [
   "note",
   "call",
+  "attendance",
   "meeting",
   "email",
   "stage_change",
-  "registration",
   "form_submission",
   "mailing",
   "system",
@@ -28,7 +28,7 @@ export const activities = pgTable(
     body: text("body"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
-    /** The related email, meeting, registration, … */
+    /** The related record, if any. */
     relatedType: text("related_type"),
     relatedId: uuid("related_id"),
     actorKind: text("actor_kind").notNull(),
@@ -48,4 +48,15 @@ export const activities = pgTable(
       .on(table.occurredAt.desc())
       .where(sql`${table.deletedAt} is null`),
   ],
+);
+
+/** Reporting after anonymization. No per-person rows, links, exact dates or free text. */
+export const anonymousActivityTotals = pgTable(
+  "anonymous_activity_totals",
+  {
+    year: integer("year").notNull(),
+    kind: text("kind").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.year, table.kind] })],
 );

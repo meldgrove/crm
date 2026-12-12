@@ -1,7 +1,7 @@
 # Segments and mailings
 
 A **segment** is a named group of contacts. A **mailing** is one email sent to
-many contacts at once: the people in a segment, the registrants of an event,
+many contacts at once: the people in a segment,
 contacts matching conditions, or contacts you pick. The CRM sends each
 recipient a personal copy, keeps a report of what happened to every message
 and logs each message on the contact's timeline.
@@ -33,13 +33,13 @@ On a segment's page:
   access; **Save conditions** applies them.
 - **Copy as static segment** saves who is in the segment right now as a new
   static segment, for example to send a follow-up to exactly the same people.
-- **Used by** lists the mailings and event emails that use the segment.
+- **Used by** lists the mailings that use the segment.
 - The number of contacts shown in lists counts **all** contacts in the
   segment. It is updated whenever the segment changes and every hour (dynamic
   segments change when contact data changes). The contact list on the page
   only shows the ones you can read.
 
-A segment can't be deleted while a scheduled mailing or a pending event email
+A segment can't be deleted while a scheduled mailing
 uses it.
 
 **When conditions stop working.** If an administrator removes a custom field
@@ -52,8 +52,7 @@ conditions to use it again.
 ## Writing a mailing
 
 **Mailings → New mailing** opens three steps. People with the **member** role
-or higher write mailings; sending and scheduling needs the **manager** role,
-and so do event emails to a segment.
+or higher write mailings; sending and scheduling needs the **manager** role.
 
 ### 1. Content
 
@@ -76,12 +75,11 @@ and so do event emails to a segment.
 
 Choose who receives it:
 
-| Audience                         | Recipients                                                                |
-| -------------------------------- | ------------------------------------------------------------------------- |
-| **Segment**                      | everyone in the segment at the moment the mailing is sent                 |
-| **Event registrants**            | contacts registered for an event, with the registration statuses you tick |
-| **Contacts matching conditions** | contacts matching the conditions at the moment it is sent                 |
-| **Chosen contacts**              | the contacts you pick (up to 10,000)                                      |
+| Audience                         | Recipients                                                |
+| -------------------------------- | --------------------------------------------------------- |
+| **Segment**                      | everyone in the segment at the moment the mailing is sent |
+| **Contacts matching conditions** | contacts matching the conditions at the moment it is sent |
+| **Chosen contacts**              | the contacts you pick (up to 10,000)                      |
 
 The panel next to it counts the recipients live and warns about:
 
@@ -170,18 +168,11 @@ too).
   is handed over and after it was accepted. If the CRM stops in between, the
   recipient becomes **Unclear** instead of being sent again.
 
-## Mailings from events
-
-Event emails (invitations, reminders, follow-ups) become mailings when they are
-due. They appear in the mailing list with a link to their event and fill in the
-`event.*` and `registration.*` merge fields; see [Events](events.md#emails).
-
 ## For integrators
 
 Every screen uses the REST API (`/api/v1`, see [the API reference](../api.md)).
 API keys need `segments:read` / `segments:write` or `mailings:read` /
-`mailings:write`, plus `contacts:read` for anything that lists contacts, and
-`events:read` for event audiences. Sending and scheduling need a key with the
+`mailings:write`, plus `contacts:read` for anything that lists contacts. Sending and scheduling need a key with the
 manager role. Test copies are for signed-in people only.
 
 | Endpoint                                                 | Purpose                                                  |
@@ -192,7 +183,7 @@ manager role. Test copies are for signed-in people only.
 | `POST`, `DELETE /segments/{id}/members` `{ contactIds }` | add / remove contacts of a static segment                |
 | `POST /segments/preview` `{ filters }`                   | count and sample of a filter                             |
 | `POST /segments/{id}/snapshot` `{ name? }`               | copy into a new static segment                           |
-| `GET /segments/{id}/usage`                               | mailings and event emails using it                       |
+| `GET /segments/{id}/usage`                               | mailings using it                                        |
 | `GET /mailings`, `POST /mailings`                        | list (`status`, `q`) and create a draft                  |
 | `GET`, `PATCH`, `DELETE /mailings/{id}`                  | one mailing; content changes only as a draft             |
 | `POST /mailings/{id}/audience-preview` `{ audience? }`   | recipient counts and sample                              |
@@ -207,7 +198,6 @@ An audience is one of:
 
 ```json
 { "kind": "segment", "segmentId": "…" }
-{ "kind": "event", "eventId": "…", "statuses": ["registered", "attended"] }
 { "kind": "filter", "filters": { "connector": "and", "groups": [ … ] } }
 { "kind": "contacts", "contactIds": ["…", "…"] }
 ```

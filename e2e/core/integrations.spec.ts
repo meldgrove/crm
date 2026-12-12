@@ -116,7 +116,7 @@ test.describe("integrations", () => {
       const { api, dispose } = await adminApi(browser);
       const webhooks = await api.get("/webhooks");
       for (const webhook of webhooks.items) {
-        if (webhook.url === receiver.url) await api.delete(`/webhooks/${webhook.id}`);
+        if (webhook.urlHint === new URL(receiver.url).origin) await api.delete(`/webhooks/${webhook.id}`);
       }
       await dispose();
     }

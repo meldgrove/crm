@@ -2,6 +2,7 @@ import { OpenAPIHono, type Hook } from "@hono/zod-openapi";
 import { type z } from "zod";
 import { apiErrorSchema } from "@crm/shared/api/common";
 import type { AppEnv } from "./env";
+import { validationError } from "./errors";
 
 /** Field path → messages, from a zod error. */
 export function zodFieldErrors(error: z.ZodError): Record<string, string[]> {
@@ -11,6 +12,13 @@ export function zodFieldErrors(error: z.ZodError): Record<string, string[]> {
     (fields[key] ??= []).push(issue.message);
   }
   return fields;
+}
+
+/** A body checked as the routes check theirs, for the operator command. */
+export function parseInput<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw validationError(zodFieldErrors(parsed.error));
+  return parsed.data;
 }
 
 const validationHook: Hook<unknown, AppEnv, string, unknown> = (result, c) => {

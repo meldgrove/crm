@@ -1,7 +1,9 @@
+import { staffOIDC } from "./oidc";
+import { activePolicy } from "./staff";
 import { CLIENT_IP_HEADER } from "../http/client-ip";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { genericOAuth, twoFactor } from "better-auth/plugins";
+import { twoFactor } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { eq } from "drizzle-orm";
 import { config } from "../config";
@@ -105,7 +107,7 @@ function createAuth() {
       cookieCache: { enabled: true, maxAge: 60 },
     },
     account: {
-      accountLinking: { enabled: true, trustedProviders: ["oidc"], allowDifferentEmails: false },
+      accountLinking: { enabled: false },
     },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
     plugins: [
@@ -113,25 +115,7 @@ function createAuth() {
       // Whoever has a password must still confirm it.
       twoFactor({ issuer: settings.APP_NAME, allowPasswordless: true }),
       passkey({ rpID: appUrl.hostname, rpName: settings.APP_NAME, origin: settings.APP_URL }),
-      ...(settings.oidcEnabled
-        ? [
-            genericOAuth({
-              config: [
-                {
-                  providerId: "oidc",
-                  discoveryUrl: `${settings.OIDC_ISSUER!.replace(/\/+$/, "")}/.well-known/openid-configuration`,
-                  clientId: settings.OIDC_CLIENT_ID!,
-                  clientSecret: settings.OIDC_CLIENT_SECRET!,
-                  scopes: settings.OIDC_SCOPES.split(/\s+/).filter(Boolean),
-                  pkce: true,
-                  // disableImplicitSignUp alone still lets a sign-in that asks for sign-up create an account.
-                  disableImplicitSignUp: !settings.OIDC_AUTO_CREATE_USERS,
-                  disableSignUp: !settings.OIDC_AUTO_CREATE_USERS,
-                },
-              ],
-            }),
-          ]
-        : []),
+      staffOIDC,
       securityEvents(),
     ],
     databaseHooks: {
@@ -155,6 +139,9 @@ function createAuth() {
         create: {
           // Deactivated people cannot start a session, whatever the login method.
           before: async (session, context) => {
+            const policy = await activePolicy(getDb());
+            if (!policy || (policy.policy.mode !== "migration" && context?.path !== "/staff-oidc/callback"))
+              return false;
             const [user] = await getDb()
               .select({ isActive: users.isActive })
               .from(users)

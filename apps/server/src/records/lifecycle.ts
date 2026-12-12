@@ -26,8 +26,7 @@ import { ensureTags } from "./tags";
  * attribution, audit entry, owner notification and webhook event.
  *
  * A record module describes its type with a `RecordWriter` and passes it in;
- * the writer's hooks carry the rules only one type has (an event's address,
- * a meeting's timeline entries, a contact's email addresses).
+ * the writer's hooks handle type-specific rules such as a contact's email addresses.
  */
 
 /** The columns the lifecycle reads on every record row. */

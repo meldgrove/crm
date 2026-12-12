@@ -29,22 +29,35 @@ variable is described in [Configuration](configuration.md).
 4. **Environment variables** of the resource: `CRM_VERSION` (a series such
    as `0.1`, or `preview`; see [Automatic updates](#automatic-updates)),
    `APP_URL` (the domain), `DATABASE_URL` (the database's internal URL),
-   `AUTH_SECRET` and `ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM` and
-   `DEFAULT_TIME_ZONE`. Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as
+   `AUTH_SECRET` and `ENCRYPTION_KEY`, and `DEFAULT_TIME_ZONE`. Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as
    described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
    and keep a copy of both in a safe place: you need them to restore a
-   backup.
-5. **Deploy**, then **create the first administrator right away.** Open
-   `APP_URL`: the CRM shows **Set up your CRM** until the first account
-   exists. Enter the organization name, your name, email address and a
-   password. Until this is done, anyone who reaches the address can create
-   the administrator account. Set `SETUP_TOKEN` in the environment variables
-   to make the setup ask for that value, or do it before you announce the
-   address.
-6. Continue with the [Administration guide](admin-guide.md): email accounts,
-   people, pipelines and settings.
+   backup. Also recommended: `UPDATER_TOKEN`, from `openssl rand -hex 32`
+   ([Protect the update service](#protect-the-update-service)).
+5. Set the [provider variables](configuration.md#single-sign-on), deploy,
+   then [map the first administrator](staff-identity.md) with `cli staff`
+   in the app container's terminal.
+6. **Set up email** under **Administration → Email accounts**, or
+   [in a terminal](#settings-in-a-terminal), so that people can be invited.
+   Then continue with the [Administration guide](admin-guide.md): people,
+   pipelines and settings.
 7. **Automatic updates:** set them up as [below](#automatic-updates).
+
+## Settings in a terminal
+
+The [operator command](deployment.md#settings-from-the-command-line) sets the
+settings pages without a browser. Open a terminal of the container `app` in
+Coolify:
+
+```sh
+cli settings list
+cli settings apply system-email
+```
+
+`apply` asks for the JSON body: paste it (it is not shown), then press
+Ctrl-D. Don't type a secret into the command line, where the shell keeps it
+in its history.
 
 ## Upgrades
 
@@ -91,3 +104,23 @@ image is private, also set `UPDATE_REGISTRY_USERNAME` and
 The `updater` log then names the tag it watches. `UPDATE_COOLDOWN` and
 `UPDATE_WINDOW` work as on a server
 ([Automatic updates](deployment.md#automatic-updates)).
+
+### Protect the update service
+
+Recommended, not required: without it, everything works as before. With
+`UPDATER_TOKEN` set, the updater takes only requests that carry this token,
+and the CRM sends it. Without it, the updater takes requests from anything on
+the CRM's Docker network. **Administration → Settings → Updates** warns
+while the token is missing (updater 0.2.4 and later).
+
+1. Make sure that `CRM_VERSION` gives the release that brings
+   `UPDATER_TOKEN` or a newer one: a series or `latest` that contains it, or
+   `preview`. Coolify reads `compose.coolify.yaml` from `stable`, so the
+   updater asks for the token at once, and an older CRM sends none: its
+   update button would stop working. If `CRM_VERSION` names an older series
+   or version, [upgrade](#upgrades) first.
+2. In the resource's environment variables, set `UPDATER_TOKEN` to the
+   output of `openssl rand -hex 32`, then redeploy. Each deploy pulls the
+   CRM and the newest updater 0.2.
+
+The warning in the settings then goes away.

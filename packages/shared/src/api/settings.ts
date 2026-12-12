@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { LOCALES } from "../locales";
 
+/** Zero disables cleanup. No duration is chosen for the organization. */
+export const retentionDays = z.number().int().min(0).max(36500);
+export const retentionFields = {
+  deletedContactDays: retentionDays,
+  submissionDays: retentionDays,
+  loggedEmailDays: retentionDays,
+};
+export const retentionKeys = Object.keys(retentionFields) as (keyof typeof retentionFields)[];
+
 /**
  * Organization settings as the API returns them. The server's catalog
  * (apps/server/src/core/settings.ts) is authoritative; keys it adds later
@@ -16,10 +25,10 @@ export const organizationSettingsSchema = z
     brandColor: z.string(),
     logoUrl: z.string(),
     privacyPolicyUrl: z.string(),
-    publicEventsPage: z.boolean(),
     createContactsFromEmail: z.boolean(),
     /** People who sign in with a password must set up two-factor authentication. */
     requireTwoFactor: z.boolean(),
+    ...retentionFields,
   })
   .catchall(z.unknown())
   .meta({ id: "OrganizationSettings" });
@@ -48,7 +57,7 @@ export const settingsFormSchema = z.object({
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #2563eb"),
   logoUrl: z.url().or(z.literal("")),
   privacyPolicyUrl: z.url().or(z.literal("")),
-  publicEventsPage: z.boolean(),
   createContactsFromEmail: z.boolean(),
   requireTwoFactor: z.boolean(),
+  ...retentionFields,
 });

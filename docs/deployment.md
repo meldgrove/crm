@@ -7,6 +7,8 @@ automatic updates, logs and troubleshooting. Every environment variable is
 described in [Configuration](configuration.md). To run it on Coolify
 instead, see [Coolify](coolify.md).
 
+**Before upgrading an installation with events**, [move them to Meldgrove Event](event-transfer.md). Database migration stops until the final transfer is verified.
+
 ## Requirements
 
 - **PostgreSQL 16 or later.** It is the only stateful dependency: records,
@@ -23,7 +25,8 @@ instead, see [Coolify](coolify.md).
 - **Caddy** (or another reverse proxy on the server) that terminates HTTPS
   in front of the application.
 - **An SMTP server** for invitations, password links, confirmations and
-  mailings. Without one, nobody can be invited.
+  mailings, entered in the app after the start. Without one, nobody can be
+  invited.
 
 ## What runs
 
@@ -33,19 +36,18 @@ tagged with its version (`0.1.0`) and its series (`0.1`, which moves to every
 later release of the series; from 1.0.0 the series is the major version,
 `1`); `latest` is the newest release. A release that needs manual steps
 starts a new series, so the releases within a series install without anyone
-acting. Every change on `main` whose checks pass is published as a preview,
-such as `0.1.1-preview.3` (three changes after 0.1.0); `preview` is the
-newest. While the repository is private, so is the image: run
+acting. Development builds are for manual testing. The image may require
+authentication even when this repository is public. Run
 `docker login ghcr.io` with a GitHub token that has `read:packages` first.
 
 The repository contains the files to run it:
 
-| File                    | Contains                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role.                  |
-| `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`. |
-| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                       |
-| `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                             |
+| File                    | Contains                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`            | The image, one for every process. Its command (`all`, `web`, `worker`, `migrate`) picks the role; `cli` is the [operator command](#settings-from-the-command-line). |
+| `compose.yaml`          | A one-off `migrate` service, the `app` service (web server and worker in one process), and the optional `updater`.                                                  |
+| `compose.postgres.yaml` | Adds a PostgreSQL 18 container, for servers without a database of their own.                                                                                        |
+| `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                                                                              |
 
 The image runs as an unprivileged user (uid 1000) and listens on port 3000.
 `compose.yaml` publishes that port on `127.0.0.1` only, for a reverse proxy
@@ -86,8 +88,6 @@ run the commands as root (`sudo -i`).
    APP_URL=https://crm.example.org
    AUTH_SECRET=<generated>
    ENCRYPTION_KEY=<generated>
-   SMTP_URL=smtps://crm%40example.org:<password>@smtp.example.org:465
-   MAIL_FROM="Example Nonprofit <crm@example.org>"
    DEFAULT_TIME_ZONE=Europe/Amsterdam
    ```
 
@@ -98,7 +98,9 @@ run the commands as root (`sudo -i`).
    `ENCRYPTION_KEY` as described in
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)
    and keep a copy of both in a safe place: you need them to restore a
-   backup.
+   backup. Also recommended: `UPDATER_TOKEN=` followed by the output of
+   `openssl rand -hex 32`, so that the update service takes only the CRM's
+   requests ([Protect the update service](#protect-the-update-service)).
 
 4. **Choose the database.**
    - _Your own PostgreSQL:_ create a user and a database owned by it, and set
@@ -139,17 +141,20 @@ run the commands as root (`sudo -i`).
    [separate address for public pages](#a-separate-address-for-public-pages),
    add a block for that host name too.
 
-7. **Create the first administrator right away.** Open `APP_URL`: the CRM
-   shows **Set up your CRM** until the first account exists. Enter the
-   organization name, your name, email address and a password. Until this is
-   done, anyone who reaches the address can create the administrator
-   account. Set `SETUP_TOKEN` in `.env` to make the setup ask for that
-   value, or do it before you announce the address.
+7. **Map the first administrator** with the
+   [staff sign-in procedure](staff-identity.md). Opening the site never
+   grants administrator rights.
 
-8. Continue with the [Administration guide](admin-guide.md): email accounts,
-   people, pipelines and settings.
+8. **Set up email**, so that people can be invited: the SMTP server of the
+   [system email](email.md#system-email) or an email account, under
+   **Administration → Email accounts** or
+   [with the operator command](#settings-from-the-command-line), which also
+   works before the first administrator exists.
 
-9. **Automatic updates:** [set them up](#setup-on-the-server).
+9. Continue with the [Administration guide](admin-guide.md): people,
+   pipelines and settings.
+
+10. **Automatic updates:** [set them up](#setup-on-the-server).
 
 ### Building the image yourself
 
@@ -219,6 +224,8 @@ Docker: the container command) picks what a process does:
 | `web`     | The web server: the web app, the REST API, MCP and the public pages.   |
 | `worker`  | Background jobs: sending email, webhooks, IMAP polling, schedules.     |
 | `migrate` | Applies database migrations, then exits.                               |
+
+The operator command (`cli …`, below) is no role: it runs once and exits.
 
 **Single process.** `compose.yaml` runs one `all` process. That is the
 simplest setup and suits most small organizations.
@@ -315,17 +322,53 @@ There are two ways to apply them:
 Migrations only go forward. To return to an older version, restore the
 backup you made before the upgrade.
 
+### Upgrading from appointment scheduling
+
+Before the first upgrade or when restoring a database from that period:
+
+1. Pause automatic updates. Block writes and outbound delivery, then stop
+   **all** old CRM web and worker instances. Wait for in-flight mail and
+   webhook jobs to finish. Back up the entire database and keys. Check a
+   restore in isolation with delivery disabled.
+2. Count old appointments (past, future, no date and deleted), participants,
+   organizations, links to deals, notes, grants and invitations. Include
+   failed and queued sends. Keep this inventory private. For example, count
+   appointments by date and deletion state with
+   `SELECT deleted_at IS NOT NULL, start_at >= now(), count(*) FROM meetings GROUP BY 1, 2`.
+3. Run the new migration role alone. It locks the source tables, archives
+   appointments and their related records, checks the copies and removes
+   the old scheduling tables and queued deliveries. A locked job or an
+   ambiguous email reference aborts the transaction. Resolve the cause and
+   repeat the migration with workers stopped. Never replay a send to clear it.
+4. Repeat the count on `appointment_archive`. Compare IDs, links and grants
+   and check `SELECT kind, count(*) FROM appointment_archive_records GROUP BY kind`.
+   Confirm attachments are present. An invitation with no usable calendar UID
+   stays sealed without an appointment link. Protect both tables and dumps
+   as private data. Check that `outbound_messages` has no
+   `kind = 'meeting_invitation'` rows and there are no pending appointment jobs.
+5. Start only the upgraded web process. Verify allowed and denied access in
+   [the archive](guide/meeting-activities.md) and that contact timelines have
+   no old appointment entries. Then restart upgraded workers and restore normal
+   delivery. The new processes refuse legacy appointment data. Never restart
+   an older scheduler against a restored copy with delivery enabled.
+
+Existing invitations remain in external calendars. Inform organizers that
+they must change or cancel them there. CRM sends no updates or cancellations.
+
 ## Email
 
-The CRM sends mail through SMTP. Two places configure it:
+The CRM sends mail through SMTP. Both places that configure it are under
+**Administration → Email accounts** and in the
+[operator command](#settings-from-the-command-line):
 
-- `SMTP_URL` and `MAIL_FROM` in the environment: a fallback server for
-  system mail (invitations, password links), needed before anyone can be
-  invited.
-- **Email accounts** in the app (Administration → Email accounts): sender
-  addresses with their SMTP server, optionally an IMAP mailbox for logging
-  mail, and send limits. They take over from the fallback once a default
-  account exists.
+- **Email accounts** (`email-accounts`): sender addresses with their SMTP
+  server, optionally an IMAP mailbox for logging mail, and send limits.
+- The **system email** (`system-email`): the SMTP server and sender of
+  messages no email account applies to. Invitations and password links
+  before the first account exists, and any other mail (one-to-one email and
+  mailings) while there is no default account.
+
+Without either, the CRM sends nothing, not even invitations.
 
 For mail to arrive, the sending domain needs SPF and DKIM records that cover
 your SMTP server. Logging received mail relies on DKIM too. Details:
@@ -333,48 +376,85 @@ your SMTP server. Logging received mail relies on DKIM too. Details:
 
 ## Single sign-on
 
-People can sign in through an OpenID Connect identity provider, in addition
-to (or instead of) passwords.
+New installations require OpenID Connect for staff. Register the callback
+`<APP_URL>/api/auth/callback/oidc`, configure the provider and review the
+account mapping with the operator command. Follow
+[Staff sign-in and migration](staff-identity.md) before upgrading an
+existing installation, especially if password sign-in is disabled.
 
-1. In the identity provider, register a web application (a confidential
-   client using the authorization code flow) with this **redirect URI**:
+## Settings from the command line
 
-   ```
-   <APP_URL>/api/auth/callback/oidc
-   ```
+The operator command sets what administrators set on the settings pages, and
+issues their keys, without a browser. It runs the same checks, stores the
+same values and writes the same audit entries (as `operator`, with the
+command). Whoever can run it on the server has an administrator's rights over
+these settings. In `/srv/crm`:
 
-   for example `https://crm.example.org/api/auth/callback/oidc`. Allow the
-   scopes `openid email profile`. The CRM uses PKCE and needs the person's
-   email address in the ID token or from the user info endpoint.
+```sh
+docker compose run --rm -T migrate cli settings list
+```
 
-2. Set the variables and restart:
+| Command                                              | What it does                                                                                                                                                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cli settings list [--json]`                         | Every setting: set, not set or incomplete, with hints                                                                                                                                            |
+| `cli settings show <name> [--id <id>]`               | The setting as JSON, as the admin page reads it, without secrets                                                                                                                                 |
+| `cli settings apply <name> [--id <id>]`              | Saves a JSON body from stdin: what the page sends to the API. Lists: without `--id`, adds an entry. What the body leaves out stays, also a saved password                                        |
+| `cli settings remove <name> --id <id>`               | Removes an entry of a list                                                                                                                                                                       |
+| `cli settings test <name> …`                         | What the page's test button does: `system-email --to <address>`, `email-accounts --id <id> --to <address>` or `--imap`, `webhooks --id <id>`                                                     |
+| `cli tokens create api-key …`                        | An [API key](api.md#managing-api-keys): `--name`, `--role viewer\|member\|manager`, `--scopes contacts:read,deals:read`, `--description`, `--expires <ISO date-time>\|never` (default: one year) |
+| `cli tokens create inbound-secret --account <id>`    | A new secret for the [inbound webhooks](email.md#inbound-webhook) of an email account; the old one stops working                                                                                 |
+| `cli tokens create webhook-secret --webhook <id>`    | A new [signing secret](webhooks.md#rotating-the-secret) of a webhook; the old one stops working                                                                                                  |
+| `cli tokens list [--json]`, `cli tokens revoke <id>` | The API keys; revoke one                                                                                                                                                                         |
+| `cli help`                                           | The commands and setting names                                                                                                                                                                   |
 
-   ```sh
-   OIDC_ISSUER=https://id.example.org
-   OIDC_CLIENT_ID=crm
-   OIDC_CLIENT_SECRET=<from the identity provider>
-   OIDC_PROVIDER_NAME="Example ID"
-   ```
+Some commands print a secret once: `cli tokens create …` (alone on stdout, so
+`> file` keeps only the token) and adding a webhook (`secret` in the JSON).
+Run these with `exec`, into a new file that only you can read. Docker's log keeps what
+`docker compose run` prints, depending on the log driver also after `--rm`; it
+does not keep the output of `docker compose exec`:
 
-   The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`, so the
-   server must be able to reach that address.
+```sh
+(umask 077; set -C; docker compose exec -T app cli tokens create api-key \
+  --name Automation --role member --scopes contacts:read > api-key.txt)
+(umask 077; set -C; docker compose exec -T app cli settings apply webhooks < webhook.json > created.json)
+```
 
-3. Sign out and check that the sign-in page shows **Continue with Example
-   ID**. **Administration → Status** shows single sign-on as configured.
+`set -C` refuses to overwrite a file that is there already.
 
-4. Decide who may sign in:
-   - By default, only people who were invited (or already have an account)
-     can sign in through the provider. The first sign-in links the account
-     when the provider confirms the same email address.
-   - With `OIDC_AUTO_CREATE_USERS=true`, everyone the provider lets through
-     gets a **viewer** account at their first sign-in. Restrict access to the
-     CRM in the identity provider when you use this.
+The exit code is 0 on success, 1 when the CRM refuses (the page's message is on
+stderr) and 2 for a wrong command or a body that is not JSON.
 
-5. Optional: after every administrator has signed in through the provider
-   once, set `DISABLE_PASSWORD_LOGIN=true` to hide the password form.
+| Setting          | Page (Administration)       | Example body                                                                                                                                                                                                                                             |
+| ---------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organization`   | Settings                    | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam", "deletedContactDays": 0, "submissionDays": 0, "loggedEmailDays": 0}`                                                                                                   |
+| `system-email`   | Email accounts              | `{"smtpUrl": "smtps://crm%40example.org:<password>@smtp.example.org:465", "from": "Example Nonprofit <crm@example.org>"}`                                                                                                                                |
+| `email-accounts` | Email accounts              | `{"name": "Office", "fromName": "Example Nonprofit", "fromEmail": "office@example.org", "smtpHost": "smtp.example.org", "smtpPort": 587, "smtpSecurity": "starttls", "smtpUser": "office@example.org", "smtpPassword": "<password>", "isDefault": true}` |
+| `attendance`     | [Attendance](attendance.md) | `{"action":"event","origin":"https://event.example.org","token":"<attendance token>"}`                                                                                                                                                                   |
+| `webhooks`       | Webhooks                    | `{"name": "Automation", "url": "https://hooks.example.org/crm", "topics": ["contact.created", "contact.updated"]}`                                                                                                                                       |
 
-What people see, and how it works with two-factor authentication:
-[Users and access](users-and-access.md#single-sign-on).
+The [cleanup periods](guide/data-quality.md#automatic-cleanup) default to zero (off).
+The fields are those of the API
+([OpenAPI document](api.md#openapi)). In `system-email` and
+`email-accounts`, `null` removes a saved secret. In `webhooks`,
+`"isActive": false` pauses a webhook and `true` turns it back on, also one that
+was [disabled](webhooks.md#disabling-after-failures).
+
+Secrets go only on stdin, never in an argument, where `ps` and the shell
+history would show them. For AI with access to the server: the secret arrives
+as a file; pipe the body into `cli settings apply`, run `cli settings test`,
+and delete the file:
+
+```sh
+jq -n --rawfile url smtp-url.txt '{smtpUrl: ($url | rtrimstr("\n")), from: "Example Nonprofit <crm@example.org>"}' \
+  | docker compose run --rm -T migrate cli settings apply system-email
+docker compose run --rm -T migrate cli settings test system-email --to it@example.org
+rm smtp-url.txt
+```
+
+Without a pipe, leave out `-T`: the command then asks for the body. Paste it
+(it is not shown) and press Ctrl-D. In a running container, `cli` is on the
+`PATH` (`docker compose exec app cli settings apply system-email`); on
+Coolify, see [Coolify](coolify.md#settings-in-a-terminal).
 
 ## Backups and restore
 
@@ -391,19 +471,33 @@ While `BACKUP_URL` is empty, it idles.
 3. Let the backup end before the update window (`UPDATE_WINDOW`): automatic
    updates run migrations without anyone present.
 
-Keep `AUTH_SECRET` and `ENCRYPTION_KEY` apart from the backups: a restore
-needs them, the backups do not hold them, and Backups shows the names on the
-source page.
+Keep `AUTH_SECRET`, `ENCRYPTION_KEY` and `OIDC_CLIENT_SECRET` separate from backups.
+Backups lists their names on the source page. A restore needs the first two
+keys for stored credentials and the provider secret for staff sign-in.
 
 With [automatic updates](#automatic-updates), run the updater's host setup
 again once the app's folder has updater 0.2.2 or later (`git pull`): its
 deploy script then pulls the agent's image with each update. Without it:
 `docker compose pull backup-agent && docker compose up -d`.
 
-To restore, take `db.dump` out of the snapshot as the
-[agent's guide](https://github.com/meldgrove/backup-agent#restore) shows, then
-restore it as [By hand](#by-hand) describes: stop `app`, restore into an empty
-database, and run the migrations.
+Run a full backup after setup. The agent's check only dumps the schema.
+Graphile Worker's private queues use row-level security. A separate reader
+can pass the check yet fail to dump those tables. Use an account that can
+read the entire CRM database. Check for a successful run without warnings.
+
+Follow the [restore guide](https://github.com/meldgrove/backups/blob/main/docs/restore.md)
+in a clean, isolated installation. Recover `db.dump` and retrieve the
+matching keys and OIDC settings separately. Start just the web process
+with the image's `web` command. The default `app` service also starts jobs.
+Block outgoing mail, webhooks, the updater and external account access.
+
+Verify fresh sign-in and the owner of a private contact. Check that another
+user without access cannot read it. Confirm that encrypted settings are
+readable without sending test mail. Invalidate old sessions, reconcile
+revoked grants and review queued jobs before reconnecting. Repeat the
+[recovery drill](https://github.com/meldgrove/backups/blob/main/docs/recovery-drill.md)
+after changes to storage, keys or the schema. Record versions, row counts,
+restore time and snapshot age without secret values.
 
 ### By hand
 
@@ -411,7 +505,8 @@ database, and run the migrations.
 email logs, settings, job queue and audit log are all in PostgreSQL. Back up:
 
 1. the database, with `pg_dump`, at least daily;
-2. `.env`, or at least `AUTH_SECRET` and `ENCRYPTION_KEY`. Without them a
+2. `.env`, including the OIDC provider configuration and secret. Without
+   the original `AUTH_SECRET` and `ENCRYPTION_KEY`, a
    restored database loses stored credentials and two-factor secrets (see
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)).
    Keep them apart from the dumps.
@@ -464,13 +559,20 @@ backup and the restore can be sent a second time.
    updates set up, run `git pull` and choose **Install anyway…** in the
    update button instead (see [Automatic updates](#automatic-updates)).
 
+`SMTP_URL` and `MAIL_FROM`, which version 0.2.2 and earlier sent with, are no
+longer read: a server that has these values only in `.env` runs version 0.2.3,
+which copies them into the database, once before a newer one; then the lines
+can go from `.env`.
+
 The deployment pulls the new image, runs `migrate`, and replaces `app` when
 the migration succeeded. If the migration fails, the new version does not
 start; see the log of `migrate` (`docker compose logs migrate`).
 
 Expect a short interruption while the container is replaced. With separate
 web and worker services, all of them are replaced in the same step; don't
-run old and new versions side by side for long.
+run old and new versions side by side for long. From version 0.2.3 or earlier,
+stop them all first: its worker can't deliver to a webhook whose URL the new
+version has encrypted.
 
 Patch releases bring the security fixes of the Node.js base image. Images you
 build yourself need `docker build --pull` regularly instead.
@@ -483,21 +585,25 @@ checks for new versions, installs them, and tells administrators about them
 in the CRM. Until the [host setup](#setup-on-the-server) runs, it installs
 nothing, but the CRM still shows new releases.
 
-There are two channels:
+Only **Stable** supports automatic installation. With a compatible updater
+and a refreshed host setup, administrators can confirm a single **Unstable**
+release candidate or the checked build of the current **main** commit.
+Both may contain untested features. The confirmation pins the version
+and image digest. Neither changes automatic updates. An unavailable build
+or unsupported host cannot be selected. Keep automation off if required.
+Never downgrade a migrated database.
 
-- **Stable** (default): releases. A release of the series that runs, such
-  as 0.1.4 after 0.1.3, needs no action and installs three days after it
-  came out. A release that needs upgrade steps starts a new series (0.2.0):
-  the CRM shows it, but it never installs on its own; that is an
-  [upgrade](#upgrades).
-- **Preview**: every change on `main` as soon as its checks pass, days or
-  weeks before a release, and every release. Previews install at the next
-  check, without waiting. New features first, and now and then a new bug.
-  Previews have no release notes.
+Set `UPDATER_VERSION` in the Compose environment to select the updater
+image tag. Both Compose files keep the previous default (`0.2`) when
+unset. That default alone does not guarantee support for one-time builds.
+Keep installs off until the updater and the Linux host setup both verify
+the selected digest. Run the host setup again from the selected updater
+image. A platform hook that follows a tag cannot install one-time builds.
 
-Switching from Preview back to Stable installs nothing and never goes back
-to an older version: the CRM keeps the preview until a release is newer, as
-a database that a newer version migrated may not work with an older one.
+Before upgrading an old Preview installation, pin the installed version,
+switch to Stable and turn off hooks that follow development tags. Stable
+waits three days by default. A release that needs operator action starts
+a new series. Read its upgrade steps first.
 
 **Update button.** Administrators see an update button in the header, next
 to the notifications. It shows when an update is available, with its changes
@@ -507,11 +613,11 @@ the page reloads when it is back. If an installation fails, the button says
 why, and the version before keeps running. With automatic updates off on
 the server, it still shows new releases, but nothing installs from the CRM.
 **Administration → Settings →
-Updates** shows the installed version and when updates install, and
-switches the channel. The CRM
+Updates** shows the installed version, source, schedule and one-time offers. The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in
-`compose.yaml`; the updater's API has no authentication, so never publish
-its port.
+`compose.yaml`; never publish its port. With `UPDATER_TOKEN` set, the
+updater takes only requests that carry it
+([Protect the update service](#protect-the-update-service)).
 
 1. Schedule backups (see above): migrations run without anyone watching.
 2. While the image is private, set `UPDATE_REGISTRY_USERNAME` and
@@ -554,7 +660,7 @@ notes say so; run `git pull` in `/srv/crm`. `docker compose logs updater`
 shows the checks, and `journalctl -u meldgrove-updater-crm.service` each
 installation. `sh updater-setup.sh remove` switches it off.
 
-**Set up with an earlier updater?** The channels and **Install now** need
+**Set up with an earlier updater?** Digest-pinned installations need
 the release that brings the update button, the newest `compose.yaml` and the
 host setup again. In `/srv/crm`, set `CRM_VERSION` in `.env` to the release
 that brings the update button (or a newer one), then:
@@ -566,8 +672,30 @@ docker compose run --rm -T --pull always updater host-setup > updater-setup.sh &
 ```
 
 The second command starts that release of the CRM, not only the new
-updater. Until the setup runs again, the updater follows the tag in
-`CRM_VERSION` as before, and the settings say that the channel needs it.
+updater. Refresh the host setup before enabling updates. A host without digest verification or `CRM_VERSION` cannot install updates through the new updater.
+
+### Protect the update service
+
+Recommended, not required: without it, everything works as before. With
+`UPDATER_TOKEN` set, the updater takes only requests that carry this token,
+and the CRM sends it. Without it, the updater takes requests from anything on
+the CRM's Docker network. **Administration → Settings → Updates** warns
+while the token is missing (updater 0.2.4 and later).
+
+First run the release that brings `UPDATER_TOKEN` or a newer one (the update
+button installs it, or see [Upgrades](#upgrades)): an older CRM sends no
+token, and its update button then stops working. Then, as root in
+`/srv/crm`:
+
+```sh
+echo "UPDATER_TOKEN=$(openssl rand -hex 32)" >> .env
+git pull
+docker compose up -d --pull always
+```
+
+`git pull` brings the `compose.yaml` that passes the token to both the CRM
+and `updater`; `--pull always` also brings the newest updater 0.2. The
+warning in the settings then goes away.
 
 ## Logs
 
@@ -612,6 +740,9 @@ APP_ROLE=migrate node --env-file=.env apps/server/dist/main.mjs
 node --env-file=.env apps/server/dist/main.mjs
 ```
 
+The operator command is
+`node --env-file=.env apps/server/dist/cli.mjs settings list`.
+
 Variables set on the command line win over the file, so the first command
 runs the migrations and exits. Run the second one under a service manager
 that restarts it when it stops. To stop it, send `SIGTERM`; the process
@@ -627,11 +758,12 @@ shuts down the web server and the worker cleanly, then exits.
 | Sign-in loops back to the sign-in page, or changes fail with `Cross-site request rejected` | `APP_URL` doesn't match the address in the browser (scheme, host or port), or the proxy changes the `Host` header.                                                                                                      |
 | The page says "The web app is not built"                                                   | Without Docker, run `npm run build`, or set `WEB_DIST_DIR`.                                                                                                                                                             |
 | All visitors hit "Too many requests" at once                                               | The CRM sees every request coming from the proxy. Set `TRUST_PROXY=true` and make the proxy set `X-Forwarded-For`.                                                                                                      |
-| Invitations and other emails don't arrive                                                  | No email account and no `SMTP_URL`, or the server refuses them. Check **Administration → Status** (Messages, Recent errors) and use **Send test email** on the email account.                                           |
+| Invitations and other emails don't arrive                                                  | No email account and no system email, or the server refuses them. Check **Administration → Status** (Messages, Recent errors) and use **Send test email** under **Administration → Email accounts**.                    |
 | Jobs wait and the status page shows a growing wait time                                    | No worker is running. Run a process with `APP_ROLE=all` or `APP_ROLE=worker`.                                                                                                                                           |
 | Single sign-on fails with a redirect error at the provider                                 | The redirect URI registered at the provider must be exactly `<APP_URL>/api/auth/callback/oidc`.                                                                                                                         |
-| The single sign-on button does nothing or shows an error                                   | The CRM can't read the provider's discovery document. Check `OIDC_ISSUER` and the logs for a discovery error.                                                                                                           |
+| The single sign-on button does nothing or shows an error                                   | Check discovery, signing keys, issuer, client, group claims and the reviewed [staff mapping](staff-identity.md).                                                                                                        |
 | The update button says "No update service"                                                 | The CRM can't reach the `updater` service at `UPDATER_URL`. Check `docker compose ps updater` and its log; `compose.yaml` from an older release has no `updater` 0.2 (run `git pull`).                                  |
+| The Updates settings say that the update service needs a token or refused the CRM's token  | `updater` and the CRM have different `UPDATER_TOKEN` values. Set it in `.env` only, run `git pull` (so that `compose.yaml` passes it to both), then `docker compose up -d`.                                             |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |
 | Everyone was signed out and two-factor codes are refused                                   | `AUTH_SECRET` changed. Put back the previous value.                                                                                                                                                                     |
-| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords and rotate the webhook secrets.                                                                                                        |
+| Email account passwords or webhook deliveries fail after a move                            | `ENCRYPTION_KEY` changed. Put back the previous value, or re-enter the passwords, the system email's SMTP URL and the webhook URLs, and rotate the webhook secrets.                                                     |

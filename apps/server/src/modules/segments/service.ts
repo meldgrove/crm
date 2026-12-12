@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type {
   Segment,
   SegmentCreate,
@@ -17,17 +17,7 @@ import type {
 import type { ListResponse } from "@crm/shared/api/common";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
-import {
-  contacts,
-  eventEmailSchedules,
-  events,
-  mailings,
-  objectGrants,
-  segmentMembers,
-  segments,
-  teams,
-  users,
-} from "../../db/schema";
+import { contacts, mailings, objectGrants, segmentMembers, segments, teams, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { levelFor, type Grant } from "../../access/rule";
@@ -342,7 +332,7 @@ export async function previewSegment(
   return { count: total[0]?.count ?? 0, sample: sample.map(toMember) };
 }
 
-/** Mailings and event email schedules that use a segment. */
+/** Mailings that use a segment. */
 export async function segmentUsage(ctx: ServiceContext, id: string): Promise<SegmentUsage> {
   requireScope(ctx, "segments:read");
   await requireAccess(ctx, "segment", id, "read");
@@ -359,36 +349,10 @@ export async function segmentUsage(ctx: ServiceContext, id: string): Promise<Seg
       .orderBy(sql`${mailings.createdAt} desc`)
       .limit(100),
   ]);
-  const scheduleUses = or(
-    eq(eventEmailSchedules.segmentId, id),
-    sql`${eventEmailSchedules.audience} ->> 'segmentId' = ${id}`,
-  );
-  const [allSchedules, readableSchedules] = await Promise.all([
-    ctx.db
-      .select({ count: count() })
-      .from(eventEmailSchedules)
-      .innerJoin(events, eq(events.id, eventEmailSchedules.eventId))
-      .where(and(isNull(events.deletedAt), scheduleUses)),
-    ctx.db
-      .select({
-        id: eventEmailSchedules.id,
-        eventId: events.id,
-        eventTitle: events.title,
-        kind: eventEmailSchedules.kind,
-        status: eventEmailSchedules.status,
-        scheduledAt: eventEmailSchedules.scheduledAt,
-      })
-      .from(eventEmailSchedules)
-      .innerJoin(events, eq(events.id, eventEmailSchedules.eventId))
-      .where(and(visibleWhere(ctx, "event", "read"), scheduleUses))
-      .orderBy(asc(eventEmailSchedules.scheduledAt))
-      .limit(100),
-  ]);
-  const total = (allMailings[0]?.count ?? 0) + (allSchedules[0]?.count ?? 0);
+  const total = allMailings[0]?.count ?? 0;
   return {
     mailings: readableMailings,
-    eventSchedules: readableSchedules.map((row) => ({ ...row, scheduledAt: row.scheduledAt.toISOString() })),
-    hidden: Math.max(0, total - readableMailings.length - readableSchedules.length),
+    hidden: Math.max(0, total - readableMailings.length),
   };
 }
 
@@ -492,21 +456,8 @@ export async function deleteSegment(ctx: ServiceContext, id: string): Promise<vo
         ),
       )
       .limit(1);
-    const [schedule] = await tx
-      .select({ id: eventEmailSchedules.id })
-      .from(eventEmailSchedules)
-      .where(
-        and(
-          inArray(eventEmailSchedules.status, ["pending", "processing"]),
-          or(
-            eq(eventEmailSchedules.segmentId, id),
-            sql`${eventEmailSchedules.audience} ->> 'segmentId' = ${id}`,
-          ),
-        ),
-      )
-      .limit(1);
-    if (mailing || schedule) {
-      throw conflict("A scheduled mailing or event email uses this segment. Change or cancel it first.");
+    if (mailing) {
+      throw conflict("A scheduled mailing uses this segment. Change or cancel it first.");
     }
     await tx
       .update(segments)

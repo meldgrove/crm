@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "../db/client";
 import { outboundMessages } from "../db/schema";
 import { queueMessage } from "../email/outbox";
-import { drainJobs, pendingJobs, resetDatabase } from "../test/helpers";
+import { drainJobs, pendingJobs, resetDatabase, setSystemEmail } from "../test/helpers";
 
 describe("job queue", () => {
   beforeEach(resetDatabase);
@@ -34,6 +34,7 @@ describe("job queue", () => {
   });
 
   it("drains pending jobs by running their handlers", async () => {
+    await setSystemEmail();
     const db = getDb();
     const id = await queueMessage(db, {
       kind: "test",

@@ -4,9 +4,17 @@ import type { AuditList, AuditQuery } from "@crm/shared/api/audit";
 import { apiKeys, auditLog, users } from "../../db/schema";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { iso } from "../users/service";
+import { urlServer } from "../webhooks/url";
 
 const subjects = alias(users, "subject_users");
 const actors = alias(users, "actor_users");
+
+/** Entries of 0.2.3 and earlier hold the whole URL of a webhook, a secret: only its server is shown. */
+function shownChanges({ entityType, changes }: typeof auditLog.$inferSelect): Record<string, unknown> {
+  if (entityType !== "webhook" || changes.url === undefined) return changes;
+  const shown = (url: unknown) => (typeof url === "string" ? urlServer(url) : null);
+  return { ...changes, url: Array.isArray(changes.url) ? changes.url.map(shown) : shown(changes.url) };
+}
 
 /** Audit entries, newest first, with current names of actors and subjects. */
 export async function listAudit(ctx: ServiceContext, query: AuditQuery): Promise<AuditList> {
@@ -54,7 +62,7 @@ export async function listAudit(ctx: ServiceContext, query: AuditQuery): Promise
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId,
-      changes: entry.changes,
+      changes: shownChanges(entry),
       actor: { kind: entry.actorKind, id: entry.actorId, label: actorName ?? apiKeyName ?? entry.actorLabel },
       subjectUser: entry.subjectUserId ? { id: entry.subjectUserId, name: subjectName ?? null } : null,
       ipAddress: entry.ipAddress,

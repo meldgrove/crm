@@ -74,6 +74,10 @@ In lists, the **Parent organization** column and filter work like any other
 field: "is any of" finds the direct children of an organization, "is empty"
 finds top-level organizations.
 
+## Combining duplicates
+
+See [Combine two organizations](data-quality.md#combine-two-organizations) for the review, permissions and what happens to links.
+
 ## Deleting and restoring
 
 Deleting an organization (people who manage it can) hides it everywhere, but

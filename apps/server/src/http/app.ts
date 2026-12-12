@@ -1,3 +1,4 @@
+import { switcherHooks } from "../modules/switcher/routes";
 import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
@@ -12,8 +13,12 @@ import { idempotency } from "./idempotency";
 import { apiKeyRateLimit } from "../auth/api-keys";
 import { zodFieldErrors } from "./openapi";
 import { webApp } from "./static";
+import { getDb } from "../db/client";
+import { activePolicy } from "../auth/staff";
 import { auth } from "../auth/auth";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
+import { FOLLOW_UP_SCOPE, SCOPE } from "../modules/hub/protocol";
+import { lookup, oauth } from "../modules/hub/routes";
 import { API_MODULES } from "../modules";
 import health from "../modules/health/routes";
 import { publicNotFound, publicSite } from "../public";
@@ -34,6 +39,7 @@ export function createApp() {
   const app = new Hono<AppEnv>();
   app.use("*", requestId, requestLog);
   app.use("/api/*", noStore);
+  app.use("/oauth/hub/*", noStore);
   app.use("/mcp", noStore);
   // Before secureHeaders, so it can relax the frame policy of public form pages afterwards.
   app.use(EMBEDDABLE_PATHS, allowFormEmbedding);
@@ -98,13 +104,25 @@ export function createApp() {
   app.route("/", health);
 
   app.post("/api/auth/*", bodyLimit({ maxSize: 1024 * 1024 }));
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    // Preserve existing provider redirect URIs while routing OIDC through
+    // the verified staff flow. Do not expose alternative credential paths.
+    const url = new URL(c.req.raw.url);
+    if (url.pathname === "/api/auth/sign-in/social" && c.req.method === "POST")
+      url.pathname = "/api/auth/staff-oidc/start";
+    else if (url.pathname === "/api/auth/callback/oidc" && c.req.method === "GET")
+      url.pathname = "/api/auth/staff-oidc/callback";
+    else if (
+      url.pathname !== "/api/auth/sign-out" &&
+      (await activePolicy(getDb()))?.policy.mode !== "migration"
+    )
+      return c.json({ message: "Sign in with the configured provider." }, 403);
     // Replace any client-supplied value with the address the app trusts.
     const headers = new Headers(c.req.raw.headers);
     headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
     const body = c.req.method === "GET" ? undefined : c.req.raw.body;
     return auth().handler(
-      new Request(c.req.raw.url, {
+      new Request(url, {
         method: c.req.method,
         headers,
         body,
@@ -114,7 +132,10 @@ export function createApp() {
     );
   });
 
+  app.route("/oauth/hub", oauth);
+  app.route("/api/v1/hooks/switcher", switcherHooks);
   const api = new OpenAPIHono<AppEnv>();
+  api.route("/hub", lookup);
   api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);
   // API keys: per-key rate limit, then Idempotency-Key replays (docs/api.md).
   api.use("*", apiKeyRateLimit, idempotency);
@@ -125,13 +146,26 @@ export function createApp() {
     name: "crm.session_token",
   });
   api.openAPIRegistry.registerComponent("securitySchemes", "apiKey", { type: "http", scheme: "bearer" });
+  api.openAPIRegistry.registerComponent("securitySchemes", "hubGrant", {
+    type: "oauth2",
+    flows: {
+      authorizationCode: {
+        authorizationUrl: config().APP_URL + "/oauth/hub/authorize",
+        tokenUrl: config().APP_URL + "/oauth/hub/token",
+        scopes: {
+          [FOLLOW_UP_SCOPE]: "List, complete and reschedule your own follow-ups",
+          [SCOPE]: "Look up contact names and IDs as the approving CRM user",
+        },
+      },
+    },
+  });
   api.doc31("/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: `${config().APP_NAME} API`,
       version: "1",
       description:
-        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`.",
+        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`. Hub operations require a personal OAuth grant.",
     },
     servers: [{ url: `${config().APP_URL}/api/v1` }],
   });

@@ -28,7 +28,11 @@ function WebhookRow({ webhook }: { webhook: Webhook }) {
         >
           {webhook.name}
         </Link>
-        <div className="text-muted-foreground font-mono text-xs break-all">{webhook.url}</div>
+        {webhook.urlHint === null ? (
+          <div className="text-destructive text-xs">{t("urlUnreadable")}</div>
+        ) : (
+          <div className="text-muted-foreground font-mono text-xs break-all">{webhook.urlHint}</div>
+        )}
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         <div className="flex flex-col items-start gap-1">

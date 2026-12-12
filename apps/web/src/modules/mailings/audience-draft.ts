@@ -1,7 +1,7 @@
-import type { MailingAudienceInput, MailingAudienceKind, MailingEventStatus } from "@crm/shared/api/mailings";
+import type { MailingAudienceInput, MailingAudienceKind } from "@crm/shared/api/mailings";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { EMPTY_FILTER, ruleCount, type FilterState } from "@crm/shared/filters";
-import { cleanFilter, type Ref } from "@/lib/records";
+import { cleanFilter } from "@/lib/records";
 
 /**
  * The audience while it is being edited: every kind keeps its own input, so
@@ -13,23 +13,14 @@ export type AudienceDraft = {
   contactIds: string[];
   segmentId: string | null;
   filters: FilterState;
-  event: Ref | null;
-  statuses: MailingEventStatus[];
 };
 
-export const DEFAULT_EVENT_STATUSES: MailingEventStatus[] = ["registered"];
-
-export function draftFromAudience(
-  audience: MailingAudienceInput | null,
-  label: string | null,
-): AudienceDraft {
+export function draftFromAudience(audience: MailingAudienceInput | null): AudienceDraft {
   return {
     kind: audience?.kind ?? null,
     contactIds: audience?.kind === "contacts" ? audience.contactIds : [],
     segmentId: audience?.kind === "segment" ? audience.segmentId : null,
     filters: audience?.kind === "filter" ? audience.filters : EMPTY_FILTER,
-    event: audience?.kind === "event" ? { id: audience.eventId, label: label ?? audience.eventId } : null,
-    statuses: audience?.kind === "event" ? audience.statuses : DEFAULT_EVENT_STATUSES,
   };
 }
 
@@ -46,10 +37,6 @@ export function audienceFromDraft(
       const filters = cleanFilter(draft.filters, fields);
       return ruleCount(filters) > 0 ? { kind: "filter", filters } : null;
     }
-    case "event":
-      return draft.event && draft.statuses.length > 0
-        ? { kind: "event", eventId: draft.event.id, statuses: draft.statuses }
-        : null;
     default:
       return null;
   }

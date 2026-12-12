@@ -1,113 +1,73 @@
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { updatesResponseSchema, type UpdaterStatus } from "@crm/shared/api/updates";
+import { startFakeUpdater, updaterStatus, type FakeUpdater } from "@meldgrove/ui/updates/testing";
 import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
 import { auditLog } from "../../db/schema";
 import { createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
+/**
+ * The CRM's part of the update routes: who may use them, the token, the body
+ * checks and the audit log. How they answer the update service's refusals,
+ * failures and silence is @meldgrove/ui's, and tested there.
+ */
 const PASSWORD = "correct-horse-battery";
+const TOKEN = "test-updater-token";
 
-const STATUS: UpdaterStatus = {
-  updater: "0.2.0",
-  mode: "host",
-  channel: "stable",
-  channelLocked: null,
-  installed: "0.2.0",
-  available: {
-    version: "0.2.1",
-    preview: false,
-    publishedAt: "2026-11-18T08:00:00.000Z",
-    url: "https://github.com/meldgrove/crm/releases/tag/v0.2.1",
-    notes: ["Show who changed a contact last"],
-    changes: 1,
-    installsAt: "2026-11-21T08:00:00.000Z",
-    failed: null,
-  },
-  attention: null,
-  installing: null,
-  last: null,
-  checking: false,
-  checkedAt: "2026-11-19T08:00:00.000Z",
-  error: null,
-  automatic: true,
-  cooldown: "3d",
-  window: "02:00-05:00",
-  timezone: "UTC",
-};
-
-type Received = { method: string; path: string; body: unknown };
-type Reply = { status: number; body: unknown; delayMs?: number };
-
-/** A stand-in for the updater's API: answers from `routes`, records every request. */
-let updater: Server;
-let updaterUrl: string;
-let received: Received[] = [];
-let routes: Record<string, Reply> = {};
-
-async function readBody(request: IncomingMessage) {
-  let text = "";
-  for await (const chunk of request) text += chunk;
-  return text ? JSON.parse(text) : undefined;
-}
+let updater: FakeUpdater;
 
 beforeAll(async () => {
-  updater = createServer(async (req, res) => {
-    const key = `${req.method} ${req.url}`;
-    received.push({ method: req.method!, path: req.url!, body: await readBody(req) });
-    const reply = routes[key] ?? { status: 404, body: { error: "Not found." } };
-    if (reply.delayMs) await new Promise((resolve) => setTimeout(resolve, reply.delayMs));
-    if (res.destroyed) return;
-    res.writeHead(reply.status, { "content-type": "application/json" });
-    res.end(JSON.stringify(reply.body));
-  });
-  await new Promise<void>((resolve) => updater.listen(0, "127.0.0.1", resolve));
-  updaterUrl = `http://127.0.0.1:${(updater.address() as AddressInfo).port}`;
+  updater = await startFakeUpdater({ token: TOKEN });
 });
 
-afterAll(async () => {
-  updater.closeAllConnections();
-  await new Promise((resolve) => updater.close(resolve));
-});
-
-function useUpdater(url: string) {
-  process.env.UPDATER_URL = url;
-  resetConfigForTests();
-}
+afterAll(() => updater.close());
 
 async function adminCookie() {
   const admin = await createUser({ role: "admin", password: PASSWORD });
   return signIn(admin.email, PASSWORD);
 }
 
+function updateAudit() {
+  return getDb().select().from(auditLog).where(eq(auditLog.entityType, "updates"));
+}
+
 describe("updates", () => {
   beforeEach(async () => {
     await resetDatabase();
-    received = [];
-    routes = { "GET /v1/status": { status: 200, body: STATUS } };
-    useUpdater(updaterUrl);
+    updater.calls.length = 0;
+    updater.respond(() => ({ body: updaterStatus() }));
+    process.env.UPDATER_URL = updater.url;
+    process.env.UPDATER_TOKEN = TOKEN;
+    resetConfigForTests();
   });
   afterEach(() => {
     delete process.env.UPDATER_URL;
+    delete process.env.UPDATER_TOKEN;
     delete process.env.APP_VERSION;
     resetConfigForTests();
   });
 
-  it("shows the updater's status and the CRM's version to administrators", async () => {
+  it("shows administrators the update service's status and the CRM's version, asking with the token", async () => {
     process.env.APP_VERSION = "0.2.0";
     resetConfigForTests();
     const cookie = await adminCookie();
-    const response = await request("GET", "/api/v1/updates", { cookie });
+    const response = await request("GET", "/api/v1/updates", {
+      cookie,
+      headers: { "x-request-id": "updates-request-1" },
+    });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(updatesResponseSchema.parse(response.body)).toEqual({
+    // The answer goes out through the CRM's middleware, not past it.
+    expect(response.headers.get("x-request-id")).toBe("updates-request-1");
+    expect(response.body).toEqual({
       app: { version: "0.2.0" },
       reachable: true,
-      updater: STATUS,
+      updater: updaterStatus(),
       error: null,
     });
+    expect(updater.calls).toEqual([
+      { method: "GET", path: "/v1/status", body: null, authorization: `Bearer ${TOKEN}` },
+    ]);
   });
 
   it("is for signed-in administrators only, never for API keys", async () => {
@@ -118,13 +78,13 @@ describe("updates", () => {
       ["GET", "/api/v1/updates", undefined],
       ["POST", "/api/v1/updates/check", {}],
       ["POST", "/api/v1/updates/install", { version: "0.2.1" }],
-      ["POST", "/api/v1/updates/channel", { channel: "preview" }],
+      ["POST", "/api/v1/updates/channel", { channel: "stable" }],
     ] as const) {
       expect((await request(method, path, { body })).status).toBe(401);
       expect((await request(method, path, { cookie: managerCookie, body })).status).toBe(403);
       expect((await request(method, path, { token, body })).status).toBe(403);
     }
-    expect(received).toEqual([]);
+    expect(updater.calls).toEqual([]);
   });
 
   it("rejects cross-site requests", async () => {
@@ -135,42 +95,65 @@ describe("updates", () => {
       headers: { origin: "https://evil.example.org" },
     });
     expect(response.status).toBe(403);
-    expect(received).toEqual([]);
+    expect(updater.calls).toEqual([]);
   });
 
-  it("validates the version and the channel before it calls the updater", async () => {
+  it("validates the version and the channel before it calls the update service", async () => {
     const cookie = await adminCookie();
-    for (const version of ["latest", "0.2", "0.2.1-rc.1", "0.2.1; rm -rf /", "sha256:ABCDEF012345", ""]) {
+    for (const body of [{ channel: "preview" }, { channel: "main" }])
+      expect((await request("POST", "/api/v1/updates/channel", { cookie, body })).status).toBe(422);
+    for (const body of [
+      { version: "0.2.1-main.3", source: "unstable", digest: "sha256:" + "a".repeat(64) },
+      { version: "0.2.1", source: "main" },
+      { version: "0.2.1-rc.3", source: "unstable", digest: "sha256:123" },
+    ])
+      expect((await request("POST", "/api/v1/updates/install", { cookie, body })).status).toBe(422);
+    for (const version of [
+      "0.2.1-preview.3",
+      "0.2.1-main.3",
+      "latest",
+      "0.2",
+      "0.2.1-rc.1",
+      "0.2.1; rm -rf /",
+      "sha256:ABCDEF012345",
+      "",
+    ]) {
       const response = await request("POST", "/api/v1/updates/install", { cookie, body: { version } });
       expect(response.status, version).toBe(422);
     }
     expect(
       (await request("POST", "/api/v1/updates/channel", { cookie, body: { channel: "nightly" } })).status,
     ).toBe(422);
-    expect(received).toEqual([]);
+    expect(updater.calls).toEqual([]);
   });
 
   it("installs: passes the version on, answers 202 and records it in the audit log", async () => {
-    routes["POST /v1/install"] = {
+    updater.respond(() => ({
       status: 202,
-      body: {
-        ...STATUS,
+      body: updaterStatus({
         installing: {
-          version: "0.2.1-preview.3",
-          startedAt: STATUS.checkedAt,
+          version: "0.2.1-main.3",
+          startedAt: "2026-11-19T08:00:00.000Z",
           manual: true,
           stage: "requested",
         },
-      },
-    };
+      }),
+    }));
     const cookie = await adminCookie();
     const response = await request("POST", "/api/v1/updates/install", {
       cookie,
-      body: { version: "0.2.1-preview.3" },
+      body: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64) },
     });
     expect(response.status).toBe(202);
-    expect(response.body.updater.installing.version).toBe("0.2.1-preview.3");
-    expect(received).toEqual([{ method: "POST", path: "/v1/install", body: { version: "0.2.1-preview.3" } }]);
+    expect(response.body.updater.installing.version).toBe("0.2.1-main.3");
+    expect(updater.calls).toEqual([
+      {
+        method: "POST",
+        path: "/v1/install",
+        body: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64) },
+        authorization: `Bearer ${TOKEN}`,
+      },
+    ]);
     const [entry] = await getDb()
       .select()
       .from(auditLog)
@@ -178,146 +161,54 @@ describe("updates", () => {
     expect(entry).toMatchObject({
       category: "security",
       entityType: "updates",
-      changes: { version: "0.2.1-preview.3", from: "0.2.0" },
+      changes: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64), from: "0.2.0" },
     });
-
-    // An image without a version is named by its digest.
-    routes["POST /v1/install"] = { status: 202, body: STATUS };
-    const digest = await request("POST", "/api/v1/updates/install", {
-      cookie,
-      body: { version: "sha256:0123456789ab" },
-    });
-    expect(digest.status).toBe(202);
   });
 
-  it("answers 409 with the updater's reason and its latest status when it refuses", async () => {
-    routes["POST /v1/install"] = { status: 409, body: { error: "0.2.1 is being installed." } };
-    routes["POST /v1/channel"] = {
-      status: 409,
-      body: { error: "The platform's image tag latest decides. Change it there." },
-    };
+  it("checks and switches the channel, and records the switch in the audit log", async () => {
+    const cookie = await adminCookie();
+    expect((await request("POST", "/api/v1/updates/check", { cookie, body: {} })).status).toBe(200);
+    updater.respond(() => ({ body: updaterStatus({ channel: "stable", cooldown: null }) }));
+    const channel = await request("POST", "/api/v1/updates/channel", {
+      cookie,
+      body: { channel: "stable" },
+    });
+    expect(channel.status).toBe(200);
+    expect(channel.body.updater.channel).toBe("stable");
+    expect(updater.calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "POST", path: "/v1/check", body: null },
+      { method: "POST", path: "/v1/channel", body: { channel: "stable" } },
+    ]);
+    const [entry] = await updateAudit();
+    expect(entry).toMatchObject({ action: "update.channel_changed", changes: { channel: "stable" } });
+  });
+
+  it("records nothing the update service refused", async () => {
+    updater.respond((call) =>
+      call.path === "/v1/status"
+        ? { body: updaterStatus() }
+        : { status: 409, body: { error: "0.2.1 is being installed." } },
+    );
     const cookie = await adminCookie();
     const install = await request("POST", "/api/v1/updates/install", { cookie, body: { version: "0.2.1" } });
     expect(install.status).toBe(409);
-    expect(updatesResponseSchema.parse(install.body)).toEqual({
-      app: { version: null },
-      reachable: true,
-      updater: STATUS,
-      error: "0.2.1 is being installed.",
-    });
+    expect(install.body.error).toBe("0.2.1 is being installed.");
     const channel = await request("POST", "/api/v1/updates/channel", {
       cookie,
-      body: { channel: "preview" },
+      body: { channel: "stable" },
     });
     expect(channel.status).toBe(409);
-    expect(channel.body.error).toBe("The platform's image tag latest decides. Change it there.");
-    expect(await getDb().select().from(auditLog).where(eq(auditLog.entityType, "updates"))).toHaveLength(0);
+    expect(await updateAudit()).toHaveLength(0);
   });
 
-  it("passes a failure of the updater on as it is, never as a refusal", async () => {
-    const busy = { error: "The updater is busy. Try again in a minute." };
-    routes["POST /v1/install"] = { status: 503, body: busy };
-    routes["POST /v1/check"] = { status: 503, body: busy };
-    const cookie = await adminCookie();
-    const install = await request("POST", "/api/v1/updates/install", { cookie, body: { version: "0.2.1" } });
-    expect(install.status).toBe(503);
-    expect(updatesResponseSchema.parse(install.body)).toEqual({
-      app: { version: null },
-      reachable: true,
-      updater: null,
-      error: "The updater is busy. Try again in a minute.",
-    });
-    const check = await request("POST", "/api/v1/updates/check", { cookie, body: {} });
-    expect(check.status).toBe(503);
-    expect(check.body.error).toBe("The updater is busy. Try again in a minute.");
-    // No second call for the latest status, and nothing in the audit log.
-    expect(received.map((call) => call.path)).toEqual(["/v1/install", "/v1/check"]);
-    expect(await getDb().select().from(auditLog).where(eq(auditLog.entityType, "updates"))).toHaveLength(0);
-
-    // An installation the updater took (202) stays accepted, also when its answer is not a status.
-    routes["POST /v1/install"] = { status: 202, body: { unexpected: true } };
-    const unreadable = await request("POST", "/api/v1/updates/install", {
-      cookie,
-      body: { version: "0.2.1" },
-    });
-    expect(unreadable.status).toBe(202);
-    expect(unreadable.body).toMatchObject({ reachable: true, updater: null });
-  });
-
-  it("checks and switches the channel", async () => {
-    const preview: UpdaterStatus = { ...STATUS, channel: "preview", cooldown: null };
-    routes["POST /v1/check"] = { status: 200, body: { ...STATUS, checkedAt: "2026-11-19T09:00:00.000Z" } };
-    routes["POST /v1/channel"] = { status: 200, body: preview };
-    const cookie = await adminCookie();
-    const check = await request("POST", "/api/v1/updates/check", { cookie, body: {} });
-    expect(check.status).toBe(200);
-    expect(check.body.updater.checkedAt).toBe("2026-11-19T09:00:00.000Z");
-    const channel = await request("POST", "/api/v1/updates/channel", {
-      cookie,
-      body: { channel: "preview" },
-    });
-    expect(channel.status).toBe(200);
-    expect(channel.body.updater).toEqual(preview);
-    expect(received.at(-1)).toEqual({ method: "POST", path: "/v1/channel", body: { channel: "preview" } });
-    const [entry] = await getDb()
-      .select()
-      .from(auditLog)
-      .where(eq(auditLog.action, "update.channel_changed"));
-    expect(entry?.changes).toEqual({ channel: "preview" });
-  });
-
-  it("answers reachable: false when no updater answers, is switched off, or takes too long", async () => {
-    const cookie = await adminCookie();
-
-    // Nothing listens on the port.
-    const closed = createServer();
-    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
-    const port = (closed.address() as AddressInfo).port;
-    await new Promise((resolve) => closed.close(resolve));
-    useUpdater(`http://127.0.0.1:${port}`);
-    for (const [method, path, body] of [
-      ["GET", "/api/v1/updates", undefined],
-      ["POST", "/api/v1/updates/install", { version: "0.2.1" }],
-    ] as const) {
-      const response = await request(method, path, { cookie, body });
-      expect(response.status).toBe(200);
-      expect(response.body).toEqual({
-        app: { version: null },
-        reachable: false,
-        updater: null,
-        error: "The update service is not reachable.",
-      });
-    }
-
-    // Empty: off, without a call.
-    useUpdater("");
-    const off = await request("GET", "/api/v1/updates", { cookie });
-    expect(off.body).toMatchObject({ reachable: false, updater: null });
-    expect(received).toEqual([]);
-
-    // Slower than the 3 seconds of a status request.
-    useUpdater(updaterUrl);
-    routes["GET /v1/status"] = { status: 200, body: STATUS, delayMs: 3_500 };
-    const started = Date.now();
-    const slow = await request("GET", "/api/v1/updates", { cookie });
-    expect(Date.now() - started).toBeLessThan(3_400);
-    expect(slow.body).toMatchObject({
-      reachable: false,
-      updater: null,
-      error: "The update service did not answer in time.",
-    });
-  });
-
-  it("reports an updater error on GET as reachable, without a status", async () => {
-    routes["GET /v1/status"] = { status: 500, body: { error: "state.json is not readable." } };
+  it("sends no token without UPDATER_TOKEN, and names it when the update service needs one", async () => {
+    delete process.env.UPDATER_TOKEN;
+    resetConfigForTests();
     const cookie = await adminCookie();
     const response = await request("GET", "/api/v1/updates", { cookie });
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      app: { version: null },
-      reachable: true,
-      updater: null,
-      error: "state.json is not readable.",
-    });
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ reachable: true, updater: null });
+    expect(response.body.error).toContain("UPDATER_TOKEN");
+    expect(updater.calls).toEqual([{ method: "GET", path: "/v1/status", body: null, authorization: null }]);
   });
 });

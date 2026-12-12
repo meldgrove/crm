@@ -8,14 +8,7 @@ import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
 import { SecretInput } from "@meldgrove/ui/secret-input";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@meldgrove/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { UIProvider } from "@meldgrove/ui/i18n";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { LoadingState } from "@meldgrove/ui/states";
@@ -182,19 +175,10 @@ function InvitationContent(props: { token: string }) {
       {info.passwordLogin ? (
         <FieldGroup>
           <AcceptForm token={props.token} info={info} />
-          {ssoButton ? (
-            <>
-              <FieldSeparator>{t("or")}</FieldSeparator>
-              <FieldDescription className="text-center">
-                {t("ssoText", { provider: info.sso.name, email: info.email })}
-              </FieldDescription>
-              {ssoButton}
-            </>
-          ) : null}
         </FieldGroup>
       ) : (
         <FieldGroup>
-          <p className="text-sm">{t("ssoOnly", { provider: info.sso.name, email: info.email })}</p>
+          <p className="text-sm">{t("ssoOnly", { provider: info.sso.name })}</p>
           {ssoButton}
         </FieldGroup>
       )}

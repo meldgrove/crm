@@ -5,7 +5,13 @@ import { getDb, type DbOrTx } from "../db/client";
 import { outboundMessages, users } from "../db/schema";
 import { enqueue } from "../jobs/queue";
 import { logger } from "../logger";
-import { resolveSender, sendMessage, type Sender } from "./transport";
+import {
+  resolveSender,
+  sendMessage,
+  SystemEmailUnreadableError,
+  unreadableRetryAt,
+  type Sender,
+} from "./transport";
 import { reserveSendSlot, retryAt } from "./throttle";
 import { recordEmail } from "./log";
 import { mailErrorMessage } from "./errors";
@@ -62,7 +68,8 @@ async function logOutbound(
 export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, "job">): Promise<void> {
   const db = getDb();
   const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
-  if (!message || message.status === "sent") return;
+  // Refuse a stale, directly retried or partially restored calendar job.
+  if (!message || message.status === "sent" || message.kind === "meeting_invitation") return;
   const sender = await resolveSender(db, message.teamId, message.accountId);
   if (sender.account) {
     const slot = await reserveSendSlot(db, sender.account);
@@ -97,6 +104,22 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
       },
     );
   } catch (error) {
+    if (error instanceof SystemEmailUnreadableError) {
+      logger.warn({ messageId, kind: message.kind }, "email waits: the system email can't be read");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(outboundMessages)
+          .set({ lastError: error.message })
+          .where(eq(outboundMessages.id, messageId));
+        await enqueue(
+          tx,
+          "email.send-outbound",
+          { messageId },
+          { runAt: unreadableRetryAt(), maxAttempts: 8, jobKey: `outbound:${messageId}` },
+        );
+      });
+      return;
+    }
     const lastAttempt = helpers.job.attempts >= helpers.job.max_attempts;
     const reason = mailErrorMessage(error, "Sending failed");
     await db.transaction(async (tx) => {

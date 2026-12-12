@@ -1,7 +1,7 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { RecordType } from "@crm/shared/entities";
 import type { DbOrTx } from "../db/client";
-import { contacts, customFieldDefinitions, deals, events, meetings, organizations } from "../db/schema";
+import { contacts, customFieldDefinitions, deals, organizations } from "../db/schema";
 
 /**
  * Each record keeps `search_text`: the folded text of its searchable fields
@@ -19,15 +19,9 @@ const CORE_SEARCH: Record<RecordType, { table: SQL; parts: SQL }> = {
     parts: sql`concat_ws(' ', ${organizations.name}, ${organizations.legalName}, ${organizations.email}, ${organizations.website}, ${organizations.addressCity}, ${organizations.type})`,
   },
   deal: { table: sql`${deals}`, parts: sql`concat_ws(' ', ${deals.title})` },
-  event: {
-    table: sql`${events}`,
-    parts: sql`concat_ws(' ', ${events.title}, ${events.slug}, ${events.eventType}, ${events.locationName})`,
-  },
-  meeting: { table: sql`${meetings}`, parts: sql`concat_ws(' ', ${meetings.title}, ${meetings.location})` },
 };
 
 async function searchableKeys(db: DbOrTx, entityType: RecordType): Promise<string[]> {
-  if (entityType === "meeting") return [];
   const rows = await db
     .select({ key: customFieldDefinitions.key })
     .from(customFieldDefinitions)

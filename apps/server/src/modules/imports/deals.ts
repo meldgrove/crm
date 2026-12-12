@@ -1,3 +1,4 @@
+import { REPEAT_PROBLEMS } from "@crm/shared/api/imports";
 import { asc } from "drizzle-orm";
 import { dealCreateSchema, type DealCreate } from "@crm/shared/api/deals";
 import { pipelineStages, pipelines } from "../../db/schema";
@@ -11,9 +12,8 @@ type Pipelines = { pipelines: Pipeline[]; stages: Stage[] };
 
 /**
  * Deals. Pipeline and stage are found by name: an empty pipeline means the
- * first active pipeline, an empty stage the pipeline's first stage. Deals
- * have no duplicate detection: importing the same rows twice creates them
- * twice.
+ * first active pipeline, an empty stage its first stage. On updates,
+ * blank cells keep the existing placement. Only source IDs identify deals.
  */
 export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
   type: "deal",
@@ -24,7 +24,7 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
   formatOf(field) {
     if (field.key === "pipelineId") return "pipeline_name";
     if (field.key === "stageId") return "stage_name";
-    // Contacts of a deal are linked on the deal page, not by import.
+    // Named sources use contactExternalIds instead of the internal ID field.
     if (field.key === "contactIds") return null;
     return undefined;
   },
@@ -41,7 +41,7 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
     return { pipelines: rows, stages };
   },
 
-  toInput(values, state) {
+  toInput(values, state, current) {
     const { core, customFields } = splitValues(values);
     const { pipelineId: pipelineName, stageId: stageName, currency, ...rest } = core;
     const errors: FieldErrors = {};
@@ -51,6 +51,8 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
       if (matches.length > 1) errors.pipelineId = [`Several pipelines are named ${pipelineName}`];
       else if (matches.length === 0) errors.pipelineId = [`No pipeline is named ${pipelineName}`];
       else pipeline = matches[0];
+    } else if (current) {
+      pipeline = state.pipelines.find((item) => item.id === current.pipelineId);
     } else {
       pipeline = state.pipelines.find((item) => item.isActive);
       if (!pipeline) errors.pipelineId = ["Create a pipeline before importing deals"];
@@ -64,6 +66,8 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
           errors.stageId = [`Several stages of ${pipeline.name} are named ${stageName}`];
         else if (matches.length === 0) errors.stageId = [`${pipeline.name} has no stage named ${stageName}`];
         else stage = matches[0];
+      } else if (current) {
+        if (pipeline.id !== current.pipelineId) errors.stageId = [REPEAT_PROBLEMS.missingStage];
       } else {
         stage = stages[0];
         if (!stage) errors.stageId = [`${pipeline.name} has no stages`];
@@ -74,8 +78,8 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
       ok: true,
       input: {
         ...rest,
-        pipelineId: pipeline!.id,
-        stageId: stage!.id,
+        ...(pipelineName || !current ? { pipelineId: pipeline!.id } : {}),
+        ...(stage ? { stageId: stage.id } : {}),
         ...(typeof currency === "string" ? { currency: currency.toUpperCase() } : {}),
         ...(Object.keys(customFields).length > 0 ? { customFields } : {}),
       },

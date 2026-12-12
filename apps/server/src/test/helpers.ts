@@ -2,12 +2,13 @@ import { sql } from "drizzle-orm";
 import type { ApiScope, Role, TeamRole } from "@crm/shared/roles";
 import { API_SCOPES } from "@crm/shared/roles";
 import { getDb } from "../db/client";
-import { apiKeys, teamMembers, teams, users } from "../db/schema";
+import { staffPolicies, apiKeys, teamMembers, teams, users } from "../db/schema";
 import type { ServiceContext } from "../core/context";
 import { systemPrincipal, type ApiKeyPrincipal, type UserPrincipal } from "../auth/principal";
 import { loadUserPrincipal } from "../auth/resolve";
 import { generateApiKey } from "../auth/api-keys";
 import { auth } from "../auth/auth";
+import { changeSystemEmail, sealSmtpUrl } from "../email/system-email";
 import { createApp } from "../http/app";
 import { TASKS, type TaskName, type TaskPayload } from "../jobs/tasks";
 
@@ -22,8 +23,20 @@ export async function resetDatabase() {
   );
   const tables = result.rows.map((row) => `"public"."${row.tablename}"`);
   if (tables.length > 0) await db.execute(sql.raw(`truncate ${tables.join(", ")} restart identity cascade`));
+  // Existing password tests exercise the supported upgrade path.
+  await db.insert(staffPolicies).values({ policy: { mode: "migration" } });
   await db.execute(sql`delete from graphile_worker._private_jobs`);
   await db.execute(sql`delete from graphile_worker._private_job_queues`);
+}
+
+/** Saves a system email: by default Mailpit of compose.dev.yaml. */
+export async function setSystemEmail(
+  smtpUrl = "smtp://localhost:1025",
+  from: string | null = "CRM Test <crm@example.org>",
+) {
+  await getDb().transaction((tx) =>
+    changeSystemEmail(tx, null, (stored) => ({ ...stored, ...sealSmtpUrl(smtpUrl), from })),
+  );
 }
 
 export async function createTeam(name = `Team ${next()}`) {

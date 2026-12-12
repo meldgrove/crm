@@ -17,6 +17,7 @@ import { timestamps } from "./columns";
 export const webhookSubscriptions = pgTable("webhook_subscriptions", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** Encrypted; up to 0.2.3 the URL itself (modules/webhooks/url.ts). */
   url: text("url").notNull(),
   secretEncrypted: text("secret_encrypted").notNull(),
   topics: text("topics")

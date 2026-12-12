@@ -1,7 +1,7 @@
 # Webhooks
 
 Webhooks tell other systems right away when something happens in the CRM: a
-contact is created, a deal changes stage, someone registers for an event. For
+contact is created, a deal changes stage or someone submits a form. For
 each event, the CRM sends a signed JSON `POST` request to the URL of every
 webhook that subscribed to it.
 
@@ -13,7 +13,8 @@ Webhooks only push; to read or change data, the receiving system uses the
 Administrators manage webhooks in **Administration → Webhooks**:
 
 1. **Create webhook**: enter a name, the receiver's `https://` URL and the
-   events to send (or **All events**).
+   events to send (or **All events**). The URL is a secret, as its path often
+   holds a token: once saved, the CRM shows only its server.
 2. Copy the **signing secret** (`whsec_…`). It is shown only now; the receiver
    needs it to verify deliveries. Lost it? Rotate the secret (see below).
 3. **Send test event**: the CRM sends a `webhook.test` event at once and shows
@@ -28,32 +29,29 @@ edited and deleted. Deleting a webhook also deletes its delivery log; queued
 deliveries are not sent. Every change is recorded in the audit log (category
 security).
 
+On the server, the
+[operator command](deployment.md#settings-from-the-command-line) does the same
+as `cli settings apply webhooks`. Adding one prints its secret: use `exec` and
+a private file, as shown there.
+
 ## Topics
 
-| Topic                        | Sent when                                                                                      |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `contact.created`            | A contact was created (in the app, by import, form, event registration, email logging or API). |
-| `contact.updated`            | A contact was changed.                                                                         |
-| `contact.deleted`            | A contact was deleted.                                                                         |
-| `contact.merged`             | Two contacts were merged into one.                                                             |
-| `organization.created`       | An organization was created.                                                                   |
-| `organization.updated`       | An organization was changed.                                                                   |
-| `organization.deleted`       | An organization was deleted.                                                                   |
-| `deal.created`               | A deal was created.                                                                            |
-| `deal.updated`               | A deal was changed.                                                                            |
-| `deal.stage_changed`         | A deal moved to another stage.                                                                 |
-| `deal.deleted`               | A deal was deleted.                                                                            |
-| `meeting.created`            | A meeting was created.                                                                         |
-| `meeting.updated`            | A meeting was changed.                                                                         |
-| `meeting.deleted`            | A meeting was deleted.                                                                         |
-| `event.created`              | An event was created.                                                                          |
-| `event.updated`              | An event was changed.                                                                          |
-| `event.deleted`              | An event was deleted.                                                                          |
-| `event.registration_created` | Someone registered for an event.                                                               |
-| `event.registration_updated` | A registration changed, e.g. it was cancelled.                                                 |
-| `form.submission_created`    | A form was submitted.                                                                          |
-| `mailing.sent`               | A mailing was sent.                                                                            |
-| `activity.created`           | An entry was added to a timeline (note, call, email, …).                                       |
+| Topic                     | Sent when                                                                  |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `contact.created`         | A contact was created (in the app, by import, form, email logging or API). |
+| `contact.updated`         | A contact was changed.                                                     |
+| `contact.deleted`         | A contact was deleted.                                                     |
+| `contact.merged`          | Two contacts were merged into one.                                         |
+| `organization.created`    | An organization was created.                                               |
+| `organization.updated`    | An organization was changed.                                               |
+| `organization.deleted`    | An organization was deleted.                                               |
+| `deal.created`            | A deal was created.                                                        |
+| `deal.updated`            | A deal was changed.                                                        |
+| `deal.stage_changed`      | A deal moved to another stage.                                             |
+| `deal.deleted`            | A deal was deleted.                                                        |
+| `form.submission_created` | A form was submitted.                                                      |
+| `mailing.sent`            | A mailing was sent.                                                        |
+| `activity.created`        | An entry was added to a timeline (note, call, email, …).                   |
 
 Subscribe to `*` to receive every topic, including topics added in later
 versions. `webhook.test` is only sent by the test button and cannot be
@@ -215,9 +213,10 @@ the time and the failure count. A successful delivery resets the count; test
 events do not count either way.
 
 To start again: fix the receiver, send a test event, then **Enable** the
-webhook. Enabling resets the failure count. Events that happened while the
-webhook was disabled are not sent; failed deliveries can be sent again from the
-delivery log.
+webhook (on the server: `cli settings apply webhooks --id <id>` with
+`{"isActive": true}`). Enabling resets the failure count. Events that happened
+while the webhook was disabled are not sent; failed deliveries can be sent
+again from the delivery log.
 
 ## Redelivering
 
@@ -233,7 +232,9 @@ The delivery log keeps finished deliveries for 30 days.
 
 **Rotate secret** creates a new secret and shows it once. The old secret stops
 working immediately, so deliveries fail verification until the receiver uses
-the new one; failed deliveries can be sent again afterwards.
+the new one; failed deliveries can be sent again afterwards. On the server:
+`cli tokens create webhook-secret --webhook <id>`, with `exec` and into a
+private file ([Deployment](deployment.md#settings-from-the-command-line)).
 
 ## Network rules
 
@@ -269,7 +270,7 @@ keys cannot use them):
 | -------------------------------------------------- | ------------------------------------------------------------------ |
 | `GET /webhooks`                                    | Lists webhooks with status and last delivery.                      |
 | `POST /webhooks`                                   | Creates a webhook; returns `{ webhook, secret }`.                  |
-| `GET /webhooks/{id}`                               | One webhook. The secret is never returned.                         |
+| `GET /webhooks/{id}`                               | One webhook. The URL and the secret are never returned.            |
 | `PATCH /webhooks/{id}`                             | Changes `name`, `url`, `topics` or `isActive` (pause).             |
 | `DELETE /webhooks/{id}`                            | Deletes the webhook and its deliveries.                            |
 | `POST /webhooks/{id}/rotate-secret`                | New secret; returns `{ webhook, secret }`.                         |
@@ -286,5 +287,9 @@ keys cannot use them):
 | `WEBHOOK_ALLOW_HTTP`             | `false` | Allow `http://` URLs (always allowed in development).           |
 | `WEBHOOK_ALLOW_PRIVATE_NETWORKS` | `false` | Allow deliveries to private, loopback and link-local addresses. |
 
-Signing secrets are stored encrypted with `ENCRYPTION_KEY`. All environment
-variables are described in [Configuration](configuration.md).
+URLs and signing secrets are stored encrypted with `ENCRYPTION_KEY`; `urlHint`
+in the API is the URL's server (`https://hooks.example.org`), or null when the
+URL can't be read with the current key. Audit log entries show the server too;
+those written by version 0.2.3 and earlier still hold the whole URL in the
+database. All environment variables are described in
+[Configuration](configuration.md).

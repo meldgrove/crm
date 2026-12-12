@@ -29,7 +29,7 @@ const MAX_RESULTS = 10;
 const IGNORED_WORDS = String.raw`\m(e v|ev|ggmbh|gmbh|ag|ug|gbr|eg|kg|co|inc|corp|ltd|llc|the)\M`;
 
 /** Domains shared by many unrelated people; an address there says nothing about its organization. */
-const PERSONAL_EMAIL_DOMAINS = new Set([
+export const PERSONAL_EMAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",
   "outlook.com",
@@ -60,7 +60,7 @@ function nameKey(value: SQL): SQL {
 }
 
 /** SQL: the host of a stored website, lowercase and without `www.` (null when there is none). */
-function websiteDomain(value: SQL): SQL {
+export function websiteDomain(value: SQL): SQL {
   const host = sql`split_part(split_part(split_part(split_part(regexp_replace(lower(btrim(${value})), '^[a-z][a-z0-9+.-]*://', ''), '/', 1), '?', 1), '#', 1), ':', 1)`;
   return sql`nullif(regexp_replace(regexp_replace(${host}, '^www\\.', ''), '\\.$', ''), '')`;
 }
@@ -154,5 +154,40 @@ export async function findSimilarOrganizations(
         reasons,
       };
     }),
+  };
+}
+
+/** A bounded list of strong pairs. The detail page also offers fuzzy matches. */
+export async function organizationDuplicates(ctx: ServiceContext) {
+  requireScope(ctx, READ_SCOPE);
+  const rows = await ctx.db.execute<{
+    a: string;
+    b: string;
+    first: string;
+    second: string;
+    same: boolean;
+  }>(sql`
+    with visible as (
+      select id, name, ${nameKey(sql`name`)} as key, ${websiteDomain(sql`website`)} as site,
+        ${emailDomain(sql`email`)} as mail
+      from organizations where ${visibleWhere(ctx, "organization")}
+    ), keys as (
+      select id, 'name' as kind, key as value from visible where length(key) >= 2
+      union
+      select id, 'domain', domain from visible, unnest(array[site,mail]) as domain
+        where position('.' in domain) > 0 and domain <> all(${param.textArray([...PERSONAL_EMAIL_DOMAINS])})
+    ), pairs as (
+      select a.id a, b.id b, bool_or(a.kind='name') same from keys a
+        join keys b on a.kind=b.kind and a.value=b.value and a.id<b.id
+      group by a.id,b.id order by same desc, a.id,b.id limit 100
+    )
+    select a,b,x.name as first,y.name as second,same from pairs
+      join visible x on x.id=a join visible y on y.id=b order by same desc,first,second,a,b`);
+  return {
+    items: rows.rows.map((row) => ({
+      first: { id: row.a, label: row.first },
+      second: { id: row.b, label: row.second },
+      reason: row.same ? ("similar_name" as const) : ("same_domain" as const),
+    })),
   };
 }

@@ -1,6 +1,10 @@
+import privacy from "./privacy/routes";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../http/env";
 import setup from "./setup/routes";
+import hub from "./hub/routes";
+import hubspot from "./hubspot/routes";
+import switcher from "./switcher/routes";
 import me from "./me/routes";
 import users from "./users/routes";
 import teams from "./teams/routes";
@@ -16,15 +20,17 @@ import sharing from "./sharing/routes";
 import contacts from "./contacts/routes";
 import organizations from "./organizations/routes";
 import deals from "./deals/routes";
-import meetings from "./meetings/routes";
+import attendance from "./attendance/routes";
 import activities from "./activities/routes";
+import followUps from "./follow-ups/routes";
+import appointments from "./appointments/routes";
 import notifications from "./notifications/routes";
 import segments from "./segments/routes";
 import mailings from "./mailings/routes";
 import emailTemplates from "./email-templates/routes";
 import emailAccounts from "./email-accounts/routes";
+import systemEmail from "./system-email/routes";
 import emails from "./emails/routes";
-import events from "./events/routes";
 import forms from "./forms/routes";
 import imports from "./imports/routes";
 import exports from "./exports/routes";
@@ -38,6 +44,9 @@ import dashboard from "./dashboard/routes";
 export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   setup,
   me,
+  hub,
+  hubspot,
+  switcher,
   users,
   teams,
   apiKeys,
@@ -50,17 +59,20 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   search,
   sharing,
   contacts,
+  privacy,
   organizations,
   deals,
-  meetings,
+  attendance,
   activities,
+  followUps,
+  appointments,
   notifications,
   segments,
   mailings,
   emailTemplates,
   emailAccounts,
+  systemEmail,
   emails,
-  events,
   forms,
   imports,
   exports,
