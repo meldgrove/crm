@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FieldCatalog, RecordList } from "@crm/shared/api/records";
 import type { SavedView } from "@crm/shared/api/views";
+import type { ListSearch } from "@/lib/records";
 import { RecordListPage } from "./record-list-page";
 import { field, renderWithApp, stubApi } from "./test-utils";
 
@@ -118,6 +120,49 @@ describe("RecordListPage", () => {
       version: 3,
       email: "ada.moreno@example.org",
     });
+  });
+
+  it("selects only the current server page and clears selection when changing pages", async () => {
+    const contacts: RecordList["items"] = Array.from({ length: 26 }, (_, index) => ({
+      id: `44444444-4444-4444-8444-${String(index).padStart(12, "0")}`,
+      version: 1,
+      access: "read",
+      values: { name: `Person ${index + 1}` },
+    }));
+    stubApi({
+      "GET /metadata/contact/fields": () => catalog,
+      "GET /views": () => [],
+      "GET /contacts": ({ url }) => {
+        const page = Number(url.searchParams.get("page"));
+        const pageSize = Number(url.searchParams.get("pageSize"));
+        return {
+          total: contacts.length,
+          page,
+          pageSize,
+          items: contacts.slice((page - 1) * pageSize, page * pageSize),
+        };
+      },
+    });
+    function Contacts() {
+      const [search, setSearch] = useState<ListSearch>({ view: "all", pageSize: 25 });
+      return (
+        <RecordListPage entityType="contact" title="Contacts" search={search} onSearchChange={setSearch} />
+      );
+    }
+    const user = userEvent.setup();
+    renderWithApp(<Contacts />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Person 1" }));
+    const selectAll = screen.getByRole("checkbox", { name: "Select all rows on this page" });
+    expect(selectAll).toBePartiallyChecked();
+    await user.click(selectAll);
+    expect(screen.getByRole("region", { name: "25 selected" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByRole("checkbox", { name: "Select Person 26" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(await screen.findByRole("checkbox", { name: "Select Person 1" })).not.toBeChecked();
   });
 
   it("resizes columns with the keyboard", async () => {

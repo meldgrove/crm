@@ -2,8 +2,9 @@ import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from
 import { Link } from "@tanstack/react-router";
 import {
   flexRender,
-  getCoreRowModel,
-  useReactTable,
+  rowSelectionFeature,
+  tableFeatures,
+  useTable,
   type ColumnDef,
   type RowSelectionState,
   type Updater,
@@ -27,6 +28,10 @@ import {
 import { cn } from "@meldgrove/ui/utils";
 import { InlineField } from "./inline-field";
 import { recordMessages } from "./messages";
+
+// The server sorts and paginates. The table selects only the rows on this page.
+const features = tableFeatures({ rowSelectionFeature });
+type RecordColumn = ColumnDef<typeof features, RecordRow>;
 
 const SELECT_WIDTH = 40;
 
@@ -144,10 +149,9 @@ export function DataTable(props: DataTableProps) {
     props.onSelectedChange(Object.keys(next).filter((id) => next[id]));
   };
 
-  const columnDefs: ColumnDef<RecordRow>[] = [
+  const columnDefs: RecordColumn[] = [
     {
       id: "__select",
-      size: SELECT_WIDTH,
       header: ({ table }) => (
         <Checkbox
           aria-label={t("selectAll")}
@@ -165,9 +169,8 @@ export function DataTable(props: DataTableProps) {
         />
       ),
     },
-    ...columns.map((column, index): ColumnDef<RecordRow> => ({
+    ...columns.map((column, index): RecordColumn => ({
       id: column.key,
-      size: widthOf(column),
       header: () => {
         const field = byKey.get(column.key);
         const label = field?.label ?? column.key;
@@ -258,13 +261,11 @@ export function DataTable(props: DataTableProps) {
     })),
   ];
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: rows,
     columns: columnDefs,
-    getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => row.id,
-    manualSorting: true,
-    manualPagination: true,
     enableRowSelection: true,
     state: { rowSelection },
     onRowSelectionChange,
@@ -318,7 +319,7 @@ export function DataTable(props: DataTableProps) {
               data-state={row.getIsSelected() ? "selected" : undefined}
               className="group"
             >
-              {row.getVisibleCells().map((cell) => (
+              {row.getAllCells().map((cell) => (
                 <TableCell
                   key={cell.id}
                   className={cn(
