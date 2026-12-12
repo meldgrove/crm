@@ -25,6 +25,7 @@ import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { downloadFullExport, importRunsQuery } from "./api";
 import { ImportWizard } from "./import-wizard";
+import { HubSpotImport } from "./hubspot-import";
 import { importMessages } from "./messages";
 
 const STATUS_BADGES: Record<ImportRun["status"], "default" | "secondary" | "destructive"> = {
@@ -149,6 +150,7 @@ export function ImportExportPage() {
           </section>
         </CardContent>
       </Card>
+      <HubSpotImport />
       <Card>
         <CardHeader>
           <CardTitle>

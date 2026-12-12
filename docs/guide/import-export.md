@@ -1,8 +1,62 @@
 # Import and export
 
-Administrators bring contacts, organizations and deals in from CSV files and
-download all data of the CRM as one JSON file. Both live in
-**Administration → Import & export**.
+Administrators can import from HubSpot or CSV files and download CRM data
+as one JSON file in **Administration → Import & export**.
+
+## Importing from HubSpot
+
+This one-time import reads all active companies and contacts from one
+HubSpot account. It leaves HubSpot unchanged. Companies become organizations.
+The CRM worker imports them first so it can link each contact to its companies.
+
+1. Create a [private app in HubSpot](https://developers.hubspot.com/docs/apps/legacy-apps/private-apps/overview)
+   with these read permissions only.
+   - `crm.objects.companies.read` and `crm.objects.contacts.read`
+   - `crm.schemas.companies.read` and `crm.schemas.contacts.read`
+   - `crm.objects.owners.read`
+2. Under **Import from HubSpot**, select **Set up import**, paste the
+   private app token and choose **Load properties**. Check the account ID.
+3. Optionally select up to 100 additional non-sensitive properties per type.
+   The CRM creates a text field for each selection and copies the stored
+   value, including option codes. Later imports reuse the same fields.
+4. Choose **Import companies and contacts**. You can leave the page and
+   return to see progress and the latest report. One import can run at a time.
+
+The CRM encrypts the token and removes it when the run finishes, fails or
+stops. **Stop import** keeps the records and fields already saved. If the
+worker is offline, start it or stop the import. Revoke the private app token
+in HubSpot when you are done.
+
+### What comes over
+
+- Both types include names, phone, email, website and postal address. With
+  no name, the CRM uses the email address or company domain, then the HubSpot ID.
+- Contacts also include salutation, mobile, job title, LinkedIn URL, birthday
+  (YYYY-MM-DD) and additional emails. New contacts show HubSpot as the source.
+  The CRM carries over reported global opt-outs and hard bounces for the
+  HubSpot primary email. Check subscription preferences before sending
+  mailings. The import does not transfer subscription lists or consent history.
+- Companies also include industry, type, employee count, description and logo URL.
+  A domain fills in for a missing website.
+- The CRM matches owners by email to active users. If there is no unique
+  match, the importing administrator owns the new record. The usual owner
+  notifications, audit entries and webhooks apply.
+
+### Matches and review
+
+The CRM recognizes previously imported records by HubSpot account, type
+and record ID. On first import it matches contacts by a unique email address
+(including additional addresses) and companies by a unique website domain.
+It fills empty fields, adds missing company links, and keeps existing values,
+owners and primary links. For a contact with no links the HubSpot primary
+company comes first.
+
+Check **Review in HubSpot and CRM** for name-only or ambiguous matches,
+deleted targets, invalid records and missing company links. The report
+links to the source record and any proposed matches. A contact can be saved
+even when one of its companies needs review. Fix the data, for example by
+adding a missing website to the correct CRM organization, then run the
+import again. The same process works after an interruption.
 
 ## Importing a CSV file
 

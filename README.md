@@ -55,7 +55,7 @@ Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/even
   sharing with people, teams, API keys or everyone.
 - Lists with filters, saved and shared views, inline editing, bulk actions
   and CSV export.
-- CSV import with review, and a full JSON export.
+- [HubSpot migration and CSV import](docs/guide/import-export.md), and a full JSON export.
 - Notifications, an audit log of changes and security events, and a change
   history on every record.
 - Staff sign-in through OpenID Connect, with directory or local permissions.

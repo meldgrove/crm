@@ -29,7 +29,7 @@ const MAX_RESULTS = 10;
 const IGNORED_WORDS = String.raw`\m(e v|ev|ggmbh|gmbh|ag|ug|gbr|eg|kg|co|inc|corp|ltd|llc|the)\M`;
 
 /** Domains shared by many unrelated people; an address there says nothing about its organization. */
-const PERSONAL_EMAIL_DOMAINS = new Set([
+export const PERSONAL_EMAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",
   "outlook.com",
@@ -60,7 +60,7 @@ function nameKey(value: SQL): SQL {
 }
 
 /** SQL: the host of a stored website, lowercase and without `www.` (null when there is none). */
-function websiteDomain(value: SQL): SQL {
+export function websiteDomain(value: SQL): SQL {
   const host = sql`split_part(split_part(split_part(split_part(regexp_replace(lower(btrim(${value})), '^[a-z][a-z0-9+.-]*://', ''), '/', 1), '?', 1), '#', 1), ':', 1)`;
   return sql`nullif(regexp_replace(regexp_replace(${host}, '^www\\.', ''), '\\.$', ''), '')`;
 }
