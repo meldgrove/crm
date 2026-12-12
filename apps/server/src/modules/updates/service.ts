@@ -46,15 +46,18 @@ export function checkUpdates(ctx: ServiceContext) {
 }
 
 /** Asks the update service to install `version` now; 202 when it took it (it installs in the background). */
-export async function installUpdate(ctx: ServiceContext, version: string) {
+export async function installUpdate(
+  ctx: ServiceContext,
+  offer: { version: string; source?: "unstable" | "main"; digest?: string },
+) {
   requireAdmin(ctx);
-  const result = await ask("install", { version });
+  const result = await ask("install", offer);
   if (result.status === 202) {
     await audit(ctx.db, ctx, {
       category: "security",
       action: "update.install_requested",
       entityType: "updates",
-      changes: { version, from: result.body.updater?.installed ?? result.body.app.version },
+      changes: { ...offer, from: result.body.updater?.installed ?? result.body.app.version },
     });
   }
   return result;
@@ -65,7 +68,7 @@ export async function setUpdateChannel(ctx: ServiceContext, channel: UpdateChann
   requireAdmin(ctx);
   const result = await ask("channel", { channel });
   // A 200 with an error is no switch: the service did not answer in time, or not at all.
-  if (result.status === 200 && result.body.updater && result.body.error === null) {
+  if (result.status === 200 && result.body.updater?.channel === channel && result.body.error === null) {
     await audit(ctx.db, ctx, {
       category: "security",
       action: "update.channel_changed",

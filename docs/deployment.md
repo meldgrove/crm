@@ -34,9 +34,8 @@ tagged with its version (`0.1.0`) and its series (`0.1`, which moves to every
 later release of the series; from 1.0.0 the series is the major version,
 `1`); `latest` is the newest release. A release that needs manual steps
 starts a new series, so the releases within a series install without anyone
-acting. Every change on `main` whose checks pass is published as a preview,
-such as `0.1.1-preview.3` (three changes after 0.1.0); `preview` is the
-newest. While the repository is private, so is the image: run
+acting. Development builds are for manual testing. The image may require
+authentication even when this repository is public. Run
 `docker login ghcr.io` with a GitHub token that has `read:packages` first.
 
 The repository contains the files to run it:
@@ -548,21 +547,18 @@ checks for new versions, installs them, and tells administrators about them
 in the CRM. Until the [host setup](#setup-on-the-server) runs, it installs
 nothing, but the CRM still shows new releases.
 
-There are two channels:
+Only **Stable** supports automatic installation. With a compatible updater
+and a refreshed host setup, administrators can confirm a single **Unstable**
+release candidate or the checked build of the current **main** commit.
+Both may contain untested features. The confirmation pins the version
+and image digest. Neither changes automatic updates. An unavailable build
+or unsupported host cannot be selected. Keep automation off if required.
+Never downgrade a migrated database.
 
-- **Stable** (default): releases. A release of the series that runs, such
-  as 0.1.4 after 0.1.3, needs no action and installs three days after it
-  came out. A release that needs upgrade steps starts a new series (0.2.0):
-  the CRM shows it, but it never installs on its own; that is an
-  [upgrade](#upgrades).
-- **Preview**: every change on `main` as soon as its checks pass, days or
-  weeks before a release, and every release. Previews install at the next
-  check, without waiting. New features first, and now and then a new bug.
-  Previews have no release notes.
-
-Switching from Preview back to Stable installs nothing and never goes back
-to an older version: the CRM keeps the preview until a release is newer, as
-a database that a newer version migrated may not work with an older one.
+Before upgrading an old Preview installation, pin the installed version,
+switch to Stable and turn off hooks that follow development tags. Stable
+waits three days by default. A release that needs operator action starts
+a new series. Read its upgrade steps first.
 
 **Update button.** Administrators see an update button in the header, next
 to the notifications. It shows when an update is available, with its changes
@@ -572,8 +568,7 @@ the page reloads when it is back. If an installation fails, the button says
 why, and the version before keeps running. With automatic updates off on
 the server, it still shows new releases, but nothing installs from the CRM.
 **Administration → Settings →
-Updates** shows the installed version and when updates install, and
-switches the channel. The CRM
+Updates** shows the installed version, source, schedule and one-time offers. The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in
 `compose.yaml`; never publish its port. With `UPDATER_TOKEN` set, the
 updater takes only requests that carry it
@@ -620,7 +615,7 @@ notes say so; run `git pull` in `/srv/crm`. `docker compose logs updater`
 shows the checks, and `journalctl -u meldgrove-updater-crm.service` each
 installation. `sh updater-setup.sh remove` switches it off.
 
-**Set up with an earlier updater?** The channels and **Install now** need
+**Set up with an earlier updater?** Digest-pinned installations need
 the release that brings the update button, the newest `compose.yaml` and the
 host setup again. In `/srv/crm`, set `CRM_VERSION` in `.env` to the release
 that brings the update button (or a newer one), then:
@@ -632,8 +627,7 @@ docker compose run --rm -T --pull always updater host-setup > updater-setup.sh &
 ```
 
 The second command starts that release of the CRM, not only the new
-updater. Until the setup runs again, the updater follows the tag in
-`CRM_VERSION` as before, and the settings say that the channel needs it.
+updater. Refresh the host setup before enabling updates. A host without digest verification or `CRM_VERSION` cannot install updates through the new updater.
 
 ### Protect the update service
 
