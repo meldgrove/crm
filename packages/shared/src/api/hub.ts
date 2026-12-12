@@ -13,15 +13,26 @@ export const hubResultsSchema = z.object({
 });
 export const hubConsentSchema = z.object({
   hubOrigin: z.url(),
+  followUps: z.boolean(),
   crmOrigin: z.url(),
   account: z.object({ name: z.string(), email: z.string() }),
   proof: z.string(),
 });
-export const hubDecisionSchema = z.strictObject({ proof: z.string().min(1).max(200), approve: z.boolean() });
+export const hubDecisionSchema = z.strictObject({
+  proof: z.string().min(1).max(200),
+  approve: z.boolean(),
+  followUps: z.boolean().optional(),
+});
 export const hubRedirectSchema = z.object({ redirect: z.url() });
 export const hubConnectionsSchema = z.object({
   items: z.array(
-    z.object({ id: z.uuid(), hubOrigin: z.url(), createdAt: z.iso.datetime(), expiresAt: z.iso.datetime() }),
+    z.object({
+      id: z.uuid(),
+      hubOrigin: z.url(),
+      followUps: z.boolean(),
+      createdAt: z.iso.datetime(),
+      expiresAt: z.iso.datetime(),
+    }),
   ),
 });
 

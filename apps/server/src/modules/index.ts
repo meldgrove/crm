@@ -20,6 +20,7 @@ import organizations from "./organizations/routes";
 import deals from "./deals/routes";
 import attendance from "./attendance/routes";
 import activities from "./activities/routes";
+import followUps from "./follow-ups/routes";
 import appointments from "./appointments/routes";
 import notifications from "./notifications/routes";
 import segments from "./segments/routes";
@@ -59,6 +60,7 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   deals,
   attendance,
   activities,
+  followUps,
   appointments,
   notifications,
   segments,

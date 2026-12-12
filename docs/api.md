@@ -14,7 +14,7 @@ scripts and AI agents use the same endpoints. The API lives under `/api/v1` on
 
 ## Authentication
 
-The two [Hub contact lookup](hub.md) endpoints use a personal OAuth grant.
+The [Hub contact lookup and follow-up](hub.md) endpoints use a personal OAuth grant.
 The remaining endpoints use the API keys or sessions described below.
 
 Send an API key as a bearer token in the `Authorization` header:
@@ -310,3 +310,20 @@ contact lookup cannot access the archive or post meetings.
 - `DELETE /meeting-activities/{id}` retracts a saved entry on its contact.
   See [Meeting activities](guide/meeting-activities.md) for the correction
   and retention rules.
+
+## Follow-ups
+
+`GET /follow-ups` lists the signed-in person's open actions, with today's
+date in their CRM time zone. `GET /follow-ups/{entityType}/{entityId}`
+returns the current `followUp` or null. Use `contact`, `organization` or
+`deal`. API keys need the record type's read scope for this lookup and
+write scope for the change. The record's access rules apply.
+
+To create, send a PUT to the same record path with this body.
+
+```json
+{ "revision": null, "value": { "action": "Call back", "dueDate": "2027-04-15", "remind": true } }
+```
+
+For edits, send the revision from the latest GET. To finish, send that
+revision and `"value": null`. A stale revision or missing owner returns 409.

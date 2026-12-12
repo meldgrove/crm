@@ -1,4 +1,4 @@
-# Hub contact lookup
+# Hub contact lookup and follow-ups
 
 Hub can look up contact names for one signed-in person at a time. CRM
 checks that person's current access on every call. Each result contains
@@ -36,8 +36,9 @@ codes or search results in logs or support requests.
 ## Authorization code flow
 
 CRM registers one public OAuth client, `meldgrove-hub`, with the exact callback
-`https://hub.example.org/api/v1/connections/crm/callback`. The client has
-one scope, `contacts:lookup`. Use a fresh random verifier and state for every
+`https://hub.example.org/api/v1/connections/crm/callback`. Request `contacts:lookup` for names only.
+For **Connect with follow-ups**, request `contacts:lookup follow-ups:manage`
+and check that the token response has exactly those scopes, including after refresh. Use a fresh random verifier and state for every
 attempt. Generate each from 32 random bytes encoded as unpadded base64url.
 Bind them to the initiating Hub session, connection and CRM origin.
 
@@ -100,7 +101,7 @@ OAuth requests per minute per client IP.
 
 ## REST API v1
 
-The [OpenAPI document](api.md) describes the two permitted operations.
+The [OpenAPI document](api.md) describes the permitted operations.
 Send only the CRM access token in the authorization header. Never forward a
 Hub session, API key or AI client token. Omit cookies and query strings.
 
@@ -130,10 +131,27 @@ links from the configured CRM origin and `/contacts/<id>`. No matches
 returns `{"contacts":[]}`. The same header on `GET /api/v1/hub/contacts/access`
 returns 204 when lookup is allowed, without fetching contacts.
 
-Both operations share 60 requests per minute per CRM user and 600 per
+All delegated operations share 60 requests per minute per CRM user and 600 per
 client IP. The API returns 401 for a missing, invalid or expired token, 403
 for revoked or blocked access, 422 for invalid input and 429 with
 `Retry-After` in seconds when limited. Never fall back to another identity.
+
+## Follow-ups in Hub
+
+Choose **Connect with follow-ups** in Hub's connected accounts. In CRM,
+review the permissions and choose **Allow lookup and follow-ups**. Confirm
+the account in Hub. Existing contact-only approvals stay limited to lookup.
+Replacing a connection resets Hub's separate AI approvals. CRM follow-ups
+stay out of Hub's AI tools and morning brief.
+
+With the additional permission, `GET /api/v1/hub/follow-ups` returns the
+person's open actions with record names, types, IDs, revisions and dates.
+Hub shows due and overdue items on Overview and all open items in My tasks.
+To reschedule, POST the displayed `entityType`, `entityId`, `revision` and a
+new `dueDate` (YYYY-MM-DD) to the same path. Send null for the date to
+complete. Changes require write access and current ownership, including for
+administrators. A stale revision returns 409. Creation, action text and
+reminder settings stay in CRM.
 
 ## Verify with test data
 

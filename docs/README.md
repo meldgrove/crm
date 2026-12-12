@@ -44,7 +44,7 @@ For developers who connect other systems or AI agents.
 - [REST API](api.md): API keys, roles and scopes, errors, pagination, safe
   retries and rate limits.
 - [Switch apps](app-switching.md) explains the sidebar shortcut and its separate approval.
-- [Hub contact lookup](hub.md) covers setup, personal grants, search and revocation.
+- [Hub connections](hub.md) covers setup, personal grants, contact lookup, follow-ups and revocation.
 - [Webhooks](webhooks.md): topics, payloads, signature verification,
   retries and network rules.
 - [MCP server](mcp.md): connecting AI agents with an API key, the tools and

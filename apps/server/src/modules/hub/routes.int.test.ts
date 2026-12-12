@@ -48,8 +48,8 @@ async function authorize(overrides: Record<string, string> = {}) {
   return request("GET", "/oauth/hub/authorize?" + new URLSearchParams({ ...params, ...overrides }));
 }
 
-async function consent(cookie: string) {
-  const page = await authorize();
+async function consent(cookie: string, scope = params.scope) {
+  const page = await authorize({ scope });
   expect(page.status).toBe(302);
   expect(page.headers.get("cache-control")).toBe("no-store");
   const path = new URL(page.headers.get("location")!, "http://localhost:3000").pathname;
@@ -57,15 +57,16 @@ async function consent(cookie: string) {
   const info = await request("GET", "/api/v1/me/hub/consent/" + path.split("/").at(-1), { cookie });
   expect(info.status).toBe(200);
   expect(info.body.hubOrigin).toBe(origin);
+  expect(info.body.followUps).toBe(scope !== params.scope);
   return info.body.proof as string;
 }
 
-async function decide(cookie: string, proof: string, approve = true) {
-  return request("POST", "/api/v1/me/hub/consent", { cookie, body: { proof, approve } });
+async function decide(cookie: string, proof: string, approve = true, followUps = false) {
+  return request("POST", "/api/v1/me/hub/consent", { cookie, body: { proof, approve, followUps } });
 }
 
-async function codeFor(cookie: string) {
-  const result = await decide(cookie, await consent(cookie));
+async function codeFor(cookie: string, scope = params.scope) {
+  const result = await decide(cookie, await consent(cookie, scope), true, scope !== params.scope);
   expect(result.status).toBe(200);
   const url = new URL(result.body.redirect);
   expect(url.origin + url.pathname).toBe(redirect_uri);
@@ -115,6 +116,54 @@ describe("personal Hub connection", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     resetConfigForTests();
+  });
+
+  it("requires explicit approval and limits Hub writes to current owned follow-ups", async () => {
+    const db = getDb();
+    const user = await createUser({ role: "admin", password });
+    const cookie = await signIn(user.email, password);
+    const path = "/api/v1/hub/follow-ups";
+    const [row] = await db.insert(contacts).values({ ownerId: user.id, lastName: "Brook" }).returning();
+    const record = { entityType: "contact", entityId: row!.id };
+    const normal = "/api/v1/follow-ups/contact/" + row!.id;
+    const value = { action: "Call back", dueDate: "2026-04-05", remind: true };
+    await request("PUT", normal, { cookie, body: { revision: null, value } });
+    const basic = await connect(cookie);
+    expect((await request("GET", path, { token: basic.access_token })).status).toBe(403);
+    const scope = "contacts:lookup follow-ups:manage";
+    const oldScreen = await request("POST", "/api/v1/me/hub/consent", {
+      cookie,
+      body: { proof: await consent(cookie, scope), approve: true },
+    });
+    expect(oldScreen.status).toBe(403);
+    const issued = await exchange(await codeFor(cookie, scope));
+    const tokens = (await issued.json()) as { refresh_token: string };
+    const rotated = (await (await refresh(tokens.refresh_token)).json()) as {
+      access_token: string;
+      scope: string;
+    };
+    expect(rotated.scope).toBe(scope);
+    const token = rotated.access_token;
+    const mine = async () => (await request("GET", path, { token })).body.items;
+    const [item] = await mine();
+    const body = { ...record, revision: item.revision, dueDate: "2026-04-12" };
+    const change = (input: unknown) => request("POST", path, { token, body: input });
+    expect((await change({ ...body, action: "Replace" })).status).toBe(422);
+    expect((await change(body)).status).toBe(200);
+    expect((await change(body)).status).toBe(409);
+    expect((await request("GET", normal, { cookie })).body.followUp).toMatchObject({
+      ...value,
+      dueDate: body.dueDate,
+    });
+    const current = (await mine())[0];
+    const other = await createUser();
+    await db.update(contacts).set({ ownerId: other.id });
+    expect(await mine()).toEqual([]);
+    const done = { ...body, revision: current.revision, dueDate: null };
+    expect((await change(done)).status).toBe(404);
+    await db.update(contacts).set({ ownerId: user.id });
+    expect((await change(done)).status).toBe(200);
+    expect(await mine()).toEqual([]);
   });
 
   it("uses the current person’s shares, teams and role, including for a viewer, and only matches names", async () => {
@@ -361,6 +410,7 @@ describe("personal Hub connection", () => {
     expect(list.body).toEqual({
       items: [
         {
+          followUps: false,
           id: expect.any(String),
           createdAt: expect.any(String),
           expiresAt: expect.any(String),

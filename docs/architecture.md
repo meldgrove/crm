@@ -83,8 +83,8 @@ be one transaction.
    client-supplied client-address header with the address it trusts
    (`http/client-ip.ts`, `TRUST_PROXY`).
 5. **`/oauth/hub/*`** handles authorization, token exchange and revocation
-   for [Hub contact lookup](hub.md). **`/api/v1/hub/contacts/*`** checks the
-   delegated token and resolves the approving user for just two operations.
+   for [Hub connections](hub.md). **`/api/v1/hub/*`** checks the delegated
+   token, requested scope and current access of the approving user.
    This router runs before the usual session and API key middleware.
 6. **`/api/v1/*`**, the rest of the REST API, through this middleware:
    - body limit (12 MB);
@@ -229,7 +229,7 @@ The worker (`jobs/worker.ts`) runs the tasks registered in `jobs/tasks.ts`:
   webhook, the IMAP poll of one account, the messages of one email account.
 - **Job keys** replace a waiting job instead of adding a second one (a
   redelivery replaces a pending retry).
-- **Recurring tasks** (cron expressions in UTC) start mailings when they are due, poll IMAP every minute, refresh segment counts,
+- **Recurring tasks** (cron expressions in UTC) check optional follow-up reminders every ten minutes, start mailings when they are due, poll IMAP every minute, refresh segment counts,
   and clean up old rows (rate limits, idempotency records, webhook
   deliveries, inbound mail, notifications, audit entries when retention is
   set).

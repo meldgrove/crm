@@ -18,3 +18,4 @@ export * from "./staff";
 export * from "./appointments";
 export * from "./attendance";
 export * from "./switcher";
+export * from "./follow-ups";
