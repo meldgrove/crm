@@ -140,12 +140,9 @@ run the commands as root (`sudo -i`).
    [separate address for public pages](#a-separate-address-for-public-pages),
    add a block for that host name too.
 
-7. **Create the first administrator right away.** Open `APP_URL`: the CRM
-   shows **Set up your CRM** until the first account exists. Enter the
-   organization name, your name, email address and a password. Until this is
-   done, anyone who reaches the address can create the administrator
-   account. Set `SETUP_TOKEN` in `.env` to make the setup ask for that
-   value, or do it before you announce the address.
+7. **Map the first administrator** with the
+   [staff sign-in procedure](staff-identity.md). Opening the site never
+   grants administrator rights.
 
 8. **Set up email**, so that people can be invited: the SMTP server of the
    [system email](email.md#system-email) or an email account, under
@@ -345,48 +342,11 @@ your SMTP server. Logging received mail relies on DKIM too. Details:
 
 ## Single sign-on
 
-People can sign in through an OpenID Connect identity provider, in addition
-to (or instead of) passwords.
-
-1. In the identity provider, register a web application (a confidential
-   client using the authorization code flow) with this **redirect URI**:
-
-   ```
-   <APP_URL>/api/auth/callback/oidc
-   ```
-
-   for example `https://crm.example.org/api/auth/callback/oidc`. Allow the
-   scopes `openid email profile`. The CRM uses PKCE and needs the person's
-   email address in the ID token or from the user info endpoint.
-
-2. Set the variables and restart:
-
-   ```sh
-   OIDC_ISSUER=https://id.example.org
-   OIDC_CLIENT_ID=crm
-   OIDC_CLIENT_SECRET=<from the identity provider>
-   OIDC_PROVIDER_NAME="Example ID"
-   ```
-
-   The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`, so the
-   server must be able to reach that address.
-
-3. Sign out and check that the sign-in page shows **Continue with Example
-   ID**. **Administration → Status** shows single sign-on as configured.
-
-4. Decide who may sign in:
-   - By default, only people who were invited (or already have an account)
-     can sign in through the provider. The first sign-in links the account
-     when the provider confirms the same email address.
-   - With `OIDC_AUTO_CREATE_USERS=true`, everyone the provider lets through
-     gets a **viewer** account at their first sign-in. Restrict access to the
-     CRM in the identity provider when you use this.
-
-5. Optional: after every administrator has signed in through the provider
-   once, set `DISABLE_PASSWORD_LOGIN=true` to hide the password form.
-
-What people see, and how it works with two-factor authentication:
-[Users and access](users-and-access.md#single-sign-on).
+New installations require OpenID Connect for staff. Register the callback
+`<APP_URL>/api/auth/callback/oidc`, configure the provider and review the
+account mapping with the operator command. Follow
+[Staff sign-in and migration](staff-identity.md) before upgrading an
+existing installation, especially if password sign-in is disabled.
 
 ## Settings from the command line
 
@@ -762,7 +722,7 @@ shuts down the web server and the worker cleanly, then exits.
 | Invitations and other emails don't arrive                                                  | No email account and no system email, or the server refuses them. Check **Administration → Status** (Messages, Recent errors) and use **Send test email** under **Administration → Email accounts**.                    |
 | Jobs wait and the status page shows a growing wait time                                    | No worker is running. Run a process with `APP_ROLE=all` or `APP_ROLE=worker`.                                                                                                                                           |
 | Single sign-on fails with a redirect error at the provider                                 | The redirect URI registered at the provider must be exactly `<APP_URL>/api/auth/callback/oidc`.                                                                                                                         |
-| The single sign-on button does nothing or shows an error                                   | The CRM can't read the provider's discovery document. Check `OIDC_ISSUER` and the logs for a discovery error.                                                                                                           |
+| The single sign-on button does nothing or shows an error                                   | Check discovery, signing keys, issuer, client, group claims and the reviewed [staff mapping](staff-identity.md).                                                                                                        |
 | The update button says "No update service"                                                 | The CRM can't reach the `updater` service at `UPDATER_URL`. Check `docker compose ps updater` and its log; `compose.yaml` from an older release has no `updater` 0.2 (run `git pull`).                                  |
 | The Updates settings say that the update service needs a token or refused the CRM's token  | `updater` and the CRM have different `UPDATER_TOKEN` values. Set it in `.env` only, run `git pull` (so that `compose.yaml` passes it to both), then `docker compose up -d`.                                             |
 | Passkeys stopped working                                                                   | Passkeys belong to the host name of `APP_URL`. After a change of host name, people add their passkeys again.                                                                                                            |

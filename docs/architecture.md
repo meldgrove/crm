@@ -114,11 +114,11 @@ Every API request runs as a **principal**:
 | `api_key` | `Authorization: Bearer crm_…`         | Has a role and scopes, belongs to no team. Only a hash of the key is stored.                                                                                 |
 | `system`  | background work (`systemPrincipal()`) | Full access; used by jobs that act for the organization, never for a request.                                                                                |
 
-Better Auth handles passwords, sessions, TOTP two-factor authentication,
-passkeys (WebAuthn) and OpenID Connect sign-in. There is no public sign-up:
-accounts come from the first-run setup (`POST /api/v1/setup`, only while no
-user exists) or from invitations. Security events (sign-ins, failures,
-blocked attempts) go to the audit log.
+Better Auth manages sessions and legacy credentials. The OIDC plugin uses
+`openid-client` to verify the authorization code exchange and signed ID
+token. The [staff policy](staff-identity.md) binds an issuer and subject to
+a reviewed CRM ID. Directory snapshots expire and never overwrite local
+assignments. Sessions and personal Hub grants recheck access on each use.
 
 Services receive a `ServiceContext` (`core/context.ts`): the database, the
 principal and request metadata for the audit log. Helpers check the role
@@ -297,7 +297,7 @@ Building blocks and rules: [Public pages](public-pages.md#for-developers).
 
 There is **one API for everyone**: the web app, integrations and AI agents
 use the same endpoints under `/api/v1`. Only inherently interactive steps
-(sign-in, first-run setup) exist for the web app alone.
+(sign-in, legacy setup) exist for the web app alone.
 
 - Routes are declared with Hono's OpenAPI integration and the shared
   schemas, so `GET /api/v1/openapi.json` (OpenAPI 3.1) always matches the

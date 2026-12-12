@@ -1,3 +1,4 @@
+import { signInOptions } from "../../auth/staff";
 import { sql } from "drizzle-orm";
 import type { SystemStatus } from "@crm/shared/api/status";
 import type { Db } from "../../db/client";
@@ -123,6 +124,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
     (worker.value?.crontabs ?? []).map((row) => [row.identifier, iso(row.last_execution)]),
   );
   const settings = config();
+  const login = await attempt("staff sign-in", () => signInOptions(db), null);
   return {
     checkedAt: new Date().toISOString(),
     version: settings.APP_VERSION ?? null,
@@ -170,9 +172,9 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
       appUrl: settings.APP_URL,
       publicUrl: settings.publicUrl,
       appRole: settings.APP_ROLE,
-      singleSignOn: settings.oidcEnabled,
-      singleSignOnName: settings.oidcEnabled ? settings.OIDC_PROVIDER_NAME : null,
-      passwordLogin: !settings.DISABLE_PASSWORD_LOGIN,
+      singleSignOn: Boolean(login.value?.sso.enabled),
+      singleSignOnName: login.value?.sso.enabled ? login.value.sso.name : null,
+      passwordLogin: Boolean(login.value?.passwordLogin),
       smtpFallback: Boolean(systemEmail.value?.smtpUrlEncrypted),
       mailFrom: Boolean(systemEmail.value?.from),
       trustProxy: settings.TRUST_PROXY > 0,

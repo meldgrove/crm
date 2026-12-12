@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { HubDecision } from "@crm/shared/api/hub";
 import { visibleWhere } from "../../access/records";
 import type { UserPrincipal } from "../../auth/principal";
+import { staffAccess } from "../../auth/staff";
 import { hasPasswordAccount, loadUserPrincipal } from "../../auth/resolve";
 import { config } from "../../config";
 import { audit } from "../../core/audit";
@@ -120,7 +121,15 @@ async function eligibleAccount(db: DbOrTx, userId: string) {
     })
     .from(users)
     .where(and(eq(users.id, userId), eq(users.isActive, true)));
-  if (!user || (user.hasPassword && !user.twoFactorEnabled && (await getSetting(db, "requireTwoFactor"))))
+  const access = await staffAccess(db, userId);
+  if (
+    !user ||
+    !access ||
+    (!access.revision &&
+      user.hasPassword &&
+      !user.twoFactorEnabled &&
+      (await getSetting(db, "requireTwoFactor")))
+  )
     return null;
   return { id: user.id, name: user.name };
 }

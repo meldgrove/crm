@@ -54,7 +54,7 @@ router.openapi(
     tags,
     summary: "Invite a person (administrators)",
     description:
-      "Creates the account and emails an invitation link that is valid for 7 days. The link is also returned.",
+      "Creates the account. OIDC access requires an operator mapping. Legacy password invitations are valid for 7 days.",
     security: authenticated,
     request: { body: jsonBody(inviteUserSchema) },
     responses: { 200: json(invitationResultSchema), ...errors },
@@ -82,7 +82,7 @@ router.openapi(
     tags,
     summary: "Change a person's name, role, activation or teams (administrators)",
     description:
-      "Deactivation ends the person's sessions and revokes open invitations and personal Hub connections. The organization always keeps an active administrator, and administrators cannot deactivate or demote themselves.",
+      "Deactivation ends the person's sessions and revokes open invitations and personal Hub connections. Administrators cannot deactivate themselves. Directory groups determine access in group mode.",
     security: authenticated,
     request: { params: idParamSchema, body: jsonBody(updateUserSchema) },
     responses: { 200: json(userSchema), ...conflictResponse, ...errors },
@@ -152,7 +152,7 @@ router.openapi(
     method: "post",
     path: "/invitations/{token}/accept",
     tags,
-    summary: "Accept an invitation: set a password and sign in (public)",
+    summary: "Accept a legacy password invitation (public)",
     request: { params: invitationTokenParamSchema, body: jsonBody(acceptInvitationSchema) },
     responses: {
       200: json(acceptInvitationResultSchema),

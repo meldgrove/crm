@@ -80,7 +80,12 @@ export function signInMethod(path: string | undefined): string {
   if (path.startsWith("/sign-in/email")) return "password";
   if (path.startsWith("/two-factor/")) return "two_factor";
   if (path.startsWith("/passkey/")) return "passkey";
-  if (path.startsWith("/oauth2/") || path.startsWith("/callback/") || path.startsWith("/sign-in/oauth2"))
+  if (
+    path === "/staff-oidc/callback" ||
+    path.startsWith("/oauth2/") ||
+    path.startsWith("/callback/") ||
+    path.startsWith("/sign-in/oauth2")
+  )
     return "sso";
   return "other";
 }

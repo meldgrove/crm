@@ -47,45 +47,24 @@ Deleting removes the memberships; each removal is recorded in the audit log.
 
 ## Inviting people
 
-There is no public sign-up. People get an account in one of two ways:
+Use **Administration → Users → Invite person** to create an account
+with an explicit role and optional teams. Ask the server operator to
+[map the account](staff-identity.md) to the person's OpenID Connect
+identity. A pending invitation alone grants no access.
 
-1. **Invitation** (Administration → Users → Invite person): enter the name, email
-   address and role, and optionally teams. The CRM emails a link that is
-   valid for **7 days**. The person opens it, may correct their name,
-   chooses a password (at least 10 characters) and is signed in right away.
-   Their email address counts as verified.
-2. **Single sign-on** (if configured, see below).
-
-After inviting, the dialog also shows the link, so you can pass it on
-another way if the email doesn't arrive. Treat it like a password: whoever
-has it can activate the account.
-
-The user list shows invited people with the status **Invited** until they
-first sign in. If the link has expired or got lost, open the person and
-choose **Send new invitation**: this creates a new link and the old ones stop
-working. People who already have a password can't be invited again; they use
-**Forgot your password?** on the sign-in page.
-
-Each link works once. It also stops working when you deactivate the person.
+During a legacy password migration, the invitation link allows a person
+to choose a password. It expires after seven days. Treat it as a secret.
+**Send new invitation** replaces the old link.
 
 ## Single sign-on
 
-With an OpenID Connect identity provider configured (`OIDC_ISSUER`,
-`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`), the sign-in page shows **Continue
-with …**. The provider needs the redirect URI
-`<APP_URL>/api/auth/callback/oidc`; the setup steps are in
-[Deployment](deployment.md#single-sign-on).
+Choose **Continue with …**. Only a person with a reviewed account link
+can sign in. Deactivating someone in the CRM blocks access immediately.
 
-- Invited people can simply sign in with the provider instead of setting a
-  password, as long as the provider confirms the same email address. Their
-  CRM account is linked on the first sign-in.
-- With `OIDC_AUTO_CREATE_USERS=true`, unknown people who sign in through the
-  provider get a **Viewer** account. Otherwise only invited people can sign in.
-- With `DISABLE_PASSWORD_LOGIN=true`, the password form is hidden and
-  invitations only explain how to sign in with the provider.
-
-Deactivating someone in the CRM blocks them here even if the provider still
-lets them in.
+In group mode the signed directory claim determines roles and teams.
+Administration pages show the stored local assignments, which only apply
+in local mode or during password migration. An unavailable directory never
+enables local permissions. See [Staff sign-in and migration](staff-identity.md).
 
 ## Two-factor authentication
 

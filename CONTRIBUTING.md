@@ -34,7 +34,7 @@ npm run dev
 | PostgreSQL     | `localhost:55433`, user, password and database `crm` |
 | Mail catcher   | http://localhost:8025 (SMTP on port 1025)            |
 
-Open http://localhost:5173 and create the first administrator. The Vite dev
+[Map the first administrator](docs/staff-identity.md) and open http://localhost:5173. The Vite dev
 server forwards `/api`, `/public`, `/mcp` and `/-` to the server, so the app,
 the public pages and the API share one address (`APP_URL` in `.env.local`).
 Every email the CRM sends ends up in the mail catcher.

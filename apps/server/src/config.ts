@@ -71,17 +71,15 @@ const schema = z
     /** Directory with the built web app. */
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),
-    /** If set, the first-run setup asks for this value, so nobody else can claim a new installation. */
+    /** Legacy setup only. A token never unlocks a new staff installation. */
     SETUP_TOKEN: optional(z.string().min(16)),
-    /** Optional single sign-on with an OpenID Connect provider. */
+    /** Provider credentials. The active staff policy separately pins its issuer and client. */
     OIDC_ISSUER: optional(z.url()),
     OIDC_CLIENT_ID: optional(z.string()),
     OIDC_CLIENT_SECRET: optional(z.string()),
     OIDC_PROVIDER_NAME: withDefault(z.string(), "Single sign-on"),
     OIDC_SCOPES: withDefault(z.string(), "openid email profile"),
-    /** Create a viewer account at the first OIDC sign-in of an unknown person. */
-    OIDC_AUTO_CREATE_USERS: flag(false),
-    /** Hide the password form when single sign-on is configured. */
+    /** Only applies to the legacy credential phase during migration. */
     DISABLE_PASSWORD_LOGIN: flag(false),
     /**
      * Work of the public forms' security check: the largest number the browser
@@ -135,7 +133,7 @@ const schema = z
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
-    if (value.HUB_ORIGIN) {
+    if (value.HUB_ORIGIN || value.OIDC_ISSUER) {
       const url = URL.parse(value.APP_URL);
       const local =
         value.NODE_ENV !== "production" &&
@@ -145,9 +143,32 @@ const schema = z
         ctx.addIssue({
           code: "custom",
           path: ["APP_URL"],
-          message: "Hub connections require an HTTPS CRM origin without a path",
+          message: "Hub or OIDC connections require an HTTPS CRM origin without a path",
         });
       }
+    }
+    if (value.OIDC_ISSUER && URL.canParse(value.OIDC_ISSUER)) {
+      const url = new URL(value.OIDC_ISSUER);
+      if (
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash ||
+        !(
+          url.protocol === "https:" ||
+          (url.protocol === "http:" &&
+            value.NODE_ENV !== "production" &&
+            ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+        )
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["OIDC_ISSUER"],
+          message: "Use an HTTPS issuer without credentials, query or fragment",
+        });
+      }
+      if (!value.OIDC_SCOPES.split(/\s+/).includes("openid"))
+        ctx.addIssue({ code: "custom", path: ["OIDC_SCOPES"], message: "Include the openid scope" });
     }
     const oidc = [value.OIDC_ISSUER, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET];
     if (oidc.some(Boolean) && !oidc.every(Boolean)) {

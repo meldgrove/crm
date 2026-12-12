@@ -15,18 +15,12 @@ What you can do depends on your **role**, which an administrator chooses:
 
 ## Signing in
 
-You get an account through an invitation email from an administrator. Open
-the link within 7 days, check your name and choose a password of at least 10
-characters. If your organization uses single sign-on, choose **Continue
-with …** instead.
+Choose **Continue with …** and sign in at the identity provider. If access
+is denied, ask an administrator to check the account link and permissions.
+An invitation or a matching email address alone does not grant access.
 
-On the sign-in page you can use:
-
-- your email address and password;
-- **Sign in with a passkey**, once you have added one;
-- **Continue with …** (single sign-on), when your organization set it up.
-
-**Forgot your password?** sends a link that is valid for one hour.
+During migration, existing accounts may still use a password or passkey.
+**Forgot your password?** sends a link valid for one hour.
 
 If you set up two-factor authentication, the CRM asks for the 6-digit code
 from your authenticator app after the password. You can tick **Trust this
@@ -48,9 +42,9 @@ tabs:
   **Appearance**, the same choice as in the menu, which applies at once;
   **Keyboard shortcuts**, where you can turn off the shortcuts with single
   letters; and **About**.
-- **Security**: change your password, set up two-factor authentication,
-  add passkeys, and see where you are signed in (**Sign out everywhere** ends
-  every session, this one included).
+- **Security** shows active sessions and Hub connections. **Sign out
+  everywhere** ends every session, this one included. During password
+  migration you can also manage passwords, two-factor and passkeys here.
 
 Your appearance is saved with your account, so it follows you to other
 browsers.

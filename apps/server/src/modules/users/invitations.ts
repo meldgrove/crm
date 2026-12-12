@@ -7,7 +7,7 @@ import { recordSecurityEvent } from "../../auth/security-events";
 import { sha256 } from "../../core/crypto";
 import { getSettings } from "../../core/settings";
 import { conflict, notFound } from "../../http/errors";
-import { config } from "../../config";
+import { signInOptions } from "../../auth/staff";
 
 const INVALID = "This invitation link is invalid or has expired. Ask an administrator for a new one.";
 
@@ -37,13 +37,11 @@ export async function getInvitationInfo(db: Db, token: string): Promise<Invitati
   const invitation = await findOpenInvitation(db, token);
   if (!invitation) throw notFound(INVALID);
   const org = await getSettings(db);
-  const settings = config();
   return {
     name: invitation.name,
     email: invitation.email,
     organizationName: org.organizationName,
-    passwordLogin: !settings.DISABLE_PASSWORD_LOGIN,
-    sso: { enabled: settings.oidcEnabled, name: settings.OIDC_PROVIDER_NAME },
+    ...(await signInOptions(db)),
     expiresAt: invitation.expiresAt.toISOString(),
   };
 }
@@ -59,12 +57,13 @@ export async function acceptInvitation(
   input: AcceptInvitation,
   meta: { ip: string | null; userAgent: string | null },
 ): Promise<{ email: string }> {
-  if (config().DISABLE_PASSWORD_LOGIN) {
+  if (!(await signInOptions(db)).passwordLogin) {
     throw conflict("Password sign-in is turned off. Sign in with single sign-on instead.");
   }
   // Hash outside the transaction: it is deliberately slow.
   const hash = await (await auth().$context).password.hash(input.password);
   return db.transaction(async (tx) => {
+    if (!(await signInOptions(tx)).passwordLogin) throw conflict("Password sign-in is turned off.");
     const [locked] = await tx
       .select({ id: invitations.id })
       .from(invitations)

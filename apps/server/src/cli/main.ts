@@ -6,6 +6,7 @@ import { organization } from "./organization";
 import { settingsCommand, type Setting } from "./settings";
 import { systemEmail } from "./system-email";
 import { tokensCommand } from "./tokens";
+import { staffCommand } from "./staff";
 import { webhooks } from "./webhooks";
 
 /** The settings of the admin pages. */
@@ -21,6 +22,12 @@ Commands that print a secret (cli tokens create, adding a webhook), whose output
 Docker's log must not keep:
   (umask 077; set -C; docker compose exec -T app cli <command> > file)
 In a terminal of the app's container (Coolify): cli <command>
+
+Staff sign-in:
+  cli staff status                                 active revision and CRM IDs
+  cli staff plan < mapping.json                    validate the full mapping without changes
+  cli staff apply --review HASH < mapping.json     activate the reviewed mapping
+  cli staff rollback --revision UUID               restore the preceding policy
 
 Settings:
   cli settings list [--json]                       every setting: set, not set or incomplete, with hints
@@ -96,6 +103,8 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         return 0;
       case "settings":
         return await settingsCommand(rest, io, SETTINGS);
+      case "staff":
+        return await staffCommand(rest, io);
       case "tokens":
         return await tokensCommand(rest, io);
       case undefined:

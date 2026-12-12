@@ -1,3 +1,4 @@
+import { revokeStaffAccess, signInOptions } from "../../auth/staff";
 import { and, asc, count, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   INVITATION_TTL_DAYS,
@@ -12,7 +13,7 @@ import {
 } from "@crm/shared/api/users";
 import type { TeamRole } from "@crm/shared/roles";
 import type { DbOrTx, Tx } from "../../db/client";
-import { hubGrants, invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
+import { invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
 import { audit } from "../../core/audit";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { randomToken, sha256 } from "../../core/crypto";
@@ -54,7 +55,9 @@ const userColumns = {
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt,
   hasPassword: sql<boolean>`exists(select 1 from accounts a where a.user_id = ${USER_ID} and a.provider_id = 'credential' and a.password is not null)`,
-  hasSso: sql<boolean>`exists(select 1 from accounts a where a.user_id = ${USER_ID} and a.provider_id <> 'credential')`,
+  hasSso: sql<boolean>`exists(select 1 from staff_links l join staff_policies p on p.id = l.revision where p.active and l.user_id = ${USER_ID})
+    or exists(select 1 from accounts a join staff_policies p on p.active and p.policy->>'mode' = 'migration'
+        where a.user_id = ${USER_ID} and a.provider_id <> 'credential')`,
   passkeyCount: sql<number>`(select count(*)::int from passkeys p where p.user_id = ${USER_ID})`,
   activeSessions: sql<number>`(select count(*)::int from sessions s where s.user_id = ${USER_ID} and s.expires_at > now())`,
   invitationSentAt: sql<unknown>`(select i.created_at from invitations i where ${openInvitationWhere} order by i.created_at desc limit 1)`,
@@ -215,8 +218,9 @@ const INVITATION_TEXT = {
     hello: (name: string) => `Hello ${name},`,
     invited: (inviter: string, org: string) =>
       `${inviter} invited you to the CRM of ${org}. Choose a password to activate your account.`,
-    sso: (provider: string) => `You can also sign in with ${provider} using this email address.`,
-    ssoOnly: (provider: string) => `Sign in with ${provider} using this email address.`,
+    ssoOnly: (provider: string) =>
+      `Ask your administrator to link your ${provider} account before signing in. The invitation alone does not grant access.`,
+    login: "Sign in",
     action: "Accept invitation",
     footer: `The link expires in ${INVITATION_TTL_DAYS} days. If you didn't expect this invitation, ignore this email.`,
   },
@@ -225,8 +229,9 @@ const INVITATION_TEXT = {
     hello: (name: string) => `Hallo ${name},`,
     invited: (inviter: string, org: string) =>
       `${inviter} hat dich in das CRM von ${org} eingeladen. Wähle ein Passwort, um dein Konto zu aktivieren.`,
-    sso: (provider: string) => `Du kannst dich auch mit ${provider} und dieser E-Mail-Adresse anmelden.`,
-    ssoOnly: (provider: string) => `Melde dich mit ${provider} und dieser E-Mail-Adresse an.`,
+    ssoOnly: (provider: string) =>
+      `Die Administration muss dein Konto bei ${provider} vor der Anmeldung verknüpfen. Die Einladung allein gewährt keinen Zugriff.`,
+    login: "Anmelden",
     action: "Einladung annehmen",
     footer: `Der Link ist ${INVITATION_TTL_DAYS} Tage gültig. Falls du keine Einladung erwartet hast, ignoriere diese E-Mail.`,
   },
@@ -240,20 +245,18 @@ async function queueInvitationEmail(
 ) {
   const org = await getSettings(tx);
   const text = INVITATION_TEXT[org.defaultLocale];
-  const settings = config();
-  const paragraphs: string[] = [text.hello(person.name), text.invited(inviter, org.organizationName)];
-  if (settings.oidcEnabled) {
-    paragraphs.push(
-      settings.DISABLE_PASSWORD_LOGIN
-        ? text.ssoOnly(settings.OIDC_PROVIDER_NAME)
-        : text.sso(settings.OIDC_PROVIDER_NAME),
-    );
-  }
+  const login = await signInOptions(tx);
+  const paragraphs = [
+    text.hello(person.name),
+    login.passwordLogin ? text.invited(inviter, org.organizationName) : text.ssoOnly(login.sso.name),
+  ];
   const mail = renderSystemMail({
     heading: text.subject(org.organizationName),
     paragraphs,
-    action: { label: text.action, url: invitationUrl(token) },
-    footer: text.footer,
+    action: login.passwordLogin
+      ? { label: text.action, url: invitationUrl(token) }
+      : { label: text.login, url: config().APP_URL + "/login" },
+    footer: login.passwordLogin ? text.footer : undefined,
     organizationName: org.organizationName,
     brandColor: org.brandColor,
   });
@@ -421,9 +424,17 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
     const nextActive = input.isActive ?? user.isActive;
     if (user.id === admin.id) {
       if (!nextActive) throw conflict("You can't deactivate your own account");
-      if (nextRole !== "admin") throw conflict("You can't remove your own administrator role");
+      if (admin.oidc !== "groups" && nextRole !== "admin")
+        throw conflict("You can't remove your own administrator role");
     }
-    if (user.role === "admin" && user.isActive && (nextRole !== "admin" || !nextActive)) {
+    // A group administrator must still be able to disable the former
+    // local administrator, even when nobody else holds that stored role.
+    if (
+      admin.oidc !== "groups" &&
+      user.role === "admin" &&
+      user.isActive &&
+      (nextRole !== "admin" || !nextActive)
+    ) {
       const [others] = await tx
         .select({ count: count() })
         .from(users)
@@ -453,11 +464,7 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
     }
     if (user.isActive && !nextActive) {
       // Reactivation must never bring back a session, grant or invitation.
-      await tx
-        .update(hubGrants)
-        .set({ revokedAt: new Date() })
-        .where(and(eq(hubGrants.userId, id), isNull(hubGrants.revokedAt)));
-      const ended = await tx.delete(sessions).where(eq(sessions.userId, id)).returning({ id: sessions.id });
+      const sessionsRevoked = await revokeStaffAccess(tx, id);
       await tx
         .update(invitations)
         .set({ revokedAt: new Date() })
@@ -468,7 +475,7 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
         ...subject,
         category: "security",
         action: "user.deactivated",
-        changes: { sessionsRevoked: ended.length },
+        changes: { sessionsRevoked },
       });
     } else if (!user.isActive && nextActive) {
       await audit(tx, ctx, { ...subject, category: "security", action: "user.activated" });
