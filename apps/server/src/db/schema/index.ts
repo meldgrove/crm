@@ -15,3 +15,4 @@ export * from "./events";
 export * from "./forms";
 export * from "./webhooks";
 export * from "./imports";
+export * from "./hub";

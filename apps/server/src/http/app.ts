@@ -14,6 +14,8 @@ import { zodFieldErrors } from "./openapi";
 import { webApp } from "./static";
 import { auth } from "../auth/auth";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
+import { SCOPE } from "../modules/hub/protocol";
+import { lookup, oauth } from "../modules/hub/routes";
 import { API_MODULES } from "../modules";
 import health from "../modules/health/routes";
 import { publicNotFound, publicSite } from "../public";
@@ -34,6 +36,7 @@ export function createApp() {
   const app = new Hono<AppEnv>();
   app.use("*", requestId, requestLog);
   app.use("/api/*", noStore);
+  app.use("/oauth/hub/*", noStore);
   app.use("/mcp", noStore);
   // Before secureHeaders, so it can relax the frame policy of public form pages afterwards.
   app.use(EMBEDDABLE_PATHS, allowFormEmbedding);
@@ -114,7 +117,9 @@ export function createApp() {
     );
   });
 
+  app.route("/oauth/hub", oauth);
   const api = new OpenAPIHono<AppEnv>();
+  api.route("/hub", lookup);
   api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);
   // API keys: per-key rate limit, then Idempotency-Key replays (docs/api.md).
   api.use("*", apiKeyRateLimit, idempotency);
@@ -125,13 +130,23 @@ export function createApp() {
     name: "crm.session_token",
   });
   api.openAPIRegistry.registerComponent("securitySchemes", "apiKey", { type: "http", scheme: "bearer" });
+  api.openAPIRegistry.registerComponent("securitySchemes", "hubGrant", {
+    type: "oauth2",
+    flows: {
+      authorizationCode: {
+        authorizationUrl: config().APP_URL + "/oauth/hub/authorize",
+        tokenUrl: config().APP_URL + "/oauth/hub/token",
+        scopes: { [SCOPE]: "Look up contact names and IDs as the approving CRM user" },
+      },
+    },
+  });
   api.doc31("/openapi.json", {
     openapi: "3.1.0",
     info: {
       title: `${config().APP_NAME} API`,
       version: "1",
       description:
-        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`.",
+        "REST API of the CRM. Authenticate with a session cookie or `Authorization: Bearer <API key>`. The two Hub operations require a personal OAuth grant.",
     },
     servers: [{ url: `${config().APP_URL}/api/v1` }],
   });

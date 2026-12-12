@@ -122,7 +122,7 @@ entry points:
 
 - [User guide](docs/user-guide.md) for staff
 - [Administration guide](docs/admin-guide.md) for administrators
-- [REST API](docs/api.md), [Webhooks](docs/webhooks.md) and
+- [REST API](docs/api.md), [Hub contact lookup](docs/hub.md), [Webhooks](docs/webhooks.md) and
   [MCP server](docs/mcp.md) for integrations
 - [Deployment](docs/deployment.md) and [Configuration](docs/configuration.md)
   for operators

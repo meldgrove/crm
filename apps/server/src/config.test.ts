@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, resetConfigForTests } from "./config";
 
 function withUpdaterToken(value: string | undefined) {
@@ -25,5 +25,44 @@ describe("UPDATER_TOKEN", () => {
 
   it("refuses spaces inside the token", () => {
     expect(withUpdaterToken("two words")).toThrow(/UPDATER_TOKEN: Only visible ASCII/);
+  });
+});
+
+describe("Hub registration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigForTests();
+  });
+
+  it("accepts only a single exact HTTPS origin", () => {
+    for (const invalid of [
+      "http://hub.example.org",
+      "https://user@hub.example.org",
+      "https://hub.example.org/",
+      "https://hub.example.org/path",
+      "https://hub.example.org?next=test",
+      "https://hub.example.org#other",
+    ]) {
+      vi.stubEnv("HUB_ORIGIN", invalid);
+      resetConfigForTests();
+      expect(config).toThrow(/HUB_ORIGIN/);
+    }
+    vi.stubEnv("HUB_ORIGIN", "https://hub.example.org:8443");
+    resetConfigForTests();
+    expect(config().HUB_ORIGIN).toBe("https://hub.example.org:8443");
+  });
+
+  it("requires a path-free HTTPS staff origin in production", () => {
+    vi.stubEnv("HUB_ORIGIN", "https://hub.example.org");
+    vi.stubEnv("NODE_ENV", "production");
+    for (const invalid of [
+      "http://localhost:3000",
+      "https://crm.example.org/path",
+      "https://user@crm.example.org",
+    ]) {
+      vi.stubEnv("APP_URL", invalid);
+      resetConfigForTests();
+      expect(config).toThrow(/APP_URL/);
+    }
   });
 });
