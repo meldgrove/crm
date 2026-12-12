@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../http/env";
 import setup from "./setup/routes";
 import hub from "./hub/routes";
+import hubspot from "./hubspot/routes";
 import switcher from "./switcher/routes";
 import me from "./me/routes";
 import users from "./users/routes";
@@ -43,6 +44,7 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   setup,
   me,
   hub,
+  hubspot,
   switcher,
   users,
   teams,

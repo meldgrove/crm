@@ -143,10 +143,10 @@ revoke keys you no longer use.
 
 ## Import and export
 
-**Administration → Import & export** imports contacts, organizations and
-deals from CSV files (with a review step before anything is saved), shows
-the import history, and downloads a full export of all data as one JSON
-file. See [Import and export](guide/import-export.md).
+In **Administration → Import & export**, you can [copy contacts and companies
+from HubSpot](guide/import-export.md#importing-from-hubspot), import contacts,
+organizations and deals from CSV files, review import results and download
+a [full JSON export](guide/import-export.md#full-export).
 
 The full export contains every record's personal data. Store it only where
 your organization allows.

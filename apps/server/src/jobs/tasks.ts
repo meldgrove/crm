@@ -1,4 +1,5 @@
 import { reminderTask } from "../modules/follow-ups/tasks";
+import { hubSpotTasks } from "../modules/hubspot/tasks";
 import type { z } from "zod";
 import type { CronDefinition, TaskDefinition } from "./define";
 import { attendanceTasks, attendanceCron } from "../modules/attendance/tasks";
@@ -18,6 +19,7 @@ export const TASKS = [
   reminderTask,
   ...maintenanceTasks,
   ...attendanceTasks,
+  ...hubSpotTasks,
   ...emailTasks,
   ...webhookTasks,
   ...mailingTasks,
