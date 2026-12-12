@@ -21,7 +21,7 @@ describe("AccountPage", () => {
     expect(screen.getByRole("switch", { name: /single letters/ })).toBeChecked();
     expect(screen.getByRole("link", { name: /Meldgrove on GitHub/ })).toHaveAttribute(
       "href",
-      "https://github.com/meldgrove",
+      "https://github.com/meldgrove/crm",
     );
     expect(screen.getByText(/CRM is part of Meldgrove/)).toBeInTheDocument();
 

@@ -154,3 +154,8 @@ development setup, the checks and what a pull request needs;
 Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md). It also lists hardening steps for your
 installation.
+
+## License
+
+Licensed under the [GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`).
