@@ -25,7 +25,8 @@ separate branches before combining records.
    start with the other record's value. Tags are combined. A sole parent is
    kept. Review the counts of links and timeline entries that will move.
 3. Choose **Merge organizations**. Contacts keep their primary affiliation
-   and overlapping links become one. Deals, children and activities move.
+   and overlapping links become one. Deals, children, activities and any open
+   follow-up move. If both have follow-ups, resolve one before merging.
    The other organization is soft-deleted. **Restoring it does not undo the
    merge.** The original audit events stay with their respective records.
 
@@ -34,6 +35,8 @@ access to affected deals and children. Field permissions apply. Both
 organizations must have the same owner, team and sharing. Resolve conflicting
 parents, roles or dates first. A merge between an ancestor and descendant
 is blocked. A missing or inaccessible linked record can also block a merge.
+For [repeat imports](import-export.md), the deleted organization's source ID
+stays reserved. It does not redirect to the kept organization.
 
 ## Review a person's data
 
@@ -47,14 +50,15 @@ meetings, custom fields, affiliations, mailing activity and form answers
 individually for information about others. Anyone can submit a form using
 someone else's email. Select unverified matches only after checking them.
 Email entries include dates, direction and delivery status. Shared messages,
-email bodies, other recipients, imported attendance, internal history and
+email bodies, other recipients, imported attendance, follow-ups, internal history and
 credentials stay out of the report. Protect downloaded files separately.
 
 **Erase** shows the impact before confirmation. Normal Delete remains
 reversible until permanent cleanup. Both options here are irreversible.
 
 - **Delete permanently** removes the contact and its links, timeline,
-  individual emails, mailing recipient records and submissions that created
+  current follow-up and reminder, individual emails (including those sent
+  after soft deletion), mailing recipient records and submissions that created
   the contact. Select additional verified submissions explicitly. Other
   submissions stay with the form. Linked attendance evidence is dismissed.
 - **Anonymize** does the same and adds activity counts by year and type to
@@ -66,6 +70,8 @@ reversible until permanent cleanup. Both options here are irreversible.
 - The CRM clears stored change values for this contact and its activities
   and removes their direct webhook copies. It audits previews, exports and
   erasure. Audit events and IDs remain under the separate audit policy.
+- Repeat import source IDs stay reserved so the same row cannot silently
+  recreate the contact. Use opaque IDs and check the source file separately.
 
 Check other copies separately, including merged or duplicate contacts, free
 text on other records, shared correspondence, old appointment archives,

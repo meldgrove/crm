@@ -224,7 +224,7 @@ export const privacyMessages = defineMessages({
     review:
       "Check for information about other people before sharing. Only email dates, direction and delivery details are available. Shared messages and imported attendance are excluded.",
     impact:
-      "This removes the contact, its profile, mailing records, answers that created the contact and the following items.",
+      "This removes the contact, its profile, current follow-up and reminder, mailing records, answers that created the contact and the following items.",
     removeActivities: "Timeline entries",
     removeMail: "Individual emails",
     removeLinks: "Links to deals, organizations and segments",
@@ -264,7 +264,7 @@ export const privacyMessages = defineMessages({
     review:
       "Prüfe vor der Weitergabe, ob Daten anderer Personen enthalten sind. Bei E-Mails sind nur Zeitpunkt, Richtung und Zustellung verfügbar. Gemeinsame E-Mails und importierte Teilnahmen sind ausgeschlossen.",
     impact:
-      "Der Kontakt, sein Profil, die Versanddaten und die Antworten, aus denen der Kontakt entstand, werden zusammen mit den folgenden Daten gelöscht.",
+      "Der Kontakt, sein Profil, die aktuelle Wiedervorlage samt Erinnerung, die Versanddaten und die Antworten, aus denen der Kontakt entstand, werden zusammen mit den folgenden Daten gelöscht.",
     removeActivities: "Aktivitäten",
     removeMail: "Einzelne E-Mails",
     removeLinks: "Verknüpfungen zu Deals, Organisationen und Segmenten",

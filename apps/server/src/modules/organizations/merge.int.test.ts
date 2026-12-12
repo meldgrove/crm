@@ -11,6 +11,7 @@ import {
   pipelineStages,
   objectGrants,
   fieldPermissions,
+  followUps,
   auditLog,
 } from "../../db/schema";
 import { createUser, request, resetDatabase, signIn } from "../../test/helpers";
@@ -53,6 +54,24 @@ async function setup() {
     });
   return { cookie, user, db, pair, preview, merge };
 }
+
+it("moves a pending follow-up, and blocks competing actions or a stale review", async () => {
+  const { db, pair, preview, merge } = await setup();
+  const { revision } = (await preview()).body;
+  const followUp = {
+    entityType: "organization" as const,
+    action: "Check in",
+    dueDate: "2026-03-01",
+    remind: true,
+  };
+  await db.insert(followUps).values({ ...followUp, entityId: pair.sourceId });
+  expect((await merge(revision)).status).toBe(409);
+  await db.insert(followUps).values({ ...followUp, entityId: pair.targetId });
+  expect((await preview()).status).toBe(409);
+  await db.delete(followUps).where(eq(followUps.entityId, pair.targetId));
+  expect((await merge((await preview()).body.revision)).status).toBe(200);
+  expect(await db.select().from(followUps)).toMatchObject([{ ...followUp, entityId: pair.targetId }]);
+});
 
 it("lists readable pairs, previews and moves shared links once without losing primary status", async () => {
   const { cookie, user, db, pair, preview, merge } = await setup();

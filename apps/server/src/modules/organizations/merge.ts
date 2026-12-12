@@ -10,7 +10,14 @@ import { requireScope, type ServiceContext } from "../../core/context";
 import { emitEvent } from "../../core/events";
 import { refreshSearchText } from "../../core/search-text";
 import type { Tx } from "../../db/client";
-import { activities, contacts, contactOrganizations as links, deals, organizations } from "../../db/schema";
+import {
+  activities,
+  contacts,
+  contactOrganizations as links,
+  deals,
+  followUps,
+  organizations,
+} from "../../db/schema";
 import { conflict, fieldError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { loadCustomDefinitions } from "../../records/fields";
@@ -64,6 +71,13 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
     throw conflict("Choose the same parent on both organizations before merging.");
   if (source.parentId && !target.parentId)
     await requireAccess(ctx, "organization", source.parentId, "read", tx);
+
+  // Saving a follow-up locks its organization, but does not bump the record version.
+  const actions = await tx
+    .select({ entityId: followUps.entityId, revision: followUps.revision })
+    .from(followUps)
+    .where(and(eq(followUps.entityType, "organization"), inArray(followUps.entityId, [sourceId, targetId])));
+  if (actions.length > 1) throw conflict("Resolve one of the two follow-ups before merging.");
 
   const affiliations = await tx
     .select()
@@ -134,6 +148,7 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
       sharing,
       target.id,
       target.version,
+      actions,
       moving,
       moving.map((l) => existing.get(l.contactId)),
       children,
@@ -284,6 +299,10 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
         .update(activities)
         .set({ entityId: target.id })
         .where(and(eq(activities.entityType, "organization"), eq(activities.entityId, source.id)));
+    await tx
+      .update(followUps)
+      .set({ entityId: target.id })
+      .where(and(eq(followUps.entityType, "organization"), eq(followUps.entityId, source.id)));
     const deleted = await markDeleted(tx, ctx, organizationWriter, source.id, { mergedInto: target.id });
     await addActivity(tx, {
       entityType: "organization",

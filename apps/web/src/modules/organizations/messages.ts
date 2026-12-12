@@ -14,7 +14,7 @@ export const organizationMessages = defineMessages({
     reviewPair: "Review and merge",
     mergeWith: "Compare with another organization",
     mergeHint:
-      "Choose the record to keep and the values to use. Tags are combined. Both records must have the same owner, team and sharing.",
+      "Choose the record to keep and the values to use. The merge combines tags and keeps an open follow-up. Both records must have the same owner, team and sharing.",
     mergeDone: "Organizations merged",
     keepOrg: "Keep {name}",
     swap: "Switch records",
@@ -133,7 +133,7 @@ export const organizationMessages = defineMessages({
     reviewPair: "Prüfen und zusammenführen",
     mergeWith: "Mit anderer Organisation vergleichen",
     mergeHint:
-      "Wähle den Datensatz und die Werte, die du behalten möchtest. Tags werden kombiniert. Besitzer, Team und Freigaben müssen übereinstimmen.",
+      "Wähle den Datensatz und die Werte, die du behalten möchtest. Tags werden kombiniert. Eine offene Wiedervorlage bleibt erhalten. Besitzer, Team und Freigaben müssen übereinstimmen.",
     mergeDone: "Organisationen zusammengeführt",
     keepOrg: "{name} behalten",
     swap: "Datensätze tauschen",

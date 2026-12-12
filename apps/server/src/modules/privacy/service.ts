@@ -13,10 +13,12 @@ import {
   dealContacts,
   emails,
   emailThreads,
+  followUps,
   forms,
   formSubmissions,
   mailingRecipients,
   organizations,
+  outboundMessages,
   segmentMembers,
 } from "../../db/schema";
 import { conflict, fieldError } from "../../http/errors";
@@ -59,6 +61,10 @@ function outboundLink(id: string) {
 /** Never infer ownership from an address, which can be reassigned after a soft delete. */
 async function inventory(tx: Tx, row: ContactRow) {
   const id = row.id;
+  const [followUp] = await tx
+    .select({ revision: followUps.revision })
+    .from(followUps)
+    .where(and(eq(followUps.entityType, "contact"), eq(followUps.entityId, id)));
   const submissions = await tx
     .select({
       id: formSubmissions.id,
@@ -114,9 +120,14 @@ async function inventory(tx: Tx, row: ContactRow) {
     .where(eq(mailingRecipients.contactId, id))
     .orderBy(mailingRecipients.id)
     .for("update");
-  const pending = await tx.execute(
-    sql`select id from outbound_messages where ${outboundLink(id)} and status='pending' for update`,
-  );
+  // Delivery after a soft delete logs the email without an email_contacts row.
+  const outbound = await tx
+    .select({ emailId: outboundMessages.emailId, status: outboundMessages.status })
+    .from(outboundMessages)
+    .where(outboundLink(id))
+    .orderBy(outboundMessages.id)
+    .for("update");
+  const logged = outbound.flatMap((m) => (m.emailId ? [m.emailId] : []));
   const messages = await tx
     .select({
       id: emails.id,
@@ -128,7 +139,8 @@ async function inventory(tx: Tx, row: ContactRow) {
     })
     .from(emails)
     .where(
-      sql`exists(select 1 from email_contacts ec where ec.email_id=emails.id and ec.contact_id=${id}::uuid)
+      sql`emails.id=any(${param.uuidArray(logged)})
+    or exists(select 1 from email_contacts ec where ec.email_id=emails.id and ec.contact_id=${id}::uuid)
     or exists(select 1 from mailing_recipients mr where mr.email_id=emails.id and mr.contact_id=${id}::uuid)`,
     )
     .orderBy(emails.id)
@@ -187,12 +199,14 @@ async function inventory(tx: Tx, row: ContactRow) {
       },
     });
   const pendingMail =
-    !!pending.rowCount || recipients.some((r) => r.status === "pending" || r.status === "sending");
+    outbound.some((m) => m.status === "pending") ||
+    recipients.some((r) => r.status === "pending" || r.status === "sending");
   const preview: PrivacyPreview = {
     revision: sha256(
       JSON.stringify([
         id,
         row.version,
+        followUp,
         items,
         entries.map((a) => [a.id, a.updatedAt]),
         messages,
@@ -208,7 +222,7 @@ async function inventory(tx: Tx, row: ContactRow) {
     links: affiliations.length + deals.length + segments.length,
     pendingMail,
   };
-  return { preview, privateMail, submissions, entries };
+  return { preview, privateMail, submissions, entries, followUp };
 }
 
 async function review(ctx: ServiceContext, tx: Tx, id: string, revision?: string) {
@@ -347,6 +361,12 @@ async function erase(
   await tx.execute(
     sql`update attendance_evidence set state='dismissed',email=null,email_hash=null,contact_id=null,version=version+1 where contact_id=${id}::uuid`,
   );
+  if (data.followUp) {
+    await tx.execute(
+      sql`delete from notifications where entity_type='follow_up' and entity_id=${data.followUp.revision}::uuid`,
+    );
+    await tx.delete(followUps).where(eq(followUps.revision, data.followUp.revision));
+  }
   await tx.execute(sql`delete from notifications where entity_type='contact' and entity_id=${id}::uuid`);
   await tx.execute(sql`delete from object_grants where entity_type='contact' and entity_id=${id}::uuid`);
   await tx.execute(

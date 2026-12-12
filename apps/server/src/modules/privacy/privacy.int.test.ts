@@ -12,15 +12,27 @@ import {
   emailThreads,
   inboundMessages,
   emailSuppressions,
+  followUps,
   forms,
   formSubmissions,
+  notifications,
   organizations,
   outboundMessages,
   webhookDeliveries,
   webhookSubscriptions,
 } from "../../db/schema";
 import { addressHash } from "../../core/crypto";
-import { createApiKey, createUser, request, resetDatabase, runTask, signIn } from "../../test/helpers";
+import {
+  contextFor,
+  createApiKey,
+  createUser,
+  request,
+  resetDatabase,
+  runTask,
+  signIn,
+} from "../../test/helpers";
+import { insertAccount, runJobs } from "../../email/test-support";
+import { sendEmail } from "../emails/service";
 import type { PrivacyItem } from "@crm/shared/api/privacy";
 
 beforeEach(resetDatabase);
@@ -147,8 +159,73 @@ async function setup() {
   });
   const path = "/api/v1/contacts/" + id + "/privacy/";
   const post = (route: string, body: unknown = {}) => request("POST", path + route, { cookie, body });
-  return { db, id, other: b!.id, shared: shared!.id, unverified: unverified!.id, post, path, cookie };
+  return { db, id, user, other: b!.id, shared: shared!.id, unverified: unverified!.id, post, path, cookie };
 }
+
+it.each(["manual", "retention"])(
+  "includes messages delivered after soft deletion in %s cleanup",
+  async (mode) => {
+    const { db, id, other, user, post, cookie } = await setup();
+    await insertAccount();
+    for (const shared of [false, true]) {
+      await sendEmail(contextFor(user), {
+        to: [{ contactId: id }, ...(shared ? [{ contactId: other }] : [])],
+        subject: shared ? "Group update" : "Personal update",
+        bodyHtml: "<p>Example message</p>",
+      });
+    }
+    await db.update(contacts).set({ deletedAt: old }).where(eq(contacts.id, id));
+    await runJobs(["email.send-outbound"]);
+    const sent = () => db.select().from(emails).where(eq(emails.origin, "sent"));
+    expect(await sent()).toHaveLength(2);
+    const { body } = await post("preview");
+    expect(body).toMatchObject({ privateEmails: 2, sharedEmails: 2, pendingMail: false });
+    if (mode === "manual") {
+      expect((await post("erase", { revision: body.revision, action: "delete", confirm: true })).status).toBe(
+        200,
+      );
+    } else {
+      expect(
+        (await request("PUT", "/api/v1/settings", { cookie, body: { deletedContactDays: 30 } })).status,
+      ).toBe(200);
+      await runTask("privacy.retention", {});
+    }
+    expect(await sent()).toMatchObject([{ subject: "Group update" }]);
+    expect(
+      await db.select().from(emailThreads).where(eq(emailThreads.subject, "Personal update")),
+    ).toHaveLength(0);
+    expect(await db.select().from(outboundMessages)).toMatchObject([
+      { contactLinks: [{ contactId: other }] },
+    ]);
+  },
+);
+
+it("invalidates a stale review and clears the current follow-up and reminder on erasure", async () => {
+  const { db, id, user, post } = await setup();
+  const { revision } = (await post("preview")).body;
+  const [followUp] = await db
+    .insert(followUps)
+    .values({
+      entityType: "contact",
+      entityId: id,
+      action: "Call Lee",
+      dueDate: "2026-03-01",
+      remind: true,
+    })
+    .returning();
+  await db.insert(notifications).values({
+    userId: user.id,
+    entityType: "follow_up",
+    entityId: followUp!.revision,
+    type: "follow_up_due",
+    title: "Call Lee",
+  });
+  const erase = (revision: string) => post("erase", { revision, action: "delete", confirm: true });
+  expect((await erase(revision)).status).toBe(409);
+  expect((await erase((await post("preview")).body.revision)).status).toBe(200);
+  expect(await db.select().from(followUps)).toHaveLength(0);
+  expect(await db.select().from(notifications)).toHaveLength(0);
+});
 
 it("exports only reviewed entries and protects a second recipient and the opt-out on erasure", async () => {
   const { db, id, other, shared, unverified, post } = await setup();
