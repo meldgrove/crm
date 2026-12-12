@@ -65,7 +65,7 @@ export async function renderMessage(
 }
 
 export type IntakeGuardOptions = {
-  /** Names the rate-limit bucket, e.g. "event-registration". */
+  /** Names the rate-limit bucket, e.g. "form-submission". */
   name: string;
   /** Submissions per client IP and window. */
   limit: number;

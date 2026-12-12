@@ -159,8 +159,6 @@ field. Spaces inside the braces are allowed (`{{ contact.firstName }}`).
 | `{{sender.organization}}` | The name of the organization that runs the CRM  |
 | `{{unsubscribe.url}}`     | The recipient's unsubscribe link                |
 
-Other modules add namespaces, for example `event.*` for event emails.
-
 - A field without a value (a contact without a salutation) becomes empty.
   The organization name is also empty if the sender cannot read the organization.
 - An unknown placeholder (`{{first_name}}`) is reported by the preview and

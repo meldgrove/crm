@@ -36,18 +36,6 @@ export const dashboardStageSchema = z.object({
 });
 export type DashboardStage = z.infer<typeof dashboardStageSchema>;
 
-export const dashboardEventSchema = z.object({
-  id: z.uuid(),
-  title: z.string(),
-  startAt: z.iso.datetime(),
-  timeZone: z.string(),
-  capacity: z.number().int().nullable(),
-  /** Registrations holding a place (registered or attended). */
-  registered: z.number().int(),
-  waitlisted: z.number().int(),
-});
-export type DashboardEvent = z.infer<typeof dashboardEventSchema>;
-
 export const dashboardActivitySchema = z.object({
   id: z.uuid(),
   type: z.string(),
@@ -77,8 +65,6 @@ export const dashboardSchema = z
     }),
     /** The first active pipeline with its deals per stage; null when there is none. */
     pipeline: z.object({ id: z.uuid(), name: z.string(), stages: z.array(dashboardStageSchema) }).nullable(),
-    /** Published events that have not ended. */
-    upcomingEvents: z.array(dashboardEventSchema),
     /** The latest timeline entries on records the person can read. */
     recentActivity: z.array(dashboardActivitySchema),
     /** Records the person owns, last changed first. */

@@ -9,8 +9,6 @@ import {
   customFieldDefinitions,
   dealContacts,
   deals,
-  eventRegistrations,
-  events,
   fieldPermissions,
   organizations,
   pipelineStages,
@@ -99,20 +97,6 @@ describe("contact merge", () => {
       .values({ title: "Grant", currency: "EUR", pipelineId: pipeline!.id, stageId: stage!.id })
       .returning();
     await getDb().insert(dealContacts).values({ dealId: deal!.id, contactId: source.id });
-    const [eventA, eventB] = await getDb()
-      .insert(events)
-      .values([
-        { title: "Gala", slug: "gala", startAt: new Date("2026-12-01T18:00:00Z"), timeZone: "UTC" },
-        { title: "Walk", slug: "walk", startAt: new Date("2026-12-02T18:00:00Z"), timeZone: "UTC" },
-      ])
-      .returning();
-    await getDb()
-      .insert(eventRegistrations)
-      .values([
-        { eventId: eventA!.id, contactId: target.id, status: "registered" },
-        { eventId: eventA!.id, contactId: source.id, status: "attended" },
-        { eventId: eventB!.id, contactId: source.id },
-      ]);
     const [segment] = await getDb().insert(segments).values({ name: "Static", type: "static" }).returning();
     await getDb().insert(segmentMembers).values({ segmentId: segment!.id, contactId: source.id });
 
@@ -146,15 +130,6 @@ describe("contact merge", () => {
     const [sourceRow] = await getDb().select().from(contacts).where(eq(contacts.id, source.id));
     expect(sourceRow!.deletedAt).not.toBeNull();
     expect((await getDb().select().from(dealContacts)).map((row) => row.contactId)).toEqual([target.id]);
-    const registrations = await getDb().select().from(eventRegistrations);
-    expect(
-      registrations
-        .filter((row) => row.contactId === target.id)
-        .map((row) => row.eventId)
-        .sort(),
-    ).toEqual([eventA!.id, eventB!.id].sort());
-    // The conflicting registration stays with the deleted source.
-    expect(registrations.filter((row) => row.contactId === source.id)).toHaveLength(1);
     expect((await getDb().select().from(segmentMembers))[0]!.contactId).toBe(target.id);
     const timeline = await getDb().select().from(activities).where(eq(activities.entityId, target.id));
     expect(timeline.map((entry) => entry.title)).toContain("Merged with Joanna Smith");

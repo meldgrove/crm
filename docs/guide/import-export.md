@@ -179,7 +179,7 @@ entry.
 
 ### CSV export of a list
 
-Each list (contacts, organizations, deals, events) has **Export
+Each list (contacts, organizations, deals) has **Export
 CSV**. It exports the current view (search, filters, sort and columns) or the
 selected rows, at most 10,000 rows. Members and above can export the records
 they can see.
@@ -194,17 +194,15 @@ they can see.
 - pipelines and stages
 - contacts, organizations and their links
 - deals with their contacts and stage history
-- events with sessions, registration questions and registrations
 - forms with their submissions
 - segments with their members
 - activities (timeline entries) and email templates
 
-The file starts with `format`, `version`, `exportedAt` and `exportedBy`;
+Version 2 omits legacy event data. Recover that data from the private [event transfer file](../event-transfer.md) or a backup. The file starts with `format`, `version`, `exportedAt` and `exportedBy`;
 `data` holds one array per section, and `counts` at the end tells how many
 items each section has. Deleted records are included with their `deletedAt`
 date. Secrets are never exported: passwords, sessions, API keys, the
-credentials of email accounts and webhooks, and the links that registrants
-use to confirm or manage a registration. Sharing of individual records is not
+credentials of email accounts and webhooks. Sharing of individual records is not
 part of the export.
 
 Only administrators can download it, and each download is recorded in the

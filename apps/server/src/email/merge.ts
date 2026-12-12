@@ -24,7 +24,7 @@ import { unsubscribeLink } from "./unsubscribe";
  * in subjects and text bodies they are inserted as they are.
  *
  * Other modules add namespaces with `registerMergeFields` (for example
- * `event.title`) and pass their values in the `MergeData` they render with.
+ * `campaign.title`) and pass their values in the `MergeData` they render with.
  */
 
 /** Values by merge field key, e.g. `{ "contact.firstName": "Ada" }`. */

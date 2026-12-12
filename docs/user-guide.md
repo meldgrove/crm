@@ -64,8 +64,8 @@ The sidebar has the search at the top, then three groups:
 button at the top left opens it. The top of each page shows where you are,
 for example **Contacts › Ada Example**; the links lead back.
 
-**Overview** shows quick actions (new contact, deal, event), your
-open deals, the pipeline, upcoming events, recent activity and
+**Overview** shows quick actions (new contact, deal), your
+open deals, the pipeline, recent activity and
 the records you own. In a new, empty CRM it suggests first steps.
 
 The **bell** at the top right shows notifications: records assigned to you,
@@ -74,7 +74,7 @@ new form responses, and mailings that were sent or failed.
 ### Keyboard shortcuts
 
 Press **G**, then a letter, to open a page: **O** Overview, **C** Contacts,
-**D** Deals, **E** Events, **M** Mailings. **Ctrl+/** lists every shortcut.
+**D** Deals, **M** Mailings. **Ctrl+/** lists every shortcut.
 Shortcuts with single letters do nothing while you type in a field, and you
 can turn them off in your settings (Preferences).
 
@@ -82,7 +82,7 @@ can turn them off in your settings (Preferences).
 
 Press **Ctrl+K** (**⌘K** on a Mac) or **/**, or choose **Search** at the top
 of the sidebar, to search everything at once: contacts, organizations,
-deals, events and segments you can see, plus the pages of the app.
+deals and segments you can see, plus the pages of the app.
 Records show from 2 characters on; use the arrow keys and Enter to open a
 result.
 
@@ -121,7 +121,7 @@ Everything about filters and fields: [Records](records.md).
 
 ## Records
 
-Contacts, organizations, deals and events are **records**. Each
+Contacts, organizations and deals are **records**. Each
 has a page with:
 
 - a **header** with the name, the most important facts and the actions
@@ -129,12 +129,12 @@ has a page with:
 - the **details**: click a value to edit it in place. Fields you may not
   change can't be edited. Custom **properties** appear in their groups;
 - related records, for example a contact's organizations, deals,
-  event registrations and form submissions;
+  and form submissions;
 - the **timeline** (see below), and for administrators the **History** of
   every change.
 
 The bottom of the details says who created the record and who changed it
-last: a person, an API key, an import, a public form or registration.
+last: a person, an API key, an import or a public form.
 
 If someone else saved the record while you were editing, your change is not
 saved: the CRM loads the latest version and asks you to make your change
@@ -153,13 +153,13 @@ organizations, one of them **primary**.
 
 **Contacts → Duplicates** lists contacts that share an email address or have
 similar names. **Review and merge** chooses which contact to keep and which
-values it takes from the other; links, deals, registrations,
+values it takes from the other; links, deals,
 emails and the timeline move to the contact you keep.
 
 ## The timeline
 
 The **Timeline** of a record collects what happened with it: notes, calls,
-emails, meetings, stage changes of deals, event registrations, form
+emails, meetings, stage changes of deals, form
 submissions, mailings and system changes.
 
 On a contact, choose **Log meeting** to [preview and confirm a single entry](guide/meeting-activities.md).
@@ -205,8 +205,7 @@ When you set someone else as the owner, they get a notification.
 - [Deals and pipelines](guide/deals.md): the board, stages, moving deals,
   weighted totals.
 - [Meeting activities and the private appointment archive](guide/meeting-activities.md).
-- [Events](guide/events.md): public registration, waitlist, check-in,
-  scheduled emails, reports.
+- [Event and Zoom attendance](attendance.md)
 - [Forms](guide/forms.md): questions, publishing, embedding, contacts from
   submissions.
 - [Segments and mailings](guide/segments-and-mailings.md): static and

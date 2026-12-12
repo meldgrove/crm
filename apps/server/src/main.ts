@@ -4,7 +4,7 @@ import { config } from "./config";
 import { logger } from "./logger";
 import { closeDb, getDb } from "./db/client";
 import { assertAppointmentsArchived } from "./db/appointment-guard";
-import { runAllMigrations } from "./db/migrate";
+import { assertEventTransferComplete, runAllMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
 import { startWorker } from "./jobs/worker";
 import { sealWebhookUrls } from "./modules/webhooks/url";
@@ -23,6 +23,7 @@ async function main() {
   const role = settings.APP_ROLE;
   if (role === "migrate" || settings.RUN_MIGRATIONS) await runAllMigrations();
   await assertAppointmentsArchived();
+  await assertEventTransferComplete();
   if (role === "migrate") {
     await closeDb();
     return;

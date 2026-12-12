@@ -29,7 +29,7 @@ describe("merge fields", () => {
       "first_name",
       "contact.nickname",
     ]);
-    expect(validateMergeFields(["{{event.title}}"], ["event.title"])).toEqual([]);
+    expect(validateMergeFields(["{{campaign.title}}"], ["campaign.title"])).toEqual([]);
   });
 
   it("escapes values in HTML and keeps them raw in text", () => {

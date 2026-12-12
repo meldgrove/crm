@@ -1,11 +1,9 @@
 import { createServer, type Socket } from "node:net";
-import { getDb } from "../../db/client";
-import { eventRegistrations, events } from "../../db/schema";
 
 /**
  * Test helpers of the mailings module: a minimal SMTP server whose answers
  * to `RCPT TO` the test decides (to exercise permanent and temporary
- * refusals without touching the shared Mailpit), and event fixtures.
+ * refusals without touching the shared Mailpit).
  */
 export type FakeSmtp = {
   port: number;
@@ -79,27 +77,4 @@ export async function fakeSmtp(reply: (address: string) => string | null = () =>
         server.close(() => resolve());
       }),
   };
-}
-
-/** An event with registrations of the given contacts (status per contact). */
-export async function insertEventWithRegistrations(
-  registrations: { contactId: string; status: (typeof eventRegistrations.$inferInsert)["status"] }[],
-  values: Partial<typeof events.$inferInsert> = {},
-) {
-  const [event] = await getDb()
-    .insert(events)
-    .values({
-      title: "Spring gala",
-      slug: `gala-${Math.random().toString(36).slice(2, 10)}`,
-      startAt: new Date(Date.now() + 7 * 86_400_000),
-      timeZone: "UTC",
-      ...values,
-    })
-    .returning();
-  if (registrations.length > 0) {
-    await getDb()
-      .insert(eventRegistrations)
-      .values(registrations.map((registration) => ({ eventId: event!.id, ...registration })));
-  }
-  return event!;
 }

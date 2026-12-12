@@ -12,7 +12,6 @@ const RECORD_QUERIES: Record<string, (id: string) => QueryKey> = {
   "/contacts": (id) => recordKeys.detail("contact", id),
   "/organizations": (id) => recordKeys.detail("organization", id),
   "/deals": (id) => recordKeys.detail("deal", id),
-  "/events": (id) => recordKeys.detail("event", id),
   "/forms": formKeys.detail,
   "/segments": segmentKeys.detail,
   "/mailings": mailingKeys.detail,

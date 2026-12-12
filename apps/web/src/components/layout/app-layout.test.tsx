@@ -76,17 +76,7 @@ describe("AppLayout", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      "Overview",
-      "Contacts",
-      "Organizations",
-      "Deals",
-      "Events",
-      "Forms",
-      "Segments",
-      "Mailings",
-      "Emails",
-    ]);
+    ).toEqual(["Overview", "Contacts", "Organizations", "Deals", "Forms", "Segments", "Mailings", "Emails"]);
     expect(within(nav).getByRole("link", { name: "Contacts" })).toHaveAttribute("aria-current", "page");
     expect(nav.querySelector("svg")).toBeNull();
 

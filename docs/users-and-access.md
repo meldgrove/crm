@@ -9,12 +9,12 @@ happened.
 Every person has one role. The role sets the most they can do; teams,
 ownership and sharing decide which records they can do it on.
 
-| Role          | What they can do                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Viewer        | Read the records they have access to. They change nothing.                                                                           |
-| Member        | Create records and edit their own records and their teams' records.                                                                  |
-| Manager       | Like a member, and manage every record of their teams (sharing, deleting); send and schedule mailings and event emails to a segment. |
-| Administrator | Everything: users, teams, settings, the audit log, the status page, and every record.                                                |
+| Role          | What they can do                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| Viewer        | Read the records they have access to. They change nothing.                                             |
+| Member        | Create records and edit their own records and their teams' records.                                    |
+| Manager       | Like a member, and manage every record of their teams (sharing, deleting); send and schedule mailings. |
+| Administrator | Everything: users, teams, settings, the audit log, the status page, and every record.                  |
 
 The CRM always keeps at least one active administrator: it refuses changes
 that would leave the organization without one. Administrators also cannot remove their own administrator
@@ -160,8 +160,7 @@ dot (`user.`, `team.`, `sign_in.`).
 
 ### Record history
 
-Administrators also see a **History** tab on contacts, organizations, deals,
-and events. It shows each change with readable field names, option
+Administrators also see a **History** tab on contacts, organizations and deals. It shows each change with readable field names, option
 labels and the names of linked people, teams and records ("Unavailable
 record" when that record was deleted). Long texts are shortened. Internal
 columns are never shown. Values of custom fields that were removed since are

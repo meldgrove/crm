@@ -7,6 +7,8 @@ automatic updates, logs and troubleshooting. Every environment variable is
 described in [Configuration](configuration.md). To run it on Coolify
 instead, see [Coolify](coolify.md).
 
+**Before upgrading an installation with events**, [move them to Meldgrove Event](event-transfer.md). Database migration stops until the final transfer is verified.
+
 ## Requirements
 
 - **PostgreSQL 16 or later.** It is the only stateful dependency: records,
@@ -468,9 +470,9 @@ While `BACKUP_URL` is empty, it idles.
 3. Let the backup end before the update window (`UPDATE_WINDOW`): automatic
    updates run migrations without anyone present.
 
-Keep `AUTH_SECRET` and `ENCRYPTION_KEY` apart from the backups: a restore
-needs them, the backups do not hold them, and Backups shows the names on the
-source page.
+Keep `AUTH_SECRET`, `ENCRYPTION_KEY` and `OIDC_CLIENT_SECRET` separate from backups.
+Backups lists their names on the source page. A restore needs the first two
+keys for stored credentials and the provider secret for staff sign-in.
 
 With [automatic updates](#automatic-updates), run the updater's host setup
 again once the app's folder has updater 0.2.2 or later (`git pull`): its
@@ -502,7 +504,8 @@ restore time and snapshot age without secret values.
 email logs, settings, job queue and audit log are all in PostgreSQL. Back up:
 
 1. the database, with `pg_dump`, at least daily;
-2. `.env`, or at least `AUTH_SECRET` and `ENCRYPTION_KEY`. Without them a
+2. `.env`, including the OIDC provider configuration and secret. Without
+   the original `AUTH_SECRET` and `ENCRYPTION_KEY`, a
    restored database loses stored credentials and two-factor secrets (see
    [Configuration](configuration.md#generating-auth_secret-and-encryption_key)).
    Keep them apart from the dumps.

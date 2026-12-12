@@ -10,7 +10,6 @@ export * from "./deals";
 export * from "./activities";
 export * from "./segments";
 export * from "./email";
-export * from "./events";
 export * from "./forms";
 export * from "./webhooks";
 export * from "./imports";

@@ -86,8 +86,7 @@ database restored without them is only partly usable:
   - two-factor authentication stops working for everyone who set it up (an
     administrator has to turn it off for each person, see
     [Users and access](users-and-access.md#two-factor-authentication));
-  - links in emails already sent stop working: unsubscribe links, event
-    registration confirmation and manage links, mailing tracking links.
+  - links in emails already sent stop working: unsubscribe links and mailing tracking links.
 
   The suppression list doesn't depend on `AUTH_SECRET`: addresses that
   unsubscribed, bounced or complained stay suppressed.
@@ -161,7 +160,7 @@ for every process. Without them public pages remain available.
 
 ## Public site
 
-Event pages, forms and the pages behind links in emails. See
+Forms and the pages behind links in emails. See
 [Public pages](public-pages.md).
 
 | Variable                    | Default   | Read by | In compose.yaml | What it does                                                                                                                                                                                                 |

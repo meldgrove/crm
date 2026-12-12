@@ -19,9 +19,8 @@ the old and new values.
 | Default language                   | English or German; for new people and for public pages and emails.                                                                                               |
 | Brand color                        | Buttons and accents of public pages and emails, as `#rrggbb`. The preview shows a button in that color.                                                          |
 | Logo URL                           | An `https://` image shown in the header of public pages. Leave empty for none.                                                                                   |
-| Privacy policy URL                 | Linked from public forms and event registration.                                                                                                                 |
+| Privacy policy URL                 | Linked from public forms.                                                                                                                                        |
 | Email signature                    | HTML added to emails sent from the CRM. The preview shows how it looks; scripts, forms, event handlers and `javascript:` links are removed when you save.        |
-| Public events page                 | Lists published events marked as listed.                                                                                                                         |
 | Create contacts from logged emails | Unknown recipients of logged emails become contacts to review.                                                                                                   |
 | Require two-factor authentication  | People who sign in with a password must set up an authenticator app before they continue. See [Users and access](users-and-access.md#two-factor-authentication). |
 

@@ -1,7 +1,7 @@
 import { and, sql, type SQL } from "drizzle-orm";
 import { SEARCH_TYPES, type SearchResult, type SearchType } from "@crm/shared/api/search";
 import type { ApiScope } from "@crm/shared/roles";
-import { contacts, deals, events, organizations, segments } from "../../db/schema";
+import { contacts, deals, organizations, segments } from "../../db/schema";
 import type { ServiceContext } from "../../core/context";
 import { searchCondition } from "../../core/search-text";
 import { visibleWhere } from "../../access/records";
@@ -67,16 +67,6 @@ function sources(): Source[] {
       names: [sql`${deals.title}`],
       emails: [],
       match: (q) => searchCondition(deals.searchText, q),
-    },
-    {
-      type: "event",
-      table: sql`${events}`,
-      scope: TYPE_SCOPES.event.read,
-      title: sql`${events.title}`,
-      subtitle: sql`to_char(${events.startAt} at time zone ${events.timeZone}, 'YYYY-MM-DD')`,
-      names: [sql`${events.title}`],
-      emails: [],
-      match: (q) => searchCondition(events.searchText, q),
     },
     {
       type: "segment",

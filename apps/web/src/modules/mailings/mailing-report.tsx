@@ -271,18 +271,6 @@ export function MailingReport(props: { mailing: Mailing; search: ReportSearch })
         }
       />
 
-      {mailing.event ? (
-        <p className="text-sm">
-          <Link
-            to="/events/$id"
-            params={{ id: mailing.event.id }}
-            className="underline-offset-2 hover:underline"
-          >
-            {t("eventMailing", { event: mailing.event.label })}
-          </Link>
-        </p>
-      ) : null}
-
       {mailing.status === "failed" && mailing.lastError ? (
         <Alert variant="destructive">
           <TriangleAlert />

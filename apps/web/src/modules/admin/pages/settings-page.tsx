@@ -37,7 +37,6 @@ type FormValues = {
   brandColor: string;
   logoUrl: string;
   privacyPolicyUrl: string;
-  publicEventsPage: boolean;
   createContactsFromEmail: boolean;
   requireTwoFactor: boolean;
 };
@@ -51,7 +50,6 @@ const KEYS: (keyof FormValues)[] = [
   "brandColor",
   "logoUrl",
   "privacyPolicyUrl",
-  "publicEventsPage",
   "createContactsFromEmail",
   "requireTwoFactor",
 ];
@@ -134,11 +132,7 @@ function SettingsForm(props: { initial: FormValues }) {
       {fieldError(key)}
     </Field>
   );
-  const toggle = (
-    key: "publicEventsPage" | "createContactsFromEmail" | "requireTwoFactor",
-    label: string,
-    hint: string,
-  ) => (
+  const toggle = (key: "createContactsFromEmail" | "requireTwoFactor", label: string, hint: string) => (
     <Field orientation="horizontal">
       <FieldContent>
         <FieldLabel htmlFor={key}>{label}</FieldLabel>
@@ -262,7 +256,6 @@ function SettingsForm(props: { initial: FormValues }) {
       </Section>
 
       <Section title={t("features")}>
-        {toggle("publicEventsPage", t("publicEventsPage"), t("publicEventsPageHint"))}
         {toggle("createContactsFromEmail", t("createContactsFromEmail"), t("createContactsFromEmailHint"))}
       </Section>
 

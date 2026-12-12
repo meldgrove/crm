@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CUSTOM_FIELD_ENTITIES } from "./entities";
 
-/** Custom field types. Form questions and event registration fields have their own lists. */
+/** Custom field types. Form questions have their own list. */
 export const CUSTOM_FIELD_TYPES = [
   "text",
   "textarea",

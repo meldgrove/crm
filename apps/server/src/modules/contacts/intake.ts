@@ -35,7 +35,7 @@ export type IntakeResult = { contactId: string; outcome: "created" | "matched" }
  * or creates one. A matched contact is never changed: whoever submitted the
  * address has not proven they own it ("unverified match"). A created
  * contact gets its timeline entry, audit entry and `contact.created`
- * webhook. Used by public forms, event registrations and email logging,
+ * webhook. Used by public forms and email logging,
  * inside their transaction.
  */
 export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor): Promise<IntakeResult> {

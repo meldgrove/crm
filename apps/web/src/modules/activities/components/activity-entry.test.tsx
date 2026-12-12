@@ -5,7 +5,7 @@ import { renderInApp, testMe } from "../test-helpers";
 import { ActivityEntry } from "./activity-entry";
 
 const CONTACT_ID = "00000000-0000-4000-8000-0000000000c1";
-const EVENT_ID = "00000000-0000-4000-8000-0000000000e2";
+const FORM_ID = "00000000-0000-4000-8000-0000000000e2";
 
 function activity(overrides: Partial<Activity>): Activity {
   return {
@@ -35,24 +35,24 @@ describe("ActivityEntry", () => {
         <ActivityEntry
           owner={{ entityType: "contact", entityId: CONTACT_ID }}
           activity={activity({
-            type: "registration",
-            title: "Marked as not attended: Open day",
-            related: { type: "event", id: EVENT_ID },
-            metadata: { status: "no_show", previousStatus: "registered", eventId: EVENT_ID, custom: "kept" },
+            type: "form_submission",
+            title: "Volunteer form",
+            related: { type: "form", id: FORM_ID },
+            metadata: { status: "delivered", previousStatus: "sent", formId: FORM_ID, custom: "kept" },
           })}
         />
       </ul>,
     );
-    expect(await screen.findByText("Marked as not attended: Open day")).toBeInTheDocument();
+    expect(await screen.findByText("Volunteer form")).toBeInTheDocument();
     expect(screen.getByText("Status")).toBeInTheDocument();
-    expect(screen.getByText("No-show")).toBeInTheDocument();
+    expect(screen.getByText("Delivered")).toBeInTheDocument();
     expect(screen.getByText("Before")).toBeInTheDocument();
-    expect(screen.getByText("Registered")).toBeInTheDocument();
-    expect(screen.queryByText("no_show")).not.toBeInTheDocument();
+    expect(screen.getByText("Sent")).toBeInTheDocument();
+    expect(screen.queryByText("delivered")).not.toBeInTheDocument();
     // Unknown keys and values stay as they are.
     expect(screen.getByText("Custom")).toBeInTheDocument();
     expect(screen.getByText("kept")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open event" })).toHaveAttribute("href", `/events/${EVENT_ID}`);
+    expect(screen.getByRole("link", { name: "Open form" })).toHaveAttribute("href", `/forms/${FORM_ID}`);
   });
 
   it("translates form outcomes and email origins", async () => {

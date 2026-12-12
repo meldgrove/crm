@@ -31,7 +31,7 @@ are in [CONTRIBUTING.md](../CONTRIBUTING.md).
               ┌───────────────────────────┴──────────────────────────────┐
               │ worker process (Graphile Worker)                         │
               │  SMTP sending · IMAP polling · webhook deliveries        │
-              │  mailings · event emails · schedules · cleanup           │
+              │  mailings · schedules · cleanup                          │
               └──────────────────────────────────────────────────────────┘
 ```
 
@@ -157,7 +157,7 @@ Services use the wrappers in `access/records.ts`:
   record. An invisible record answers **404**, never 403, so nobody learns
   that it exists.
 
-Contacts inside other records (event registrations, deal contacts,
+Contacts inside other records (deal contacts,
 form submissions) carry a contact's name and email, so an API
 key sees them only with `contacts:read`, whatever scope the other record
 needs. `access/contacts.ts` holds that rule: `seesContacts(principal)` and
@@ -171,7 +171,7 @@ to them.
 
 ## Records platform
 
-Contacts, organizations, deals and events share one platform in
+Contacts, organizations and deals share one platform in
 `apps/server/src/records/` (user-facing behavior: [Records](records.md)):
 
 - A **record type definition** (`records/types/<type>.ts`) declares the
@@ -186,8 +186,7 @@ Contacts, organizations, deals and events share one platform in
 - The **record lifecycle** (`records/lifecycle.ts`) deletes, restores and
   runs bulk actions for every type in one transaction each (access, version,
   attribution, audit, owner notification, webhook). A record module passes
-  its type's writer, whose hooks add what only that type does, such as
-  stopping an event's pending emails.
+  its type's writer, whose hooks add what only that type does.
 - Global search, sharing, saved views, tags, custom field administration,
   history and the timeline work for every registered type.
 
@@ -230,8 +229,7 @@ The worker (`jobs/worker.ts`) runs the tasks registered in `jobs/tasks.ts`:
   webhook, the IMAP poll of one account, the messages of one email account.
 - **Job keys** replace a waiting job instead of adding a second one (a
   redelivery replaces a pending retry).
-- **Recurring tasks** (cron expressions in UTC) start mailings and event
-  emails when they are due, poll IMAP every minute, refresh segment counts,
+- **Recurring tasks** (cron expressions in UTC) start mailings when they are due, poll IMAP every minute, refresh segment counts,
   and clean up old rows (rate limits, idempotency records, webhook
   deliveries, inbound mail, notifications, audit entries when retention is
   set).
@@ -277,8 +275,8 @@ Details for users and integrators: [Email](email.md).
 
 ## Public site
 
-`/public/*` holds event pages and registration, forms, and the pages behind
-links in emails (registration confirmation and management, unsubscribe,
+`/public/*` holds forms, and the pages behind
+links in emails (unsubscribe,
 tracking). These pages are rendered on the server with hono/jsx inside
 `PublicLayout` and work without JavaScript: plain form posts and
 redirects. They set no cookies, load nothing from other servers and are
@@ -306,7 +304,7 @@ use the same endpoints under `/api/v1`. Only inherently interactive steps
   retries of writes. Webhooks push changes out, signed with HMAC-SHA256.
 - The **MCP server** (`/mcp`, stateless Streamable HTTP) offers a few tools
   (search, describe a record type, list, get, create, update, timeline,
-  notes, pipelines, events). Each tool calls the REST API **in-process**
+  notes and pipelines). Each tool calls the REST API **in-process**
   with the caller's API key (`mcp/client.ts`), so authentication, scopes,
   access, validation, rate limits, idempotency, audit and webhooks apply
   exactly as for a direct API call. There is no second permission model.

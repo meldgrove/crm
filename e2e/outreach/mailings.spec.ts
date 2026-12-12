@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { ADMIN, ADMIN_STATE } from "../support/accounts";
 import { uniqueEmail, waitForMail } from "../support/mailpit";
-import { api, createContact, createPublishedEvent, createStaticSegment, unique, wallTime } from "./api";
+import { api, createContact, createStaticSegment, unique, wallTime } from "./api";
 import { expect, test } from "./fixtures";
 
 test.use({ storageState: ADMIN_STATE });
@@ -185,26 +185,18 @@ test("a scheduled mailing starts at its time and a schedule can be cancelled", a
   expect(later.status).toBe("draft");
 });
 
-test("audiences: event registrants by status and contacts matching conditions; drafts can be deleted", async ({
-  page,
-}) => {
+test("audiences: contacts matching conditions; drafts can be deleted", async ({ page }) => {
   const suffix = unique();
-  const event = await createPublishedEvent(page, {
-    title: `Quiz night ${suffix}`,
-    requireConfirmation: false,
-  });
-  const came = await createContact(page, {
+  await createContact(page, {
     firstName: "Cam",
     lastName: `Quiz${suffix}`,
     email: uniqueEmail("came"),
   });
-  const away = await createContact(page, {
+  await createContact(page, {
     firstName: "Ava",
     lastName: `Quiz${suffix}`,
     email: uniqueEmail("away"),
   });
-  await api(page, "POST", `/events/${event.id}/registrations`, { contactId: came.id, status: "attended" });
-  await api(page, "POST", `/events/${event.id}/registrations`, { contactId: away.id, status: "no_show" });
   const draft = await api<{ id: string }>(page, "POST", "/mailings", {
     name: `Quiz follow-up ${suffix}`,
     subject: "Thanks for the quiz",
@@ -213,16 +205,6 @@ test("audiences: event registrants by status and contacts matching conditions; d
 
   await page.goto(`/mailings/${draft.id}?step=audience`);
   const recipients = page.getByRole("region", { name: "Recipients" });
-  await page.getByRole("radio", { name: /^Event registrants/ }).check();
-  await page.getByLabel("Event", { exact: true }).click();
-  await page.keyboard.type(`Quiz night ${suffix}`);
-  await page.getByRole("option", { name: new RegExp(`Quiz night ${suffix}`) }).click();
-  await page.getByLabel("Checked in").check();
-  await expect(recipients).toContainText("1 recipient");
-  await expect(recipients).toContainText(`Cam Quiz${suffix}`);
-  await page.getByLabel("No-show").check();
-  await expect(recipients).toContainText("2 recipients");
-
   // Conditions: last name is the suffix and first name starts with "A".
   await page.getByRole("radio", { name: /^Contacts matching conditions/ }).check();
   await page.getByRole("button", { name: "Add condition" }).click();

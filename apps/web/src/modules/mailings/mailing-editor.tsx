@@ -128,9 +128,7 @@ export function MailingEditor(props: {
   const catalog = useFieldCatalog("contact");
   const fields = useMemo(() => catalog.data?.fields ?? [], [catalog.data]);
   const [content, setContent] = useState<ContentDraft>(() => contentFrom(mailing));
-  const [audience, setAudience] = useState<AudienceDraft>(() =>
-    draftFromAudience(mailing?.audience ?? null, mailing?.audienceLabel ?? null),
-  );
+  const [audience, setAudience] = useState<AudienceDraft>(() => draftFromAudience(mailing?.audience ?? null));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [audienceError, setAudienceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

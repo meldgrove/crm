@@ -27,7 +27,6 @@ import emailTemplates from "./email-templates/routes";
 import emailAccounts from "./email-accounts/routes";
 import systemEmail from "./system-email/routes";
 import emails from "./emails/routes";
-import events from "./events/routes";
 import forms from "./forms/routes";
 import imports from "./imports/routes";
 import exports from "./exports/routes";
@@ -66,7 +65,6 @@ export const API_MODULES: OpenAPIHono<AppEnv>[] = [
   emailAccounts,
   systemEmail,
   emails,
-  events,
   forms,
   imports,
   exports,

@@ -5,7 +5,6 @@ import { maintenanceTasks, maintenanceCron } from "./maintenance";
 import { emailTasks, emailCron } from "../email/tasks";
 import { webhookTasks, webhookCron } from "../modules/webhooks/tasks";
 import { mailingTasks, mailingCron } from "../modules/mailings/tasks";
-import { eventTasks, eventCron } from "../modules/events/tasks";
 import { segmentTasks, segmentCron } from "../modules/segments/tasks";
 import { auditTasks, auditCron } from "../modules/audit/tasks";
 import { notificationTasks, notificationCron } from "../modules/notifications/tasks";
@@ -20,7 +19,6 @@ export const TASKS = [
   ...emailTasks,
   ...webhookTasks,
   ...mailingTasks,
-  ...eventTasks,
   ...segmentTasks,
   ...auditTasks,
   ...notificationTasks,
@@ -32,7 +30,6 @@ export const CRON: CronDefinition[] = [
   ...emailCron,
   ...webhookCron,
   ...mailingCron,
-  ...eventCron,
   ...segmentCron,
   ...auditCron,
   ...notificationCron,

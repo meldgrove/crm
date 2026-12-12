@@ -23,7 +23,6 @@ import { insertAccount, insertContact } from "../../email/test-support";
 import { suppress } from "../../email/suppression";
 import { encryptSecret } from "../../core/crypto";
 import { startMailing, type StartMailingInput } from "./start";
-import { insertEventWithRegistrations } from "./test-support";
 
 const content = {
   name: "Newsletter",
@@ -114,11 +113,11 @@ describe("startMailing", () => {
     ]);
   });
 
-  it("resolves segments, filters and event registrants, and stores extra merge data", async () => {
+  it("resolves segments and filters", async () => {
     const admin = await createUser({ role: "admin" });
     const a = await insertContact({ firstName: "Ann", email: "ann@example.org", addressCity: "Springfield" });
     const b = await insertContact({ firstName: "Ben", email: "ben@example.org", addressCity: "Shelbyville" });
-    const c = await insertContact({ firstName: "Cat", email: "cat@example.org", addressCity: "Springfield" });
+    await insertContact({ firstName: "Cat", email: "cat@example.org", addressCity: "Springfield" });
     const ctx = contextFor(admin);
 
     const [staticSegment] = await getDb()
@@ -157,29 +156,9 @@ describe("startMailing", () => {
       "ann@example.org",
       "cat@example.org",
     ]);
-
-    const event = await insertEventWithRegistrations([
-      { contactId: a.id, status: "registered" },
-      { contactId: b.id, status: "waitlisted" },
-      { contactId: c.id, status: "cancelled" },
-    ]);
-    const result = await start(ctx, {
-      bodyHtml: "<p>{{gift.code}} for {{contact.firstName}}</p>",
-      audience: { kind: "event", eventId: event.id, statuses: ["registered", "waitlisted"] },
-      eventId: event.id,
-      recipientMergeData: async (_db, contactIds) =>
-        new Map(contactIds.map((id) => [id, { "gift.code": id === a.id ? "A-1" : "B-2" }])),
-    });
-    const rows = await recipients(result.mailingId);
-    expect(rows.map((row) => [row.email, row.mergeData["gift.code"]])).toEqual([
-      ["ann@example.org", "A-1"],
-      ["ben@example.org", "B-2"],
-    ]);
-    const [mailing] = await getDb().select().from(mailings).where(eq(mailings.id, result.mailingId));
-    expect(mailing!.eventId).toBe(event.id);
   });
 
-  it("checks access to the segment and the event", async () => {
+  it("checks access to the segment", async () => {
     const owner = await createUser();
     const member = await createUser();
     const [segment] = await getDb()
@@ -192,13 +171,6 @@ describe("startMailing", () => {
       status: 422,
       fields: { audience: [expect.stringContaining("segment")] },
     });
-    const event = await insertEventWithRegistrations([], { ownerId: owner.id });
-    await expect(
-      start(contextFor(member), { audience: { kind: "event", eventId: event.id, statuses: ["registered"] } }),
-    ).rejects.toMatchObject({ status: 422, fields: { audience: [expect.stringContaining("event")] } });
-    await expect(
-      start(contextFor(owner), { audience: { kind: "event", eventId: event.id, statuses: ["sleeping"] } }),
-    ).rejects.toMatchObject({ status: 422 });
     expect(await getDb().select().from(mailings)).toEqual([]);
   });
 

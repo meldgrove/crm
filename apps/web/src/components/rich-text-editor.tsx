@@ -374,7 +374,7 @@ function Toolbar(props: { editor: Editor; mergeFields?: MergeFieldOption[]; disa
 }
 
 /**
- * The rich-text editor of templates, emails, mailings and event descriptions:
+ * The rich-text editor of templates, emails and mailings:
  * bold, italic, underline, strikethrough, headings, lists, quotes, links,
  * undo/redo and an optional merge-field menu. Controlled: `value` is HTML,
  * `onChange` receives the new HTML (the server sanitizes it again).

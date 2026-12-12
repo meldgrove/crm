@@ -59,7 +59,7 @@ sessions: [Users and access](users-and-access.md).
 ## Properties
 
 **Administration → Properties** holds the custom fields of contacts,
-organizations, deals and events.
+organizations and deals.
 
 - **New property** adds a field: text, long text, number, currency, date,
   date and time, select, multi-select, checkbox, email, phone or URL. Mark it
@@ -115,10 +115,9 @@ set on the server, without a browser: see the
 
 - organization name, default time zone, currency and language;
 - **brand color**, **logo URL** and **privacy policy URL** for the public
-  pages (event registration, forms, unsubscribe); the brand color also
+  pages (forms, unsubscribe); the brand color also
   colors the buttons of system emails;
 - the **email signature** added to emails sent from the CRM;
-- whether published events appear on the **public events page**;
 - whether logged emails **create contacts** for unknown addresses;
 - **Require two-factor authentication** for everyone who signs in with a
   password.

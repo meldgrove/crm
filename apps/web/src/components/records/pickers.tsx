@@ -1,16 +1,5 @@
 import { useState, type ReactNode } from "react";
-import {
-  Building2,
-  CalendarDays,
-  Check,
-  ChevronsUpDown,
-  Filter,
-  HandCoins,
-  KeyRound,
-  User,
-  Users,
-  X,
-} from "lucide-react";
+import { Building2, Check, ChevronsUpDown, Filter, HandCoins, KeyRound, User, Users, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SearchType } from "@crm/shared/api/search";
 import type { SharePrincipal } from "@crm/shared/api/sharing";
@@ -39,7 +28,6 @@ export const RECORD_ICONS: Record<SearchType, LucideIcon> = {
   contact: User,
   organization: Building2,
   deal: HandCoins,
-  event: CalendarDays,
   segment: Filter,
 };
 

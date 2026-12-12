@@ -1,8 +1,8 @@
 # Public pages
 
 The public site is everything people outside your organization see without
-signing in: event pages and registration, forms, and the pages behind links
-in emails (confirming a registration, unsubscribing). It lives under
+signing in: forms and the pages behind links
+in emails (unsubscribing). It lives under
 `/public/…` on `PUBLIC_URL` (or `APP_URL` when `PUBLIC_URL` is not set).
 
 Public pages are plain HTML forms. They work on any device and without
@@ -17,17 +17,14 @@ chosen in this order:
 
 1. the `lang` parameter of the link, e.g. `…/public/forms/feedback?lang=de`;
 2. the visitor's browser languages (the `Accept-Language` header);
-3. the language set on the event or form. The list of events uses the
-   organization's default language (Administration → Settings); other pages,
-   such as the unsubscribe page, use `DEFAULT_LOCALE`.
+3. the language set on the form. Other pages, such as the unsubscribe page, use `DEFAULT_LOCALE`.
 
 Pages show links to switch the language in the footer. After a visitor sends a
 form, the answer page keeps their language.
 
 The texts that come with the CRM (buttons, error messages, notices) are
-translated. Texts you write yourself, such as an event description or the
-questions of a form, appear exactly as written. Write them in the language of
-the event or form, and send links with `?lang=` when you invite people in a
+translated. Texts you write yourself, such as form questions, appear exactly as written. Write them in the language of
+the form, and send links with `?lang=` when you invite people in a
 specific language.
 
 ## Branding
@@ -84,7 +81,7 @@ These environment variables affect public pages (all variables:
 | `PUBLIC_URL`                | Separate address for public pages, e.g. `https://forms.example.org`. Defaults to `APP_URL`.                                                                                                                                                                                     |
 | `TRUST_PROXY`               | Set to `true` behind a reverse proxy that sets `X-Forwarded-For` (replacing any value the client sent). Without it, every visitor appears with the proxy's address and all of them share one rate-limit counter.                                                                |
 | `PUBLIC_CAPTCHA_DIFFICULTY` | Work of the security check: the largest number a browser may have to try (it tries half on average). Default `250000`, well under a second on a current phone. Raise it when spam gets through; lower it if visitors with old devices wait too long. Allowed: 1000 to 50000000. |
-| `DEFAULT_LOCALE`            | Language of public pages when neither the link, the browser nor the event or form decides.                                                                                                                                                                                      |
+| `DEFAULT_LOCALE`            | Language of public pages when neither the link, the browser nor the form decides.                                                                                                                                                                                               |
 
 ## Privacy
 
@@ -98,7 +95,7 @@ These environment variables affect public pages (all variables:
   only until they expire.
 - Forms show a short privacy notice that links to your privacy policy when
   its address is set in **Administration → Settings**. Make sure the policy covers the
-  events and forms you publish.
+  forms you publish.
 - Answers are stored as entered. Submitting a form with an email address that
   belongs to an existing contact links the submission to that contact but
   never changes the contact, because the sender has not proven that the

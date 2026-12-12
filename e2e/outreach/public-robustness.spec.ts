@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { ADMIN_STATE } from "../support/accounts";
-import { uniqueEmail, waitForMail } from "../support/mailpit";
-import { api, createContact, createPublishedEvent, unique } from "./api";
+import { uniqueEmail } from "../support/mailpit";
+import { api, createContact, unique } from "./api";
 import { expect, test } from "./fixtures";
 
 /**
@@ -38,24 +38,11 @@ test.describe("public pages", () => {
     problems,
   }) => {
     problems.allow(/\/public\//, 404);
-    problems.allow(/\/public\//, 410);
     problems.allow(/\/public\/unsubscribe/, 400);
     const cases: { path: string; status: number; en: string; de: string }[] = [
       { path: "/public/events/no-such-event", status: 404, en: "Page not found", de: "Seite nicht gefunden" },
       { path: "/public/forms/no-such-form", status: 404, en: "Page not found", de: "Seite nicht gefunden" },
       { path: "/public/no-such-page", status: 404, en: "Page not found", de: "Seite nicht gefunden" },
-      {
-        path: "/public/events/confirm?token=damaged",
-        status: 410,
-        en: "This link is no longer valid",
-        de: "Dieser Link ist nicht mehr gültig",
-      },
-      {
-        path: "/public/events/manage?token=damaged",
-        status: 410,
-        en: "This link is no longer valid",
-        de: "Dieser Link ist nicht mehr gültig",
-      },
       {
         path: "/public/unsubscribe?token=damaged",
         status: 400,
@@ -84,61 +71,7 @@ test.describe("public pages", () => {
     }
   });
 
-  test("a past event shows that it is over and offers no registration", async ({ page, visitor }) => {
-    const event = await api<{ id: string; slug: string }>(page, "POST", "/events", {
-      title: `Last year's picnic ${unique()}`,
-      startAt: "2025-06-01T10:00:00Z",
-      endAt: "2025-06-01T14:00:00Z",
-      timeZone: "Europe/Amsterdam",
-    });
-    await api(page, "POST", `/events/${event.id}/publish`, {});
-    await visitor.goto(`/public/events/${event.slug}`);
-    await expect(visitor.getByText("This event has already taken place.")).toBeVisible();
-    await expect(visitor.getByRole("button", { name: "Register" })).toHaveCount(0);
-    await visitor.goto(`/public/events/${event.slug}?lang=de`);
-    await expect(visitor.getByText("Diese Veranstaltung hat bereits stattgefunden.")).toBeVisible();
-  });
-
-  test("the registration form can be completed with the keyboard only", async ({ page, visitor }) => {
-    const event = await createPublishedEvent(page, {
-      title: `Keyboard meetup ${unique()}`,
-      requireConfirmation: false,
-    });
-    const email = uniqueEmail("keyboard");
-    await visitor.goto(`/public/events/${event.slug}`);
-    await visitor.getByLabel("First name").focus();
-    await visitor.keyboard.type("Kim");
-    await visitor.keyboard.press("Tab");
-    await visitor.keyboard.type("Keys");
-    await visitor.keyboard.press("Tab");
-    await visitor.keyboard.type(email);
-    await visitor.keyboard.press("Tab");
-    await expect(visitor.getByLabel("Which workshop?")).toBeFocused();
-    await visitor.keyboard.press("ArrowDown");
-    await visitor.keyboard.press("Tab");
-    await expect(visitor.getByLabel(/I agree that my details are stored/)).toBeFocused();
-    await visitor.keyboard.press("Space");
-    await expect(visitor.getByText("Security check complete.")).toBeVisible();
-    // Tab on to the button (past any links in the notices) and press Enter.
-    for (let step = 0; step < 6; step++) {
-      await visitor.keyboard.press("Tab");
-      if (
-        await visitor
-          .getByRole("button", { name: "Register" })
-          .evaluate((node) => node === document.activeElement)
-      )
-        break;
-    }
-    await expect(visitor.getByRole("button", { name: "Register" })).toBeFocused();
-    await visitor.keyboard.press("Enter");
-    await expect(visitor.getByRole("heading", { name: "Thank you" })).toBeVisible();
-    await waitForMail(email, { subject: /You're registered/ });
-  });
-
   test("public pages fit a 390 px wide phone screen", async ({ page, visitor }) => {
-    const event = await createPublishedEvent(page, {
-      title: `Phone check ${unique()} with a rather long title`,
-    });
     const form = await api<{ id: string; slug: string }>(page, "POST", "/forms", {
       title: `Phone form ${unique()}`,
       fields: [
@@ -152,7 +85,7 @@ test.describe("public pages", () => {
     });
     await api(page, "POST", `/forms/${form.id}/publish`, {});
     await visitor.setViewportSize({ width: 390, height: 844 });
-    for (const path of ["/public/events", `/public/events/${event.slug}`, `/public/forms/${form.slug}`]) {
+    for (const path of [`/public/forms/${form.slug}`]) {
       await visitor.goto(path);
       const overflow = await visitor.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
@@ -160,7 +93,6 @@ test.describe("public pages", () => {
   });
 
   test("public pages have no serious accessibility problems", async ({ page, visitor }) => {
-    const event = await createPublishedEvent(page, { title: `Accessible evening ${unique()}` });
     const form = await api<{ id: string; slug: string }>(page, "POST", "/forms", {
       title: `Accessible form ${unique()}`,
       fields: [
@@ -175,10 +107,6 @@ test.describe("public pages", () => {
     });
     await api(page, "POST", `/forms/${form.id}/publish`, {});
 
-    await visitor.goto("/public/events");
-    expect(await axeViolations(visitor)).toEqual([]);
-    await visitor.goto(`/public/events/${event.slug}`);
-    expect(await axeViolations(visitor)).toEqual([]);
     await visitor.goto(`/public/forms/${form.slug}`);
     expect(await axeViolations(visitor)).toEqual([]);
   });
@@ -187,26 +115,13 @@ test.describe("public pages", () => {
 test.describe("staff pages", () => {
   test.use({ storageState: ADMIN_STATE });
 
-  test("the event page, mailing editor and form builder have no serious accessibility problems", async ({
-    page,
-  }) => {
+  test("the mailing editor and form builder have no serious accessibility problems", async ({ page }) => {
     test.setTimeout(120_000);
-    const event = await createPublishedEvent(page, {
-      title: `Accessible staff ${unique()}`,
-      requireConfirmation: false,
-    });
     const contact = await createContact(page, {
       firstName: "Ari",
       lastName: "Access",
       email: uniqueEmail("ari"),
     });
-    await api(page, "POST", `/events/${event.id}/registrations`, { contactId: contact.id });
-    for (const tab of ["", "?tab=registrations", "?tab=report", "?tab=emails"]) {
-      await page.goto(`/events/${event.id}${tab}`);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(page.getByRole("tabpanel")).not.toBeEmpty();
-      expect(await axeViolations(page), tab || "overview").toEqual([]);
-    }
 
     await page.goto("/mailings/new");
     await expect(page.getByRole("heading", { name: "New mailing", level: 1 })).toBeVisible();

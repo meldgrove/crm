@@ -5,7 +5,7 @@ import type { Brand } from "./layout";
 import { HONEYPOT_FIELD } from "./intake";
 
 /**
- * Fields of public forms (event registration questions, form questions):
+ * Fields of public forms:
  * accessible rendering with `<PublicFields>` and server-side parsing with
  * `parsePublicFields`. Field names starting with "_" are reserved (captcha,
  * honeypot).
