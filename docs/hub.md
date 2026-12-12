@@ -5,6 +5,8 @@ checks that person's current access on every call. Each result contains
 only a name and a contact ID. Opening the link requires normal CRM access.
 The connection is optional and off by default.
 
+[Switching between Hub and CRM](app-switching.md) uses the same origins with its own session-only approval.
+
 ## Set up the connection
 
 1. Set `APP_URL=https://crm.example.org` and `HUB_ORIGIN=https://hub.example.org`
