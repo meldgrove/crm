@@ -55,7 +55,7 @@ Details: [Users and access](users-and-access.md#two-factor-authentication).
 
 The sidebar has the search at the top, then three groups:
 
-- **Workspace**: Overview, Contacts, Organizations, Deals, Meetings, Events
+- **Workspace**: Overview, Contacts, Organizations, Deals, Events
   and Forms.
 - **Outreach**: Segments, Mailings and Emails.
 - **Administration**: only for administrators.
@@ -64,8 +64,8 @@ The sidebar has the search at the top, then three groups:
 button at the top left opens it. The top of each page shows where you are,
 for example **Contacts › Ada Example**; the links lead back.
 
-**Overview** shows quick actions (new contact, deal, meeting, event), your
-open deals, the pipeline, upcoming meetings and events, recent activity and
+**Overview** shows quick actions (new contact, deal, event), your
+open deals, the pipeline, upcoming events, recent activity and
 the records you own. In a new, empty CRM it suggests first steps.
 
 The **bell** at the top right shows notifications: records assigned to you,
@@ -82,7 +82,7 @@ can turn them off in your settings (Preferences).
 
 Press **Ctrl+K** (**⌘K** on a Mac) or **/**, or choose **Search** at the top
 of the sidebar, to search everything at once: contacts, organizations,
-deals, events, meetings and segments you can see, plus the pages of the app.
+deals, events and segments you can see, plus the pages of the app.
 Records show from 2 characters on; use the arrow keys and Enter to open a
 result.
 
@@ -121,14 +121,14 @@ Everything about filters and fields: [Records](records.md).
 
 ## Records
 
-Contacts, organizations, deals, meetings and events are **records**. Each
+Contacts, organizations, deals and events are **records**. Each
 has a page with:
 
 - a **header** with the name, the most important facts and the actions
   (the **…** menu holds less common ones such as **Delete**);
 - the **details**: click a value to edit it in place. Fields you may not
   change can't be edited. Custom **properties** appear in their groups;
-- related records, for example a contact's organizations, deals, meetings,
+- related records, for example a contact's organizations, deals,
   event registrations and form submissions;
 - the **timeline** (see below), and for administrators the **History** of
   every change.
@@ -153,7 +153,7 @@ organizations, one of them **primary**.
 
 **Contacts → Duplicates** lists contacts that share an email address or have
 similar names. **Review and merge** chooses which contact to keep and which
-values it takes from the other; links, deals, meetings, registrations,
+values it takes from the other; links, deals, registrations,
 emails and the timeline move to the contact you keep.
 
 ## The timeline
@@ -162,6 +162,8 @@ The **Timeline** of a record collects what happened with it: notes, calls,
 emails, meetings, stage changes of deals, event registrations, form
 submissions, mailings and system changes.
 
+On a contact, choose **Log meeting** to [preview and confirm a single entry](guide/meeting-activities.md).
+
 - **Add note** and **Log call** add an entry with a title, a text and the
   time it happened.
 - You can edit and delete your own notes and calls; people who manage the
@@ -169,7 +171,7 @@ submissions, mailings and system changes.
 - **Filter by type** shows only some kinds of entries. On an organization,
   **Include linked contacts** adds the timelines of its contacts.
 - You see an entry only if you can see the record it links to (an email's
-  contact, a form, a meeting).
+  contact or a form).
 
 ## Owners, teams and sharing
 
@@ -202,7 +204,7 @@ When you set someone else as the owner, they get a notification.
   organizations, duplicates.
 - [Deals and pipelines](guide/deals.md): the board, stages, moving deals,
   weighted totals.
-- [Meetings](guide/meetings.md): participants, calendar files, invitations.
+- [Meeting activities and the private appointment archive](guide/meeting-activities.md).
 - [Events](guide/events.md): public registration, waitlist, check-in,
   scheduled emails, reports.
 - [Forms](guide/forms.md): questions, publishing, embedding, contacts from

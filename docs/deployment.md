@@ -320,6 +320,39 @@ There are two ways to apply them:
 Migrations only go forward. To return to an older version, restore the
 backup you made before the upgrade.
 
+### Upgrading from appointment scheduling
+
+Before the first upgrade or when restoring a database from that period:
+
+1. Pause automatic updates. Block writes and outbound delivery, then stop
+   **all** old CRM web and worker instances. Wait for in-flight mail and
+   webhook jobs to finish. Back up the entire database and keys. Check a
+   restore in isolation with delivery disabled.
+2. Count old appointments (past, future, no date and deleted), participants,
+   organizations, links to deals, notes, grants and invitations. Include
+   failed and queued sends. Keep this inventory private. For example, count
+   appointments by date and deletion state with
+   `SELECT deleted_at IS NOT NULL, start_at >= now(), count(*) FROM meetings GROUP BY 1, 2`.
+3. Run the new migration role alone. It locks the source tables, archives
+   appointments and their related records, checks the copies and removes
+   the old scheduling tables and queued deliveries. A locked job or an
+   ambiguous email reference aborts the transaction. Resolve the cause and
+   repeat the migration with workers stopped. Never replay a send to clear it.
+4. Repeat the count on `appointment_archive`. Compare IDs, links and grants
+   and check `SELECT kind, count(*) FROM appointment_archive_records GROUP BY kind`.
+   Confirm attachments are present. An invitation with no usable calendar UID
+   stays sealed without an appointment link. Protect both tables and dumps
+   as private data. Check that `outbound_messages` has no
+   `kind = 'meeting_invitation'` rows and there are no pending appointment jobs.
+5. Start only the upgraded web process. Verify allowed and denied access in
+   [the archive](guide/meeting-activities.md) and that contact timelines have
+   no old appointment entries. Then restart upgraded workers and restore normal
+   delivery. The new processes refuse legacy appointment data. Never restart
+   an older scheduler against a restored copy with delivery enabled.
+
+Existing invitations remain in external calendars. Inform organizers that
+they must change or cancel them there. CRM sends no updates or cancellations.
+
 ## Email
 
 The CRM sends mail through SMTP. Both places that configure it are under
@@ -330,8 +363,8 @@ The CRM sends mail through SMTP. Both places that configure it are under
   server, optionally an IMAP mailbox for logging mail, and send limits.
 - The **system email** (`system-email`): the SMTP server and sender of
   messages no email account applies to. Invitations and password links
-  before the first account exists, and any other mail (one-to-one email,
-  mailings, meeting invitations) while there is no default account.
+  before the first account exists, and any other mail (one-to-one email and
+  mailings) while there is no default account.
 
 Without either, the CRM sends nothing, not even invitations.
 

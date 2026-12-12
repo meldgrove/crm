@@ -174,7 +174,17 @@ export async function listTimeline(ctx: ServiceContext, query: TimelineQuery): P
     items: page.map(({ position: _position, ...row }) => {
       const own = row.entityType === query.entityType && row.entityId === query.entityId;
       return own
-        ? toActivity(row, mayEdit(ctx.principal, row, level))
+        ? {
+            ...toActivity(row, mayEdit(ctx.principal, row, level)),
+            ...(row.type === "meeting" &&
+            row.entityType === "contact" &&
+            ["manual", "hub", "calendar"].includes(String(row.metadata?.source)) &&
+            ctx.principal.kind === "user" &&
+            ctx.principal.role !== "viewer" &&
+            (levelAtLeast(level, "manage") || (isAuthor(ctx.principal, row) && levelAtLeast(level, "write")))
+              ? { canRetract: true }
+              : {}),
+          }
         : toActivity(
             row,
             mayEdit(ctx.principal, row, levels.get(row.entityId) ?? null),

@@ -59,7 +59,7 @@ sessions: [Users and access](users-and-access.md).
 ## Properties
 
 **Administration → Properties** holds the custom fields of contacts,
-organizations, deals and events (meetings have none).
+organizations, deals and events.
 
 - **New property** adds a field: text, long text, number, currency, date,
   date and time, select, multi-select, checkbox, email, phone or URL. Mark it

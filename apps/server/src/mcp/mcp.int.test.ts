@@ -181,7 +181,7 @@ describe("MCP endpoint", () => {
     const create = tools.find((tool) => tool.name === "create_record")!;
     expect(create.inputSchema).toMatchObject({
       type: "object",
-      properties: { type: { enum: ["contact", "organization", "deal", "event", "meeting"] } },
+      properties: { type: { enum: ["contact", "organization", "deal", "event"] } },
     });
   });
 
@@ -255,7 +255,7 @@ describe("MCP endpoint", () => {
   });
 
   it("describes record types with operators and request schemas", async () => {
-    const token = await key("member", ["metadata:read", "contacts:read", "contacts:write", "meetings:read"]);
+    const token = await key("member", ["metadata:read", "contacts:read", "contacts:write"]);
     const described = await data(token, "describe_record_type", { type: "contact" });
     const email = described.fields.find((field: { key: string }) => field.key === "email");
     expect(email).toMatchObject({ kind: "email", filterable: true, writable: true });
@@ -263,11 +263,6 @@ describe("MCP endpoint", () => {
     expect(described.input.create).toMatchObject({ type: "object" });
     expect(Object.keys(described.input.create.properties)).toContain("firstName");
     expect(described.input.update.properties).toHaveProperty("version");
-
-    const meeting = await data(token, "describe_record_type", { type: "meeting" });
-    const participants = meeting.fields.find((field: { key: string }) => field.key === "participants");
-    expect(participants).toMatchObject({ kind: "relation", relation: "contact" });
-    expect(meeting.input.create.properties).toHaveProperty("contactIds");
   });
 
   it("adds notes and reads timelines", async () => {

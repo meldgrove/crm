@@ -89,9 +89,9 @@ test.describe("phone layout (390 px)", () => {
 
     // The navigation opens as a sheet.
     await page.getByRole("button", { name: "Show or hide the sidebar" }).click();
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Meetings" }).click();
-    await expect(page).toHaveURL(/\/meetings$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Meetings" })).toBeVisible();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Organizations" }).click();
+    await expect(page).toHaveURL(/\/organizations$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Organizations" })).toBeVisible();
     await expectNoPageOverflow(page);
   });
 });

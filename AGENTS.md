@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Meldgrove CRM is a self-hosted CRM for nonprofits and small teams: contacts, organizations,
-deals, meetings, events with public registration, forms, segments, mailings,
+deals, meeting activities, events with public registration, forms, segments, mailings,
 email logging, custom fields, sharing, a REST API, webhooks and an MCP server.
 User documentation is in `docs/`; contributor setup is in `CONTRIBUTING.md`.
 
@@ -79,7 +79,7 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`addActivity`), webhook events (`emitEvent`), queued emails
   (`queueMessage`) and jobs (`enqueue`). Jobs and webhook deliveries are rows
   in the same database, so they exist exactly when the transaction commits.
-- Core records (contacts, organizations, deals, events, meetings) have
+- Core records (contacts, organizations, deals, events) have
   `deleted_at` (soft delete: always filter it), `version` (edits send the
   version they started from; a mismatch is a 409), attribution columns
   (`createdByColumns`/`updatedByColumns` from `actorOf(ctx.principal)`), and
@@ -190,7 +190,7 @@ not in tests and fixtures: use `example.org` addresses.
 
 ## Records
 
-Contacts, organizations, deals, events and meetings share one platform in
+Contacts, organizations, deals and events share one platform in
 `apps/server/src/records/` (behavior for users and integrators:
 docs/records.md):
 
@@ -234,7 +234,7 @@ Adding a record type (e.g. organizations):
    with `recordListQuerySchema`/`recordListSchema`; `POST /<path>/export` →
    `exportRecords` (see `modules/contacts/routes.ts`).
 3. Delete, restore and bulk: define the type's `RecordWriter` in its service
-   and call `records/lifecycle.ts` (see `modules/meetings/service.ts` for
+   and call `records/lifecycle.ts` (see `modules/deals/service.ts` for
    hooks); `records/lifecycle.int.test.ts` runs every registered type.
    Create and update in the service, inside the transaction:
    `lockDefinitionsShared(tx, type)`, `loadCustomDefinitions` +

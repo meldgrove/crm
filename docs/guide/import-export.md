@@ -179,7 +179,7 @@ entry.
 
 ### CSV export of a list
 
-Each list (contacts, organizations, deals, meetings, events) has **Export
+Each list (contacts, organizations, deals, events) has **Export
 CSV**. It exports the current view (search, filters, sort and columns) or the
 selected rows, at most 10,000 rows. Members and above can export the records
 they can see.
@@ -194,7 +194,6 @@ they can see.
 - pipelines and stages
 - contacts, organizations and their links
 - deals with their contacts and stage history
-- meetings with participants and organizations
 - events with sessions, registration questions and registrations
 - forms with their submissions
 - segments with their members

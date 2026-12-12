@@ -8,7 +8,7 @@ const LIMIT = 10;
 
 /**
  * Records for the frame's search: contacts, organizations, deals, events,
- * meetings and segments the person can see (the server leaves out the rest),
+ * and segments the person can see (the server leaves out the rest),
  * best first. From 2 characters on, as the search always did.
  */
 export async function findRecords(

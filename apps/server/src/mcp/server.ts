@@ -3,7 +3,7 @@ import { config } from "../config";
 import type { ApiClient } from "./client";
 import { registerTools } from "./tools";
 
-const INSTRUCTIONS = `This server is the CRM of an organization: contacts (people), organizations, deals in pipelines, events and meetings, each with a timeline of notes, calls, emails and other activities.
+const INSTRUCTIONS = `This server is the CRM of an organization: contacts (people), organizations, deals in pipelines and events, each with a timeline of notes, calls, emails and other activities.
 
 - Find records with search; read one with get_record; list and filter with list_records.
 - Call describe_record_type before filtering, creating or changing records: it lists the field keys, the filter operators per field and the exact create and update bodies.

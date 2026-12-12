@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getSetting } from "../core/settings";
-import type { Db } from "../db/client";
+import type { Db, DbOrTx } from "../db/client";
 import { accounts, sessions, teamMembers, teams, users } from "../db/schema";
 import { activePolicy, staffAccess } from "./staff";
 import { auth } from "./auth";
@@ -16,7 +16,7 @@ export const hasPasswordAccount = sql<boolean>`exists (
 
 /** Loads a user principal with active team memberships, or null for unknown or deactivated users. */
 export async function loadUserPrincipal(
-  db: Db,
+  db: DbOrTx,
   userId: string,
   sessionId?: string,
   staffRevision?: string | null,

@@ -157,8 +157,8 @@ Services use the wrappers in `access/records.ts`:
   record. An invisible record answers **404**, never 403, so nobody learns
   that it exists.
 
-Contacts inside other records (event registrations, deal contacts, meeting
-participants, form submissions) carry a contact's name and email, so an API
+Contacts inside other records (event registrations, deal contacts,
+form submissions) carry a contact's name and email, so an API
 key sees them only with `contacts:read`, whatever scope the other record
 needs. `access/contacts.ts` holds that rule: `seesContacts(principal)` and
 `readableContact(principal)` (SQL on `contacts`); `readableBy` in
@@ -171,7 +171,7 @@ to them.
 
 ## Records platform
 
-Contacts, organizations, deals, events and meetings share one platform in
+Contacts, organizations, deals and events share one platform in
 `apps/server/src/records/` (user-facing behavior: [Records](records.md)):
 
 - A **record type definition** (`records/types/<type>.ts`) declares the

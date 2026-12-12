@@ -8,7 +8,6 @@ const empty: Dashboard = {
   counts: { contacts: 0, organizations: 0, openDeals: 0 },
   myDeals: { count: 0, totals: [], next: [] },
   pipeline: null,
-  upcomingMeetings: [],
   upcomingEvents: [],
   recentActivity: [],
   myRecords: [],
@@ -54,16 +53,6 @@ const filled: Dashboard = {
       },
     ],
   },
-  upcomingMeetings: [
-    {
-      id: "00000000-0000-4000-8000-000000000m01",
-      title: "Board check-in",
-      startAt: "2026-11-20T09:00:00.000Z",
-      endAt: null,
-      location: "Library",
-      isOwner: false,
-    },
-  ],
   upcomingEvents: [
     {
       id: "00000000-0000-4000-8000-000000000e01",
@@ -112,7 +101,6 @@ describe("HomePage", () => {
       "/admin/pipelines",
     );
     expect(screen.getByText("No open deals of yours.")).toBeInTheDocument();
-    expect(screen.getByText("No upcoming meetings.")).toBeInTheDocument();
     expect(screen.getByText("No activity yet.")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Quick actions" })).toBeInTheDocument();
   });
@@ -146,11 +134,6 @@ describe("HomePage", () => {
     const table = screen.getByRole("table", { name: "Deals per stage" });
     expect(table).toHaveTextContent("Applied");
     expect(table).toHaveTextContent("Won (won)");
-    expect(screen.getByRole("link", { name: "Board check-in" })).toHaveAttribute(
-      "href",
-      "/meetings/00000000-0000-4000-8000-000000000m01",
-    );
-    expect(screen.getByText("Participant")).toBeInTheDocument();
     expect(screen.getByText("20 of 50 registered")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ada Moreno" })).toHaveAttribute(
       "href",

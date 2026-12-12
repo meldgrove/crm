@@ -56,8 +56,7 @@ the message.
 
 The **System email** card under **Administration → Email accounts** holds the
 mail server of every message no account applies to: invitations and password
-links before the first account exists, and one-to-one email, mailings and
-meeting invitations while there is no default account.
+links before the first account exists, and one-to-one email and mailings while there is no default account.
 
 | Field    | Meaning                                                                                                                                                                                                                                                                                                          |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

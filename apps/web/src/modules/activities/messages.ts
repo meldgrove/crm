@@ -2,6 +2,9 @@ import { defineMessages } from "@/i18n";
 
 export const messages = defineMessages({
   en: {
+    source_manual: "Manual entry",
+    source_hub: "Hub",
+    source_calendar: "Calendar",
     timeline: "Timeline",
     type_note: "Note",
     type_call: "Call",
@@ -43,7 +46,6 @@ export const messages = defineMessages({
     open_event: "Open event",
     open_form: "Open form",
     open_mailing: "Open mailing",
-    open_meeting: "Open meeting",
     open_deal: "Open deal",
     open_contact: "Open contact",
     open_organization: "Open organization",
@@ -87,6 +89,9 @@ export const messages = defineMessages({
     reason_manual: "Manual",
   },
   de: {
+    source_manual: "Manueller Eintrag",
+    source_hub: "Hub",
+    source_calendar: "Kalender",
     timeline: "Verlauf",
     type_note: "Notiz",
     type_call: "Anruf",
@@ -128,7 +133,6 @@ export const messages = defineMessages({
     open_event: "Veranstaltung öffnen",
     open_form: "Formular öffnen",
     open_mailing: "Mailing öffnen",
-    open_meeting: "Termin öffnen",
     open_deal: "Deal öffnen",
     open_contact: "Kontakt öffnen",
     open_organization: "Organisation öffnen",

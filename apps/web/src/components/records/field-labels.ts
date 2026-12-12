@@ -113,30 +113,6 @@ const GERMAN: Record<RecordType, Translations> = {
     ...ownership,
     ...attribution,
   },
-  meeting: {
-    title: { label: "Titel" },
-    status: {
-      label: "Status",
-      options: { planned: "Geplant", completed: "Stattgefunden", cancelled: "Abgesagt" },
-    },
-    startAt: { label: "Beginn" },
-    endAt: { label: "Ende" },
-    location: { label: "Ort" },
-    meetingUrl: { label: "Link zum Termin" },
-    participants: {
-      label: "Teilnehmende",
-      description: "Kontakte, die teilnehmen; Filter finden alle Teilnehmenden.",
-    },
-    organizations: {
-      label: "Organisationen",
-      description: "Verknüpfte Organisationen; Filter finden jede verknüpfte Organisation.",
-    },
-    dealId: { label: "Deal" },
-    description: { label: "Beschreibung" },
-    notes: { label: "Notizen" },
-    ...ownership,
-    ...attribution,
-  },
   event: {
     title: { label: "Titel" },
     status: {

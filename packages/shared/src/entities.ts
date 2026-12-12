@@ -2,7 +2,7 @@
  * Record types. "Records" are the main CRM objects with owners, teams, sharing,
  * timelines and history.
  */
-export const RECORD_TYPES = ["contact", "organization", "deal", "event", "meeting"] as const;
+export const RECORD_TYPES = ["contact", "organization", "deal", "event"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];
 
 /** Types that can be shared with users, teams, API keys or the whole organization. */
@@ -31,5 +31,4 @@ export const RECORD_PATHS: Record<RecordType, string> = {
   organization: "organizations",
   deal: "deals",
   event: "events",
-  meeting: "meetings",
 };

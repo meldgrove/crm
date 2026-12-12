@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Building2,
-  CalendarClock,
   CalendarDays,
   FileUp,
   HandCoins,
@@ -79,7 +78,6 @@ function QuickActions() {
   const actions = [
     { to: "/contacts/new", label: t("newContact"), icon: UserPlus },
     { to: "/deals/new", label: t("newDeal"), icon: HandCoins },
-    { to: "/meetings/new", label: t("newMeeting"), icon: CalendarClock },
     { to: "/events/new", label: t("newEvent"), icon: CalendarDays },
   ];
   return (
@@ -290,37 +288,6 @@ function PipelineCard({ pipeline }: { pipeline: Dashboard["pipeline"] }) {
   );
 }
 
-function Meetings({ meetings }: { meetings: Dashboard["upcomingMeetings"] }) {
-  const t = useHomeT();
-  const format = useFormatter();
-  return (
-    <SectionCard id="home-meetings" title={t("meetings")}>
-      {meetings.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("noMeetings")}</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {meetings.map((meeting) => (
-            <li key={meeting.id} className="flex flex-col gap-0.5">
-              <Link to={`/meetings/${meeting.id}`} className="font-medium underline-offset-4 hover:underline">
-                {meeting.title}
-              </Link>
-              <span className="text-muted-foreground text-xs">
-                {format.dateTime(meeting.startAt)}
-                {meeting.location ? ` · ${meeting.location}` : ""}
-              </span>
-              {meeting.isOwner ? null : (
-                <Badge variant="outline" className="w-fit">
-                  {t("participant")}
-                </Badge>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </SectionCard>
-  );
-}
-
 function Events({ events }: { events: Dashboard["upcomingEvents"] }) {
   const t = useHomeT();
   const format = useFormatter();
@@ -465,7 +432,6 @@ export function HomePage() {
               <RecentActivity activity={dashboard.data.recentActivity} />
             </div>
             <div className="flex min-w-0 flex-col gap-6">
-              <Meetings meetings={dashboard.data.upcomingMeetings} />
               <Events events={dashboard.data.upcomingEvents} />
               <MyRecords records={dashboard.data.myRecords} />
             </div>

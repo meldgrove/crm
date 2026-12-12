@@ -60,7 +60,6 @@ const OPEN_LABELS = {
   event: "open_event",
   form: "open_form",
   mailing: "open_mailing",
-  meeting: "open_meeting",
   deal: "open_deal",
   contact: "open_contact",
   organization: "open_organization",
@@ -72,7 +71,6 @@ const METADATA_LINKS = [
   ["eventId", "event"],
   ["formId", "form"],
   ["mailingId", "mailing"],
-  ["meetingId", "meeting"],
   ["dealId", "deal"],
 ] as const;
 
@@ -123,6 +121,7 @@ type KnownKey = (typeof KNOWN_KEYS)[number];
 
 /** Values of those keys that have a translation (registration and email statuses, …). */
 const KNOWN_VALUES = {
+  source: ["manual", "hub", "calendar"],
   status: [
     "pending",
     "registered",
@@ -367,6 +366,8 @@ export function ActivityEntry(props: { activity: Activity; owner: Owner }) {
                   </Button>
                   <DeleteButton activity={activity} owner={owner} />
                 </div>
+              ) : activity.canRetract ? (
+                <DeleteButton activity={activity} owner={owner} />
               ) : null}
             </div>
             {activity.body ? (

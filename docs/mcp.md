@@ -74,7 +74,7 @@ refuses something (no access, missing scope, invalid input, a conflict), the
 tool returns an error with the API's message, for example
 `This API key lacks the contacts:write scope [403 forbidden]`.
 
-Record types are `contact`, `organization`, `deal`, `event` and `meeting`.
+Record types are `contact`, `organization`, `deal` and `event`.
 
 | Tool                   | Does                                                                                                                                                                                           | API and scope                                   |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |

@@ -49,9 +49,6 @@ a private file, as shown there.
 | `deal.updated`               | A deal was changed.                                                                            |
 | `deal.stage_changed`         | A deal moved to another stage.                                                                 |
 | `deal.deleted`               | A deal was deleted.                                                                            |
-| `meeting.created`            | A meeting was created.                                                                         |
-| `meeting.updated`            | A meeting was changed.                                                                         |
-| `meeting.deleted`            | A meeting was deleted.                                                                         |
 | `event.created`              | An event was created.                                                                          |
 | `event.updated`              | An event was changed.                                                                          |
 | `event.deleted`              | An event was deleted.                                                                          |

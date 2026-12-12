@@ -14,7 +14,7 @@ router.openapi(
     tags: ["Dashboard"],
     summary: "The start page of the signed-in person",
     description:
-      "Counts, your open deals, the first active pipeline, your upcoming meetings, upcoming events, recent activity and your records. Only records you can read. Signed-in people only.",
+      "Counts, your open deals, the first active pipeline, upcoming events, recent activity and your records. Only records you can read. Signed-in people only.",
     security: authenticated,
     responses: { 200: json(dashboardSchema), ...errors },
   }),

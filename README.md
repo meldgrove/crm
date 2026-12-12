@@ -21,12 +21,11 @@ pages are available in English and German.
 - Tags, global search that ignores accents and German spellings, and a
   timeline of notes, calls, emails and other activities on every record.
 
-**Deals and meetings**
+**Deals and contact activities**
 
 - Pipelines with open, won and lost stages; a board with drag and drop
   (also by keyboard), weighted totals and stage history.
-- Meetings with participants, organizations and a deal; calendar files and
-  email invitations.
+- [Log a meeting](docs/guide/meeting-activities.md) on one contact after reviewing the text and audience. Calendars handle invitations.
 
 **Events and forms**
 

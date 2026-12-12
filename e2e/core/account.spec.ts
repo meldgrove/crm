@@ -26,15 +26,17 @@ test.describe("account settings", () => {
     const { page: me } = await newSession();
     await invitePerson(page, me, { name: unique("Pat Preferences"), role: "Member" });
     const api = apiOf(me.request, test.info().project.use.baseURL!);
-    await api.post("/contacts", { firstName: "Pia", lastName: unique("Prefers") });
-    const meeting = await api.post("/meetings", {
+    const contact = await api.post("/contacts", { firstName: "Pia", lastName: unique("Prefers") });
+    await api.post("/activities", {
+      entityType: "contact",
+      entityId: contact.id,
+      type: "note",
       title: unique("Planning call"),
-      startAt: "2026-03-05T14:30:00.000Z",
-      endAt: "2026-03-05T15:30:00.000Z",
+      occurredAt: "2026-03-05T14:30:00.000Z",
     });
 
     // Default: year-month-day in UTC.
-    await me.goto(`/meetings/${meeting.id}`);
+    await me.goto(`/contacts/${contact.id}?tab=timeline`);
     await expect(me.getByRole("main")).toContainText("2026-03-05");
     await expect(me.getByRole("main")).toContainText("14:30");
 
@@ -50,7 +52,7 @@ test.describe("account settings", () => {
     await expect(me.getByText("Preferences saved")).toBeVisible();
     await expect(me.locator("html")).toHaveClass(/dark/);
 
-    await me.goto(`/meetings/${meeting.id}`);
+    await me.goto(`/contacts/${contact.id}?tab=timeline`);
     await expect(me.getByRole("main")).toContainText("05/03/2026");
     await expect(me.getByRole("main")).toContainText("23:30");
 
@@ -67,9 +69,9 @@ test.describe("account settings", () => {
     // Built-in fields are translated, too.
     await expect(me.getByRole("columnheader", { name: "Nach E-Mail sortieren" })).toBeVisible();
     await expect(me.getByRole("columnheader", { name: "Nach Verantwortlich sortieren" })).toBeVisible();
-    await me.goto(`/meetings/${meeting.id}`);
-    await expect(me.locator("#main")).toContainText("Geplant");
-    await expect(me.locator("#main")).toContainText("Beginn");
+    await me.goto(`/contacts/${contact.id}?tab=timeline`);
+    await expect(me.locator("#main")).toContainText("Notiz");
+    await expect(me.locator("#main")).toContainText("Besprechung erfassen");
 
     // Back to English and the light theme.
     await me.goto("/settings?tab=preferences");

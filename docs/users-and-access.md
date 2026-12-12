@@ -161,7 +161,7 @@ dot (`user.`, `team.`, `sign_in.`).
 ### Record history
 
 Administrators also see a **History** tab on contacts, organizations, deals,
-events and meetings. It shows each change with readable field names, option
+and events. It shows each change with readable field names, option
 labels and the names of linked people, teams and records ("Unavailable
 record" when that record was deleted). Long texts are shortened. Internal
 columns are never shown. Values of custom fields that were removed since are

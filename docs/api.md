@@ -98,7 +98,6 @@ Viewer keys can only hold read scopes.
 | Contacts              | `contacts:read`      | `contacts:write`      |
 | Organizations         | `organizations:read` | `organizations:write` |
 | Deals                 | `deals:read`         | `deals:write`         |
-| Meetings              | `meetings:read`      | `meetings:write`      |
 | Events                | `events:read`        | `events:write`        |
 | Forms                 | `forms:read`         | `forms:write`         |
 | Segments              | `segments:read`      | `segments:write`      |
@@ -110,13 +109,13 @@ A missing scope answers `403` with a message naming the scope. Scopes cannot be
 changed after a key is created; create a new key instead.
 
 **Contacts inside other records** need `contacts:read` as well. Event
-registrations, deal contacts, meeting participants and form submissions show
+registrations, deal contacts and form submissions show
 a contact's name and email, so a key without `contacts:read` sees none of
 them: the registration list, its counts and the event report leave those
-contacts out, `contacts` of a deal and `participants` of a meeting are
+contacts out, the `contacts` of a deal are
 empty, filters on them match nothing, and a single registration answers
 `404`. Requests that name a contact (`contactId`, `contactIds`, the contact
-links of deals, meetings and organizations) answer `403` without the scope.
+links of deals and organizations) answer `403` without the scope.
 `POST /emails/send` still sends to plain addresses, but does not match them
 to contacts: no contact name, merge fields or timeline link.
 
@@ -293,3 +292,22 @@ its error responses.
 Idempotency records older than 24 hours are removed by the hourly maintenance
 job. All environment variables are described in
 [Configuration](configuration.md).
+
+## Private appointments and deliberate meeting entries
+
+These operations require an interactive session. API keys, MCP and delegated
+contact lookup cannot access the archive or post meetings.
+
+- `GET /appointment-archive` accepts an optional `after` cursor.
+  `GET /appointment-archive/{id}` returns a permitted read-only view.
+- `POST /meeting-activities/preview` checks the current user's contact write
+  access and returns the normalized entry, contact, audience and a ten-minute
+  confirmation for that exact change. Use a fresh UUID as `operationId`.
+- After explicit review, send the returned `entry`, `expiresAt` and
+  `confirmation` with `confirmed: true` to `POST /meeting-activities/confirm`.
+  Retry the same body after a timeout. Each installation and user has an
+  independent receipt per operation. A changed entry conflicts. CRM checks
+  current access and the target even on a retry.
+- `DELETE /meeting-activities/{id}` retracts a saved entry on its contact.
+  See [Meeting activities](guide/meeting-activities.md) for the correction
+  and retention rules.

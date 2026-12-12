@@ -12,8 +12,7 @@ For staff who work with the CRM every day.
   organizations, possible duplicates.
 - [Deals and pipelines](guide/deals.md): the board and list, moving deals
   between stages, stage history.
-- [Meetings](guide/meetings.md): participants, calendar files and email
-  invitations.
+- [Meeting activities and the private appointment archive](guide/meeting-activities.md).
 - [Events](guide/events.md): public registration, waitlist, invitations,
   check-in, scheduled emails and reports.
 - [Forms](guide/forms.md): questions, publishing, embedding on a website and
