@@ -1,3 +1,4 @@
+import { REPEAT_PROBLEMS } from "@crm/shared/api/imports";
 import { asc } from "drizzle-orm";
 import { dealCreateSchema, type DealCreate } from "@crm/shared/api/deals";
 import { pipelineStages, pipelines } from "../../db/schema";
@@ -66,7 +67,7 @@ export const dealAdapter: ImportAdapter<DealCreate, Pipelines> = {
         else if (matches.length === 0) errors.stageId = [`${pipeline.name} has no stage named ${stageName}`];
         else stage = matches[0];
       } else if (current) {
-        if (pipeline.id !== current.pipelineId) errors.stageId = ["Choose a stage of the new pipeline"];
+        if (pipeline.id !== current.pipelineId) errors.stageId = [REPEAT_PROBLEMS.missingStage];
       } else {
         stage = stages[0];
         if (!stage) errors.stageId = [`${pipeline.name} has no stages`];

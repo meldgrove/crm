@@ -96,6 +96,23 @@ export const importFieldsSchema = z
   .meta({ id: "ImportFields" });
 export type ImportFields = z.infer<typeof importFieldsSchema>;
 
+/** Static row errors shared by the API and the translated review and error CSV. */
+export const REPEAT_PROBLEMS = {
+  missingLink: "Import the linked record under the same source first.",
+  differentOrganization: "This record already links to a different organization.",
+  invalidContactIds: "Use up to 50 contact IDs separated by semicolons.",
+  invalidId: "Use a permanent record ID of 1 to 200 characters.",
+  repeatedId: "This record ID appears more than once in the file.",
+  deletedRecord: "This record was deleted. Restore it before importing changes.",
+  emailConflict: "Another contact has this email address.",
+  nameConflict: "Another organization has this name.",
+  reviewAgain: "This row changed since review. Review it again.",
+  missingTitle: "Enter a title for a new deal.",
+  missingOrganizationName: "Enter a name for a new organization.",
+  missingContactName: "Enter a first or last name for a new contact.",
+  missingStage: "Choose a stage of the new pipeline.",
+};
+
 const source = z.string().trim().min(1).max(100).optional();
 const reviewToken = z.string().length(64);
 /** One CSV data row: its number in the file (1 = first row after the header) and its cells by column name. */

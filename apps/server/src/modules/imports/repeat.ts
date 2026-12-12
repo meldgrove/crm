@@ -3,7 +3,12 @@ import { and, eq, inArray } from "drizzle-orm";
 import { contactPatchSchema, type Contact } from "@crm/shared/api/contacts";
 import { dealPatchSchema, type Deal } from "@crm/shared/api/deals";
 import { organizationPatchSchema, type Organization } from "@crm/shared/api/organizations";
-import type { ImportRow, ImportRowResult, ImportType } from "@crm/shared/api/imports";
+import {
+  REPEAT_PROBLEMS,
+  type ImportRow,
+  type ImportRowResult,
+  type ImportType,
+} from "@crm/shared/api/imports";
 import { filterAccessible } from "../../access/records";
 import { diff } from "../../core/audit";
 import type { ServiceContext } from "../../core/context";
@@ -52,8 +57,7 @@ async function references(
   const visible = await filterAccessible(ctx, type, [...matches.values()]);
   return ids.map((externalId) => {
     const id = matches.get(externalId);
-    if (!id || !visible.has(id))
-      throw fieldError(field, "Import the linked record under the same source first");
+    if (!id || !visible.has(id)) throw fieldError(field, REPEAT_PROBLEMS.missingLink);
     return id;
   });
 }
@@ -72,8 +76,7 @@ async function resolveLinks(ctx: ServiceContext, source: string, values: RowValu
         : "parent" in current
           ? current.parent?.id
           : null);
-    if (existing && id !== existing)
-      throw fieldError(orgField, "This record already links to a different organization");
+    if (existing && id !== existing) throw fieldError(orgField, REPEAT_PROBLEMS.differentOrganization);
     values.set(orgField === "parentExternalId" ? "parentId" : "organizationId", id);
     values.delete(orgField);
   }
@@ -81,7 +84,7 @@ async function resolveLinks(ctx: ServiceContext, source: string, values: RowValu
   if (typeof contacts === "string") {
     const ids = [...new Set(contacts.split(";").map((id) => id.trim()))];
     if (ids.length > 50 || ids.includes(""))
-      throw fieldError("contactExternalIds", "Use up to 50 contact IDs separated by semicolons");
+      throw fieldError("contactExternalIds", REPEAT_PROBLEMS.invalidContactIds);
     const resolved = await references(ctx, source, "contact", "contactExternalIds", ids);
     values.set(
       "contacts",
@@ -158,23 +161,27 @@ export async function repeatRow(
 ): Promise<ImportRowResult> {
   const externalId = values.get("externalId");
   if (typeof externalId !== "string" || externalId.length > 200)
-    throw fieldError("externalId", "Use a permanent record ID of 1 to 200 characters");
+    throw fieldError("externalId", REPEAT_PROBLEMS.invalidId);
   const key = "id:" + externalId;
-  if (accepted.has(key)) throw fieldError("externalId", "This record ID appears more than once in the file");
+  if (accepted.has(key)) throw fieldError("externalId", REPEAT_PROBLEMS.repeatedId);
   values.delete("externalId");
   const id = (await identities(ctx, source, adapter.type, [externalId])).get(externalId);
   const current = id ? await load[adapter.type](ctx, id) : undefined;
-  if (current?.deletedAt) throw conflict("This record was deleted. Restore it before importing changes.");
+  if (current?.deletedAt) throw conflict(REPEAT_PROBLEMS.deletedRecord);
+  if (!current) {
+    if (adapter.type === "deal" && !values.has("title"))
+      throw fieldError("title", REPEAT_PROBLEMS.missingTitle);
+    if (adapter.type === "organization" && !values.has("name"))
+      throw fieldError("name", REPEAT_PROBLEMS.missingOrganizationName);
+    if (adapter.type === "contact" && !values.has("firstName") && !values.has("lastName"))
+      throw fieldError("firstName", REPEAT_PROBLEMS.missingContactName);
+  }
   await resolveLinks(ctx, source, values, current);
   const raw = adapter.toInput(values, state, current && "stageId" in current ? current : undefined);
   if (!raw.ok) throw validationError(raw.errors);
   const keys = adapter.keys(raw.input);
   if (keys.some((candidate) => accepted.has(candidate.key)) || (await adapter.findExisting(ctx.db, keys, id)))
-    throw conflict(
-      adapter.type === "contact"
-        ? "Another contact has this email address"
-        : "Another organization has this name",
-    );
+    throw conflict(adapter.type === "contact" ? REPEAT_PROBLEMS.emailConflict : REPEAT_PROBLEMS.nameConflict);
   const reviewToken = fingerprint([
     source,
     adapter.type,
@@ -184,8 +191,7 @@ export async function repeatRow(
     id,
     current?.version,
   ]);
-  if (commit && row.reviewToken !== reviewToken)
-    throw conflict("This row changed since review. Review it again.");
+  if (commit && row.reviewToken !== reviewToken) throw conflict(REPEAT_PROBLEMS.reviewAgain);
   const reviewed = { row: row.row, keys: [key, ...keys.map((candidate) => candidate.key)], reviewToken };
   if (!current) {
     const recordId = await adapter.create(ctx, adapter.schema.parse(raw.input));
@@ -197,10 +203,10 @@ export async function repeatRow(
   if (after.version === current.version)
     return { ...(commit ? { row: row.row } : reviewed), status: "unchanged", id: after.id };
   if (commit) return { row: row.row, status: "updated", id: after.id };
-  return {
-    ...reviewed,
-    status: "update",
-    id: after.id,
-    changes: diff(previewFields(current), previewFields(after)),
-  };
+  const changes = diff(previewFields(current), previewFields(after));
+  // The write service removes cleared custom keys. diff only sees keys present afterward.
+  for (const [key, value] of Object.entries(current.customFields)) {
+    if (!Object.hasOwn(after.customFields, key)) changes[`custom.${key}`] = [value, null];
+  }
+  return { ...reviewed, status: "update", id: after.id, changes };
 }

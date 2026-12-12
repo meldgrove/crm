@@ -6,6 +6,7 @@ import {
   auditLog,
   contactOrganizations,
   contacts,
+  customFieldDefinitions,
   dealContacts,
   deals,
   importIdentities,
@@ -113,6 +114,37 @@ describe("repeat CSV imports", () => {
       { contactId: contact!.id, dealId: records[0]!.id },
     ]);
     expect(await db.select().from(auditLog).where(eq(auditLog.entityId, records[0]!.id))).toHaveLength(2);
+  });
+
+  it("previews cleared custom fields without changing them during review", async () => {
+    const { save, review } = await setup();
+    const db = getDb();
+    await db.insert(customFieldDefinitions).values({
+      entityType: "contact",
+      key: "topics",
+      label: "Topics",
+      type: "multi_select",
+      options: [{ value: "water", label: "Water", color: "blue", archived: false }],
+    });
+    await save("contact", { externalId: "A", firstName: "Lee", "custom.topics": '["Water"]' });
+    const clear = { externalId: "A", "custom.topics": "[]" };
+    const { preview, start } = await review("contact", clear);
+    expect(preview.changes).toEqual({ "custom.topics": [["water"], null] });
+    expect((await db.select().from(contacts))[0]!.customFields).toEqual({ topics: ["water"] });
+    const run = await start();
+    expect((await run.save()).body.updated).toBe(1);
+    expect((await db.select().from(contacts))[0]!.customFields).toEqual({});
+    expect((await review("contact", clear)).preview.status).toBe("unchanged");
+  });
+
+  it("explains which field a new ID needs when importing a partial update", async () => {
+    const { review } = await setup();
+    const [pipeline] = await getDb().insert(pipelines).values({ name: "Pipeline" }).returning();
+    await getDb().insert(pipelineStages).values({ pipelineId: pipeline!.id, name: "Start" });
+    expect((await review("deal", { externalId: "new", amount: "4" })).preview).toMatchObject({
+      status: "error",
+      fields: { title: ["Enter a title for a new deal."] },
+    });
   });
 
   it("rejects repeated IDs, missing links and collisions without claiming existing records", async () => {

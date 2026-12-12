@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import type { ImportField, ImportRowResult, ImportRowStatus, ImportType } from "@crm/shared/api/imports";
+import {
+  REPEAT_PROBLEMS,
+  type ImportField,
+  type ImportRowResult,
+  type ImportRowStatus,
+  type ImportType,
+} from "@crm/shared/api/imports";
 import { RECORD_PATHS } from "@crm/shared/entities";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -30,6 +36,13 @@ type Translate = (
   params?: Record<string, string | number>,
 ) => string;
 
+const problemKeys = new Map(
+  (Object.keys(REPEAT_PROBLEMS) as (keyof typeof REPEAT_PROBLEMS)[]).map((key) => [
+    REPEAT_PROBLEMS[key],
+    key,
+  ]),
+);
+
 /** The messages of a row result, in the person's language (field labels from the field list). */
 export function rowMessages(result: ImportRowResult, t: Translate, fields: readonly ImportField[]): string[] {
   if (result.status === "duplicate") {
@@ -42,11 +55,17 @@ export function rowMessages(result: ImportRowResult, t: Translate, fields: reado
     return [t(result.rule === "email" ? "dup_email_existing" : "dup_name_existing", { value })];
   }
   if (result.status !== "error") return [];
+  const translate = (message: string) => {
+    const key = problemKeys.get(message);
+    return key ? t(key) : message;
+  };
   const labels = new Map(fields.map((field) => [field.id, field.label]));
   const messages = Object.entries(result.fields).flatMap(([field, list]) =>
-    list.map((message) => (labels.has(field) ? `${labels.get(field)}: ${message}` : message)),
+    list.map((message) =>
+      labels.has(field) ? `${labels.get(field)}: ${translate(message)}` : translate(message),
+    ),
   );
-  return messages.length > 0 ? messages : [result.message];
+  return messages.length > 0 ? messages : [translate(result.message)];
 }
 
 const BADGES: Record<ImportRowStatus, "default" | "secondary" | "destructive" | "outline"> = {

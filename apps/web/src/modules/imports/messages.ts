@@ -1,3 +1,4 @@
+import { REPEAT_PROBLEMS } from "@crm/shared/api/imports";
 import { defineMessages } from "@/i18n";
 
 export const importMessages = defineMessages({
@@ -106,7 +107,7 @@ export const wizardMessages = defineMessages({
       "Match records in “{source}” by permanent record ID. New IDs create records. Blank cells leave existing values unchanged. Use source IDs for links.",
     contactIdsHint: "Separate multiple contact IDs with semicolons.",
     placementHint: "Use a name. Leave blank to keep the current value on updates.",
-    repeatedId: "This record ID appears more than once in the file.",
+    ...REPEAT_PROBLEMS,
     repeatSummary: "{created} new · {updated} to update · {unchanged} unchanged · {errors} errors",
     repeatDone: "{created} created · {updated} updated · {unchanged} unchanged · {errors} not imported",
     status_new: "New",
@@ -230,6 +231,18 @@ export const wizardMessages = defineMessages({
     placementHint:
       "Gib einen Namen an. Bei Aktualisierungen bleibt der bisherige Wert bei leerer Zelle erhalten.",
     repeatedId: "Diese Datensatz-ID kommt in der Datei mehrfach vor.",
+    missingLink: "Importiere den verknüpften Datensatz zuerst unter derselben Quelle.",
+    differentOrganization: "Dieser Datensatz ist bereits mit einer anderen Organisation verknüpft.",
+    invalidContactIds: "Gib bis zu 50 Kontakt-IDs ein, getrennt durch Semikolons.",
+    invalidId: "Verwende eine dauerhafte Datensatz-ID mit 1 bis 200 Zeichen.",
+    deletedRecord: "Dieser Datensatz wurde gelöscht. Stelle ihn vor dem Import wieder her.",
+    emailConflict: "Ein anderer Kontakt hat diese E-Mail-Adresse.",
+    nameConflict: "Eine andere Organisation hat diesen Namen.",
+    reviewAgain: "Diese Zeile hat sich seit der Prüfung geändert. Prüfe sie erneut.",
+    missingTitle: "Gib einen Titel für den neuen Deal ein.",
+    missingOrganizationName: "Gib einen Namen für die neue Organisation ein.",
+    missingContactName: "Gib einen Vor- oder Nachnamen für den neuen Kontakt ein.",
+    missingStage: "Wähle eine Phase der neuen Pipeline.",
     repeatSummary: "{created} neu · {updated} zu aktualisieren · {unchanged} unverändert · {errors} Fehler",
     repeatDone:
       "{created} angelegt · {updated} aktualisiert · {unchanged} unverändert · {errors} nicht importiert",

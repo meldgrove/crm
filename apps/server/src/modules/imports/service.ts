@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { repeatedIds } from "@crm/shared/api/imports";
+import { REPEAT_PROBLEMS, repeatedIds } from "@crm/shared/api/imports";
 import type { FieldKind } from "@crm/shared/api/records";
 import type {
   ImportCommit,
@@ -405,7 +405,7 @@ async function processBatch(
     for (const { row, values, errors } of rows) {
       const externalId = values.get("externalId");
       if (typeof externalId === "string" && repeated.has(externalId))
-        addError(errors, "externalId", "This record ID appears more than once in the file");
+        addError(errors, "externalId", REPEAT_PROBLEMS.repeatedId);
       if (Object.keys(errors).length) {
         results.push(errorResult(row.row, firstMessage(errors), errors));
         continue;
