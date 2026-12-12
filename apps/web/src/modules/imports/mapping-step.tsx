@@ -47,6 +47,7 @@ export function MappingStep(props: {
   fields: ImportFields;
   mapping: ColumnMapping;
   onChange: (mapping: ColumnMapping) => void;
+  source?: string;
   disabled?: boolean;
 }) {
   const t = useT(wizardMessages);
@@ -81,8 +82,14 @@ export function MappingStep(props: {
       <Alert>
         <Info />
         <AlertDescription>
-          <p>{t(`duplicates_${props.fields.duplicates ?? "none"}`)}</p>
-          {props.fields.fields.some((field) => field.id === "ownerId") ? <p>{t("ownerNote")}</p> : null}
+          {props.source ? (
+            <p>{t("repeatMapping", { source: props.source })}</p>
+          ) : (
+            <>
+              <p>{t(`duplicates_${props.fields.duplicates ?? "none"}`)}</p>
+              {props.fields.fields.some((field) => field.id === "ownerId") ? <p>{t("ownerNote")}</p> : null}
+            </>
+          )}
         </AlertDescription>
       </Alert>
       <div className="rounded-md border">
@@ -139,7 +146,11 @@ export function MappingStep(props: {
                   </Select>
                   {field ? (
                     <p className="text-muted-foreground text-xs">
-                      {t("expects", { format: formatText(field) })}
+                      {field.id === "contactExternalIds"
+                        ? t("contactIdsHint")
+                        : props.source && (field.format === "pipeline_name" || field.format === "stage_name")
+                          ? t("placementHint")
+                          : t("expects", { format: formatText(field) })}
                     </p>
                   ) : null}
                 </div>

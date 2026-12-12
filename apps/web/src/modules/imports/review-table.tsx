@@ -23,7 +23,7 @@ import { wizardMessages } from "./messages";
 
 export const PAGE_SIZE = 100;
 
-export type ResultFilter = "all" | "error" | "duplicate" | "valid";
+export type ResultFilter = "all" | "error" | "duplicate" | "valid" | "update" | "unchanged";
 
 type Translate = (
   key: keyof typeof wizardMessages.en & string,
@@ -52,12 +52,16 @@ export function rowMessages(result: ImportRowResult, t: Translate, fields: reado
 const BADGES: Record<ImportRowStatus, "default" | "secondary" | "destructive" | "outline"> = {
   valid: "secondary",
   created: "default",
+  update: "secondary",
+  updated: "default",
+  unchanged: "outline",
   duplicate: "outline",
   error: "destructive",
 };
 
 function matches(result: ImportRowResult, filter: ResultFilter): boolean {
   if (filter === "all") return true;
+  if (filter === "update") return result.status === "update" || result.status === "updated";
   if (filter === "valid") return result.status === "valid" || result.status === "created";
   return result.status === filter;
 }
@@ -66,6 +70,7 @@ function matches(result: ImportRowResult, filter: ResultFilter): boolean {
 export function ReviewTable(props: {
   type: ImportType;
   results: readonly ImportRowResult[];
+  recordIds?: string[];
   fields: readonly ImportField[];
 }) {
   const t = useT(wizardMessages);
@@ -77,6 +82,18 @@ export function ReviewTable(props: {
     () => props.results.filter((result) => matches(result, filter)),
     [props.results, filter],
   );
+  const filters: ResultFilter[] = props.recordIds
+    ? ["all", "error", "valid", "update", "unchanged"]
+    : ["all", "error", "duplicate", "valid"];
+  const display = (field: ImportField | undefined, value: unknown): string => {
+    if (value == null || value === "") return "—";
+    if (Array.isArray(value)) return value.map((item) => display(field, item)).join(", ") || "—";
+    if (typeof value === "number") return format.number(value);
+    if (typeof value === "boolean") return tc(value ? "yes" : "no");
+    if (field?.format === "date") return format.date(String(value));
+    if (field?.format === "datetime") return format.dateTime(String(value));
+    return field?.options?.find((option) => option.value === value)?.label ?? String(value);
+  };
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const shown = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
@@ -95,9 +112,9 @@ export function ReviewTable(props: {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(["all", "error", "duplicate", "valid"] as const).map((value) => (
+            {filters.map((value) => (
               <SelectItem key={value} value={value}>
-                {t(`filter_${value}`)}
+                {value === "valid" && props.recordIds ? t("filter_new") : t(`filter_${value}`)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -108,8 +125,8 @@ export function ReviewTable(props: {
           <TableCaption className="sr-only">{t("resultsCaption")}</TableCaption>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-16">{t("row")}</TableHead>
-              <TableHead className="w-28">{t("result")}</TableHead>
+              <TableHead className="w-10 sm:w-16">{t("row")}</TableHead>
+              <TableHead className="w-20 sm:w-28">{t("result")}</TableHead>
               <TableHead>{t("details")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -125,17 +142,38 @@ export function ReviewTable(props: {
                 <TableRow key={result.row}>
                   <TableCell className="tabular-nums">{format.number(result.row)}</TableCell>
                   <TableCell>
-                    <Badge variant={BADGES[result.status]}>{t(`status_${result.status}`)}</Badge>
+                    <Badge variant={BADGES[result.status]}>
+                      {result.status === "valid" && props.recordIds
+                        ? t("status_new")
+                        : t(`status_${result.status}`)}
+                    </Badge>
                   </TableCell>
-                  <TableCell className="whitespace-normal break-words">
+                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
+                    {props.recordIds ? (
+                      <p className="font-medium">{props.recordIds[result.row - 1]}</p>
+                    ) : null}
+                    {result.status === "update" ? (
+                      <ul>
+                        {Object.entries(result.changes).map(([id, [before, after]]) => {
+                          const field = props.fields.find((item) => item.id === id);
+                          return (
+                            <li key={id}>
+                              {field?.label ?? id} · {display(field, before)} → {display(field, after)}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
                     <ul className="flex flex-col gap-0.5">
                       {rowMessages(result, t, props.fields).map((message, index) => (
                         <li key={index}>{message}</li>
                       ))}
                     </ul>
-                    {result.status === "duplicate" && result.existingId ? (
+                    {(result.status === "duplicate" && result.existingId) ||
+                    result.status === "update" ||
+                    result.status === "unchanged" ? (
                       <Link
-                        to={`/${RECORD_PATHS[props.type]}/${result.existingId}`}
+                        to={`/${RECORD_PATHS[props.type]}/${result.status === "duplicate" ? result.existingId : result.id}`}
                         target="_blank"
                         className="text-primary inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
                       >

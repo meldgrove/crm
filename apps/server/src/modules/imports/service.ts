@@ -1,8 +1,10 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import type { z } from "zod";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { repeatedIds } from "@crm/shared/api/imports";
 import type { FieldKind } from "@crm/shared/api/records";
 import type {
   ImportCommit,
+  ImportField,
   ImportFields,
   ImportFormat,
   ImportResult,
@@ -14,7 +16,7 @@ import type {
   ImportRunStart,
 } from "@crm/shared/api/imports";
 import type { Db, DbOrTx, Tx } from "../../db/client";
-import { importRuns, organizations, teams, users } from "../../db/schema";
+import { importReceipts, importRuns, organizations, teams, users } from "../../db/schema";
 import type { UserPrincipal } from "../../auth/principal";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
@@ -25,18 +27,19 @@ import { logger } from "../../logger";
 import { loadFieldSet, type ResolvedField } from "../../records/fields";
 import { recordType } from "../../records/registry";
 import { param } from "../../records/sql";
-import type { DuplicateKey, FieldErrors, FieldSpec, ImportAdapter, RowValues } from "./adapter";
+import type { DuplicateKey, FieldErrors, ImportAdapter, RowValues } from "./adapter";
 import { cleanCell, FORMAT_EXAMPLES, nameKey, parseCell } from "./formats";
 import { importAdapter } from "./registry";
+import { fingerprint, repeatRow } from "./repeat";
 
 /**
  * CSV import: the field list, review (validates rows with the current rules
- * and writes nothing) and commit (creates valid rows that are not
- * duplicates), plus the import history. Administrators only.
+ * and writes nothing) and commit (creates records and optionally
+ * updates them by source ID), plus the import history. Administrators only.
  *
  * Review and commit run the same steps: read the cells, resolve
- * references, validate with the type's create schema, look for duplicates,
- * then create the record through the type's service in a savepoint of one
+ * references, validate with the type's write schema, look for duplicates,
+ * then write the record through the type's service in a savepoint of one
  * transaction per batch, so one failing row does not undo the others.
  * Review rolls the whole transaction back, so what it reports is exactly
  * what commit would do with the same data.
@@ -77,10 +80,10 @@ function exampleOf(format: ImportFormat, field: ResolvedField): string {
 }
 
 /** The fields a CSV column can be mapped to: core input fields, then active custom fields. */
-export async function loadFieldSpecs(db: DbOrTx, adapter: ImportAdapter): Promise<FieldSpec[]> {
+async function loadFieldSpecs(db: DbOrTx, adapter: ImportAdapter, repeat: boolean): Promise<ImportFields> {
   const currency = await getSetting(db, "defaultCurrency");
   const set = await loadFieldSet(db, recordType(adapter.type), currency);
-  const specs: FieldSpec[] = [];
+  const specs: ImportField[] = [];
   for (const field of set.fields) {
     if (field.archived || !field.input) continue;
     const override = field.source === "core" ? adapter.formatOf?.(field) : undefined;
@@ -106,31 +109,56 @@ export async function loadFieldSpecs(db: DbOrTx, adapter: ImportAdapter): Promis
           }
         : {}),
       example: exampleOf(format, field),
-      resolved: field,
     });
   }
-  return specs;
-}
-
-/** `GET /imports/{type}/fields`. */
-export async function importFields(ctx: ServiceContext, type: string): Promise<ImportFields> {
-  requireAdmin(ctx);
-  const adapter = importAdapter(type);
-  const specs = await loadFieldSpecs(ctx.db, adapter);
+  if (repeat) {
+    const idField = (id: string, label: string, required = false): ImportField => ({
+      id,
+      label,
+      required,
+      source: "core",
+      format: "text",
+      example: "001",
+    });
+    const ids = [idField("externalId", "Record ID", true)];
+    if (adapter.type === "organization") ids.push(idField("parentExternalId", "Parent organization ID"));
+    else ids.push(idField("organizationExternalId", "Organization ID"));
+    if (adapter.type === "deal") ids.push(idField("contactExternalIds", "Contact IDs"));
+    // The row's create or patch schema decides which other fields are required.
+    return {
+      type: adapter.type,
+      fields: [
+        ...ids,
+        ...specs.filter((f) => f.format !== "organization_name").map((f) => ({ ...f, required: false })),
+      ],
+      requiredGroups: [],
+      duplicates: adapter.duplicates,
+    };
+  }
   return {
     type: adapter.type,
-    fields: specs.map(({ resolved: _resolved, ...field }) => field),
+    fields: specs,
     requiredGroups: adapter.requiredGroups,
     duplicates: adapter.duplicates,
   };
 }
 
+/** `GET /imports/{type}/fields`. */
+export async function importFields(ctx: ServiceContext, type: string, repeat = false): Promise<ImportFields> {
+  requireAdmin(ctx);
+  const adapter = importAdapter(type);
+  return loadFieldSpecs(ctx.db, adapter, repeat);
+}
+
 // ── Mapping ──────────────────────────────────────────────────────────────
 
-type Column = { column: string; field: FieldSpec };
+type Column = { column: string; field: ImportField };
 
 /** Checks the mapping: known fields, each at most once, required fields present. */
-function planColumns(adapter: ImportAdapter, specs: FieldSpec[], mapping: Record<string, string>): Column[] {
+function planColumns(
+  { fields: specs, requiredGroups }: ImportFields,
+  mapping: Record<string, string>,
+): Column[] {
   const byId = new Map(specs.map((spec) => [spec.id, spec]));
   const problems: string[] = [];
   const columns: Column[] = [];
@@ -151,7 +179,7 @@ function planColumns(adapter: ImportAdapter, specs: FieldSpec[], mapping: Record
   for (const spec of specs) {
     if (spec.required && !used.has(spec.id)) problems.push(`Map a column to ${spec.label}`);
   }
-  for (const group of adapter.requiredGroups) {
+  for (const group of requiredGroups) {
     if (!group.some((id) => used.has(id))) {
       const labels = group.map((id) => byId.get(id)?.label ?? id);
       problems.push(`Map a column to ${labels.join(" or ")}`);
@@ -325,6 +353,10 @@ function firstMessage(fields: FieldErrors): string {
 
 /** The row result of an error thrown while creating a record. */
 function failure(adapter: ImportAdapter, row: number, error: unknown): ImportRowResult {
+  if (error instanceof z.ZodError) {
+    const fields = zodErrors(adapter, error);
+    return errorResult(row, firstMessage(fields), fields);
+  }
   if (error instanceof AppError) {
     const fields: FieldErrors = {};
     for (const [path, messages] of Object.entries(error.fields ?? {})) {
@@ -350,25 +382,55 @@ function importContext(ctx: ServiceContext, user: UserPrincipal, db: Tx): Servic
   };
 }
 
-type BatchInput = { mapping: Record<string, string>; rows: ImportRow[]; seen?: Record<string, number> };
-
 /** Runs one batch in `tx`; `review` only reports what would happen. */
 async function processBatch(
   ctx: ServiceContext,
   user: UserPrincipal,
   tx: Tx,
   adapter: ImportAdapter,
-  input: BatchInput,
+  input: ImportReview,
   mode: "review" | "commit",
 ): Promise<ImportRowResult[]> {
-  const specs = await loadFieldSpecs(tx, adapter);
-  const columns = planColumns(adapter, specs, input.mapping);
+  const specs = await loadFieldSpecs(tx, adapter, !!input.source);
+  const columns = planColumns(specs, input.mapping);
   const rows = input.rows.map((row) => readRow(columns, row));
   await resolveReferences(ctx, tx, columns, rows);
   const state = adapter.prepare ? await adapter.prepare(tx) : undefined;
   // Keys of rows accepted in this batch and (review) earlier batches → row number.
   const accepted = new Map<string, number>(Object.entries(input.seen ?? {}));
   const results: ImportRowResult[] = [];
+  const source = input.source;
+  if (source) {
+    const repeated = repeatedIds(input.rows, columns.find(({ field }) => field.id === "externalId")!.column);
+    for (const { row, values, errors } of rows) {
+      const externalId = values.get("externalId");
+      if (typeof externalId === "string" && repeated.has(externalId))
+        addError(errors, "externalId", "This record ID appears more than once in the file");
+      if (Object.keys(errors).length) {
+        results.push(errorResult(row.row, firstMessage(errors), errors));
+        continue;
+      }
+      try {
+        const result = await tx.transaction((savepoint) =>
+          repeatRow(
+            importContext(ctx, user, savepoint),
+            adapter,
+            state,
+            source,
+            row,
+            values,
+            accepted,
+            mode === "commit",
+          ),
+        );
+        if ("keys" in result) for (const key of result.keys ?? []) accepted.set(key, row.row);
+        results.push(result);
+      } catch (error) {
+        results.push(failure(adapter, row.row, error));
+      }
+    }
+    return results;
+  }
   for (const { row, values, errors } of rows) {
     // Report every problem of the row: cells that could not be read, then the
     // create schema's messages on the other fields.
@@ -428,6 +490,8 @@ function summarize(results: ImportRowResult[]): ImportResult {
   return {
     results,
     created: results.filter((result) => result.status === "created").length,
+    updated: results.filter((result) => result.status === "updated").length,
+    unchanged: results.filter((result) => result.status === "unchanged").length,
     duplicates: results.filter((result) => result.status === "duplicate").length,
     errors: results.filter((result) => result.status === "error").length,
   };
@@ -459,7 +523,7 @@ export async function reviewImport(
   throw new Error("A review must roll back");
 }
 
-/** `POST /imports/{type}/commit`: creates the rows; each row succeeds or fails on its own. */
+/** `POST /imports/{type}/commit`: saves the rows; each row succeeds or fails on its own. */
 export async function commitImport(
   ctx: ServiceContext,
   type: string,
@@ -467,23 +531,61 @@ export async function commitImport(
 ): Promise<ImportResult> {
   const user = requireAdmin(ctx);
   const adapter = importAdapter(type);
-  if (input.runId) await requireOpenRun(ctx.db, user, input.runId, adapter.type);
-  const results = await ctx.db.transaction(async (tx) => {
-    const results = await processBatch(ctx, user, tx, adapter, input, "commit");
-    if (input.runId) {
+  return ctx.db.transaction(async (tx) => {
+    const { runId, source } = input;
+    if (source && !runId) throw validationError({ runId: ["Start an import before saving changes"] });
+    if (!runId) return summarize(await processBatch(ctx, user, tx, adapter, input, "commit"));
+    // Serialize retries with commits and finish. Only fresh rows affect the totals.
+    const [run] = await tx.select().from(importRuns).where(eq(importRuns.id, runId)).for("update");
+    if (!run || run.createdBy !== user.id) throw notFound("This import no longer exists");
+    if (run.entityType !== adapter.type || run.source !== (source ?? null))
+      throw validationError({ runId: ["This import is for another record type or source"] });
+    const saved = new Map<number, ImportRowResult>();
+    const hashes = new Map<number, string>();
+    if (source) {
+      for (const row of input.rows) hashes.set(row.row, fingerprint([input.mapping, row]));
+      const receipts = await tx
+        .select()
+        .from(importReceipts)
+        .where(and(eq(importReceipts.runId, runId), inArray(importReceipts.row, [...hashes.keys()])));
+      for (const receipt of receipts) {
+        if (receipt.fingerprint !== hashes.get(receipt.row))
+          throw conflict("This row was already submitted with different values. Start a new import.");
+        saved.set(receipt.row, receipt.result);
+      }
+    }
+    const rows = input.rows.filter((row) => !saved.has(row.row));
+    if (rows.length) {
+      if (run.status !== "running") throw conflict("This import has finished. Start a new one.");
+      if (source) {
+        // Two imports can otherwise both pass the same name check before either commits.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"imports:" + adapter.type}))`);
+      }
+      const results = await processBatch(ctx, user, tx, adapter, { ...input, rows }, "commit");
+      if (source)
+        await tx.insert(importReceipts).values(
+          results.map((result) => ({
+            runId,
+            row: result.row,
+            fingerprint: hashes.get(result.row)!,
+            result,
+          })),
+        );
+      for (const result of results) saved.set(result.row, result);
       const summary = summarize(results);
       await tx
         .update(importRuns)
         .set({
-          createdCount: sql`${importRuns.createdCount} + ${summary.created}`,
-          skippedCount: sql`${importRuns.skippedCount} + ${summary.duplicates}`,
-          errorCount: sql`${importRuns.errorCount} + ${summary.errors}`,
+          createdCount: run.createdCount + summary.created,
+          updatedCount: run.updatedCount + summary.updated,
+          unchangedCount: run.unchangedCount + summary.unchanged,
+          skippedCount: run.skippedCount + summary.duplicates,
+          errorCount: run.errorCount + summary.errors,
         })
-        .where(eq(importRuns.id, input.runId));
+        .where(eq(importRuns.id, runId));
     }
-    return results;
+    return summarize(input.rows.map((row) => saved.get(row.row)!));
   });
-  return summarize(results);
 }
 
 // ── Runs ─────────────────────────────────────────────────────────────────
@@ -494,10 +596,13 @@ function presentRun(row: RunRow): ImportRun {
   return {
     id: row.id,
     type: row.entityType as ImportRun["type"],
+    source: row.source,
     fileName: row.fileName,
     status: row.status,
     totalRows: row.totalRows,
     createdCount: row.createdCount,
+    updatedCount: row.updatedCount,
+    unchangedCount: row.unchangedCount,
     skippedCount: row.skippedCount,
     errorCount: row.errorCount,
     createdBy: row.createdBy ? { id: row.createdBy, label: row.createdByName ?? "" } : null,
@@ -515,15 +620,6 @@ async function loadRun(db: DbOrTx, id: string): Promise<RunRow | null> {
   return row ? { ...row.run, createdByName: row.createdByName } : null;
 }
 
-/** A run of this person that is still open, for adding a batch's counts. */
-async function requireOpenRun(db: DbOrTx, user: UserPrincipal, id: string, type: string): Promise<RunRow> {
-  const run = await loadRun(db, id);
-  if (!run || run.createdBy !== user.id) throw notFound("This import no longer exists");
-  if (run.entityType !== type) throw validationError({ runId: ["This import is for another record type"] });
-  if (run.status !== "running") throw conflict("This import has finished. Start a new one.");
-  return run;
-}
-
 /** `POST /imports/runs`: starts the history entry of an import. */
 export async function startImportRun(ctx: ServiceContext, input: ImportRunStart): Promise<ImportRun> {
   const user = requireAdmin(ctx);
@@ -532,6 +628,7 @@ export async function startImportRun(ctx: ServiceContext, input: ImportRunStart)
     .insert(importRuns)
     .values({
       entityType: input.type,
+      source: input.source,
       fileName: input.fileName?.trim() || null,
       totalRows: input.totalRows,
       errorCount: input.errorRows ?? 0,
@@ -566,6 +663,9 @@ export async function finishImportRun(
           status: input.status,
           totalRows: locked.totalRows,
           created: locked.createdCount,
+          ...(locked.source
+            ? { source: locked.source, updated: locked.updatedCount, unchanged: locked.unchangedCount }
+            : {}),
           duplicates: locked.skippedCount,
           errors: locked.errorCount,
         },

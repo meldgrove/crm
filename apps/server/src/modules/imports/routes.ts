@@ -61,10 +61,14 @@ router.openapi(
     description:
       "Core fields by name and active custom fields as `custom.<key>`, with the expected cell format and an example.",
     security: authenticated,
-    request: { params: typeParams },
+    request: { params: typeParams, query: z.object({ repeat: z.enum(["true", "false"]).optional() }) },
     responses: { 200: json(importFieldsSchema), ...errors },
   }),
-  async (c) => c.json(await importFields(ctx(c), c.req.valid("param").type), 200),
+  async (c) =>
+    c.json(
+      await importFields(ctx(c), c.req.valid("param").type, c.req.valid("query").repeat === "true"),
+      200,
+    ),
 );
 
 router.openapi(
@@ -74,7 +78,7 @@ router.openapi(
     tags,
     summary: "Check rows with the current rules without saving anything",
     description:
-      "At most 500 rows and 3 MB per request. Each row is `valid`, `duplicate` or `error`. Pass the `keys` of valid rows of earlier batches in `seen` to find duplicates within the file.",
+      "At most 500 rows and 3 MB per request. With a source, map externalId and review creates, updates and unchanged rows. Return reviewToken per accepted row at commit. Pass the `keys` of valid rows of earlier batches in `seen` to find duplicates within the file.",
     security: authenticated,
     request: { params: typeParams, body: jsonBody(importReviewSchema) },
     responses: { 200: json(importResultSchema), ...errors, ...tooLarge },
@@ -87,9 +91,9 @@ router.openapi(
     method: "post",
     path: "/imports/{type}/commit",
     tags,
-    summary: "Create the valid rows that are not duplicates",
+    summary: "Save reviewed rows",
     description:
-      "At most 500 rows and 3 MB per request. Each row is saved on its own: a failing row does not undo the others. Each row is `created`, `duplicate` or `error`.",
+      "At most 500 rows and 3 MB per request. Each row is saved on its own: a failing row does not undo the others. For repeat imports send source, runId and each reviewToken. Retry with the identical request.",
     security: authenticated,
     request: { params: typeParams, body: jsonBody(importCommitSchema) },
     responses: { 200: json(importResultSchema), ...errors, ...conflictResponse, ...tooLarge },

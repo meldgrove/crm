@@ -51,8 +51,11 @@ function ImportHistory() {
           <TableHead>{t("started")}</TableHead>
           <TableHead>{t("records")}</TableHead>
           <TableHead>{t("file")}</TableHead>
+          <TableHead>{t("source")}</TableHead>
           <TableHead>{t("status")}</TableHead>
           <TableHead className="text-right">{t("created")}</TableHead>
+          <TableHead className="text-right">{t("updated")}</TableHead>
+          <TableHead className="text-right">{t("unchanged")}</TableHead>
           <TableHead className="text-right">{t("duplicates")}</TableHead>
           <TableHead className="text-right">{t("errors")}</TableHead>
           <TableHead>{t("by")}</TableHead>
@@ -66,10 +69,15 @@ function ImportHistory() {
             <TableCell className="max-w-48 truncate" title={run.fileName ?? undefined}>
               {run.fileName ?? "—"}
             </TableCell>
+            <TableCell className="max-w-40 truncate" title={run.source ?? undefined}>
+              {run.source ?? "—"}
+            </TableCell>
             <TableCell>
               <Badge variant={STATUS_BADGES[run.status]}>{t(`run_${run.status}`)}</Badge>
             </TableCell>
             <TableCell className="text-right tabular-nums">{format.number(run.createdCount)}</TableCell>
+            <TableCell className="text-right tabular-nums">{format.number(run.updatedCount)}</TableCell>
+            <TableCell className="text-right tabular-nums">{format.number(run.unchangedCount)}</TableCell>
             <TableCell className="text-right tabular-nums">{format.number(run.skippedCount)}</TableCell>
             <TableCell className="text-right tabular-nums">{format.number(run.errorCount)}</TableCell>
             <TableCell>{run.createdBy?.label ?? "—"}</TableCell>
