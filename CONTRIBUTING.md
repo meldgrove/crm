@@ -171,6 +171,12 @@ request; a reviewer will check it.
 
 ## Releases
 
+After CI passes on main, the development image workflow publishes a
+commit-specific `X.Y.Z-main.N` image. It never advances a release tag,
+changes an update subscription or deploys a server. Administrators may
+confirm one exact build through a compatible updater. Release candidates
+use `-rc.N`. Keep the registry credentials private.
+
 A release bundles everything merged to `main` since the previous one.
 Maintainers start it by hand; nothing is released on merge. A release is a
 `vX.Y.Z` tag on a `main` commit that passed CI. No file holds the version
