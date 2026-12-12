@@ -1,3 +1,4 @@
+import { retentionDays } from "@crm/shared/api/settings";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { LOCALES } from "@crm/shared/locales";
@@ -10,6 +11,9 @@ import { config } from "../config";
  * through `getSettings`; administrators change them in Admin → Settings.
  */
 export const SETTINGS = {
+  deletedContactDays: { schema: retentionDays, default: () => 0 },
+  submissionDays: { schema: retentionDays, default: () => 0 },
+  loggedEmailDays: { schema: retentionDays, default: () => 0 },
   organizationName: { schema: z.string().trim().min(1).max(200), default: () => config().APP_NAME },
   defaultCurrency: { schema: z.string().regex(/^[A-Z]{3}$/), default: () => "EUR" },
   defaultTimeZone: { schema: z.string().min(1).max(100), default: () => config().DEFAULT_TIME_ZONE },

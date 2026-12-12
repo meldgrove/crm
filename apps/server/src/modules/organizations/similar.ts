@@ -156,3 +156,38 @@ export async function findSimilarOrganizations(
     }),
   };
 }
+
+/** A bounded list of strong pairs. The detail page also offers fuzzy matches. */
+export async function organizationDuplicates(ctx: ServiceContext) {
+  requireScope(ctx, READ_SCOPE);
+  const rows = await ctx.db.execute<{
+    a: string;
+    b: string;
+    first: string;
+    second: string;
+    same: boolean;
+  }>(sql`
+    with visible as (
+      select id, name, ${nameKey(sql`name`)} as key, ${websiteDomain(sql`website`)} as site,
+        ${emailDomain(sql`email`)} as mail
+      from organizations where ${visibleWhere(ctx, "organization")}
+    ), keys as (
+      select id, 'name' as kind, key as value from visible where length(key) >= 2
+      union
+      select id, 'domain', domain from visible, unnest(array[site,mail]) as domain
+        where position('.' in domain) > 0 and domain <> all(${param.textArray([...PERSONAL_EMAIL_DOMAINS])})
+    ), pairs as (
+      select a.id a, b.id b, bool_or(a.kind='name') same from keys a
+        join keys b on a.kind=b.kind and a.value=b.value and a.id<b.id
+      group by a.id,b.id order by same desc, a.id,b.id limit 100
+    )
+    select a,b,x.name as first,y.name as second,same from pairs
+      join visible x on x.id=a join visible y on y.id=b order by same desc,first,second,a,b`);
+  return {
+    items: rows.rows.map((row) => ({
+      first: { id: row.a, label: row.first },
+      second: { id: row.b, label: row.second },
+      reason: row.same ? ("similar_name" as const) : ("same_domain" as const),
+    })),
+  };
+}

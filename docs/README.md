@@ -6,6 +6,7 @@ For staff who work with the CRM every day.
 
 - [User guide](user-guide.md): signing in, navigation, search, lists and
   saved views, records, the timeline and sharing.
+- [Data quality and contact privacy](guide/data-quality.md) covers missing fields, organization merges, personal exports, erasure and automatic cleanup.
 - [Records](records.md): who sees what, list filters, saved views, custom
   fields, tags, sharing, search and CSV exports in detail.
 - [Organizations](guide/organizations.md): linked contacts, parent and child

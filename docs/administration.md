@@ -108,6 +108,10 @@ While the update service takes requests without a token, the settings say
 so (updater 0.2.4 and later). Whoever runs the server sets `UPDATER_TOKEN`:
 see [Protect the update service](deployment.md#protect-the-update-service).
 
+## Automatic cleanup
+
+[Contact and message retention](guide/data-quality.md#automatic-cleanup) is off by default. Configure it under Settings. It runs separately from audit log retention.
+
 ## Audit log retention
 
 By default the audit log keeps every entry. To delete old entries, set

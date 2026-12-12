@@ -228,7 +228,7 @@ export async function createActivity(ctx: ServiceContext, input: ActivityInput):
   const body = cleanText(input.body);
   requireContent(title, body);
   return ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, input.entityType, input.entityId, "write", tx);
+    await requireAccess(ctx, input.entityType, input.entityId, "write", tx, true);
     const id = await addActivity(tx, {
       entityType: input.entityType,
       entityId: input.entityId,

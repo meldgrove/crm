@@ -426,12 +426,13 @@ stderr) and 2 for a wrong command or a body that is not JSON.
 
 | Setting          | Page (Administration)       | Example body                                                                                                                                                                                                                                             |
 | ---------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `organization`   | Settings                    | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam"}`                                                                                                                                                                       |
+| `organization`   | Settings                    | `{"organizationName": "Example Nonprofit", "defaultTimeZone": "Europe/Amsterdam", "deletedContactDays": 0, "submissionDays": 0, "loggedEmailDays": 0}`                                                                                                   |
 | `system-email`   | Email accounts              | `{"smtpUrl": "smtps://crm%40example.org:<password>@smtp.example.org:465", "from": "Example Nonprofit <crm@example.org>"}`                                                                                                                                |
 | `email-accounts` | Email accounts              | `{"name": "Office", "fromName": "Example Nonprofit", "fromEmail": "office@example.org", "smtpHost": "smtp.example.org", "smtpPort": 587, "smtpSecurity": "starttls", "smtpUser": "office@example.org", "smtpPassword": "<password>", "isDefault": true}` |
 | `attendance`     | [Attendance](attendance.md) | `{"action":"event","origin":"https://event.example.org","token":"<attendance token>"}`                                                                                                                                                                   |
 | `webhooks`       | Webhooks                    | `{"name": "Automation", "url": "https://hooks.example.org/crm", "topics": ["contact.created", "contact.updated"]}`                                                                                                                                       |
 
+The [cleanup periods](guide/data-quality.md#automatic-cleanup) default to zero (off).
 The fields are those of the API
 ([OpenAPI document](api.md#openapi)). In `system-email` and
 `email-accounts`, `null` removes a saved secret. In `webhooks`,

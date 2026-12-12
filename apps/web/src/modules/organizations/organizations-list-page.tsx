@@ -1,3 +1,4 @@
+import { QualityLink } from "./quality";
 import { useCallback } from "react";
 import { createRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -33,7 +34,11 @@ function OrganizationsListPage() {
       title={t("title")}
       search={search}
       onSearchChange={onSearchChange}
-      actions={newButton}
+      actions={
+        <>
+          <QualityLink /> {newButton}
+        </>
+      }
       emptyAction={newButton}
     />
   );

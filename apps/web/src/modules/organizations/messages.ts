@@ -2,6 +2,25 @@ import { defineMessages } from "@/i18n";
 
 export const organizationMessages = defineMessages({
   en: {
+    quality: "Data quality",
+    qualityHint: "Review missing information and possible duplicates in records you can see.",
+    missingEmail: "Contacts without an email address",
+    missingWebsite: "Organizations without a website",
+    possibleContacts: "Possible contact duplicates (up to 200 pairs)",
+    organizationPairs: "Possible organization duplicates",
+    pairHint:
+      "Up to 100 pairs with the same normalized name or domain. A shared domain can also mean separate branches.",
+    noPairs: "No matching organizations found.",
+    reviewPair: "Review and merge",
+    mergeWith: "Compare with another organization",
+    mergeHint:
+      "Choose the record to keep and the values to use. The merge combines tags and keeps an open follow-up. Both records must have the same owner, team and sharing.",
+    mergeDone: "Organizations merged",
+    keepOrg: "Keep {name}",
+    swap: "Switch records",
+    confirmMerge: "Merge organizations",
+    mergeSummary:
+      "{name} will be deleted. Links and timeline entries will move to the kept record. Contacts: {contacts} · Deals: {deals} · Children: {children} · Activities: {activities}. Restoring the record will not undo this merge.",
     title: "Organizations",
     newOrganization: "New organization",
     newOrganizationTitle: "New organization",
@@ -102,6 +121,25 @@ export const organizationMessages = defineMessages({
     reason_same_domain: "Same domain",
   },
   de: {
+    quality: "Datenqualität",
+    qualityHint: "Prüfe fehlende Angaben und mögliche Duplikate in den für dich sichtbaren Datensätzen.",
+    missingEmail: "Kontakte ohne E-Mail-Adresse",
+    missingWebsite: "Organisationen ohne Website",
+    possibleContacts: "Mögliche Kontaktduplikate (bis zu 200 Paare)",
+    organizationPairs: "Mögliche Organisationsduplikate",
+    pairHint:
+      "Bis zu 100 Paare mit gleichem bereinigtem Namen oder gleicher Domain. Auch eigenständige Zweigstellen können eine Domain teilen.",
+    noPairs: "Keine passenden Organisationen gefunden.",
+    reviewPair: "Prüfen und zusammenführen",
+    mergeWith: "Mit anderer Organisation vergleichen",
+    mergeHint:
+      "Wähle den Datensatz und die Werte, die du behalten möchtest. Tags werden kombiniert. Eine offene Wiedervorlage bleibt erhalten. Besitzer, Team und Freigaben müssen übereinstimmen.",
+    mergeDone: "Organisationen zusammengeführt",
+    keepOrg: "{name} behalten",
+    swap: "Datensätze tauschen",
+    confirmMerge: "Organisationen zusammenführen",
+    mergeSummary:
+      "{name} wird gelöscht. Verknüpfungen und Aktivitäten werden übertragen. Kontakte: {contacts} · Deals: {deals} · Unterorganisationen: {children} · Aktivitäten: {activities}. Eine Wiederherstellung macht die Zusammenführung nicht rückgängig.",
     title: "Organisationen",
     newOrganization: "Neue Organisation",
     newOrganizationTitle: "Neue Organisation",

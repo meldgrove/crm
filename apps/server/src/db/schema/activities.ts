@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { integer, primaryKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const ACTIVITY_TYPES = [
@@ -48,4 +48,15 @@ export const activities = pgTable(
       .on(table.occurredAt.desc())
       .where(sql`${table.deletedAt} is null`),
   ],
+);
+
+/** Reporting after anonymization. No per-person rows, links, exact dates or free text. */
+export const anonymousActivityTotals = pgTable(
+  "anonymous_activity_totals",
+  {
+    year: integer("year").notNull(),
+    kind: text("kind").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.year, table.kind] })],
 );
