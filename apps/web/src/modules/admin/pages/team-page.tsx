@@ -34,7 +34,8 @@ import {
   useTeam,
   useUpdateTeam,
 } from "../api";
-import { roleMessages, teamsMessages } from "../messages";
+import { useMe } from "@/hooks/use-me";
+import { roleMessages, teamsMessages, usersMessages } from "../messages";
 import { TeamDot } from "../components/team-dot";
 import { TeamForm } from "../components/team-form";
 import { PersonPicker } from "../components/person-picker";
@@ -233,6 +234,8 @@ function Members(props: { team: TeamDetail }) {
 
 /** Admin → Teams → one team: details, members, archive and delete. */
 export function TeamPage(props: { id: string }) {
+  const oidc = useMe().security.oidc;
+  const tu = useT(usersMessages);
   const t = useT(teamsMessages);
   const tc = useT(common);
   const navigate = useNavigate();
@@ -298,6 +301,11 @@ export function TeamPage(props: { id: string }) {
           </>
         }
       />
+      {oidc === "groups" ? (
+        <Alert>
+          <AlertDescription>{tu("directoryAssignments")}</AlertDescription>
+        </Alert>
+      ) : null}
       {data.archived ? (
         <Alert>
           <Archive />

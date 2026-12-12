@@ -2,6 +2,7 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getSetting } from "../core/settings";
 import type { Db } from "../db/client";
 import { accounts, sessions, teamMembers, teams, users } from "../db/schema";
+import { activePolicy, staffAccess } from "./staff";
 import { auth } from "./auth";
 import { principalForApiKey } from "./api-keys";
 import type { Principal, UserPrincipal } from "./principal";
@@ -18,6 +19,7 @@ export async function loadUserPrincipal(
   db: Db,
   userId: string,
   sessionId?: string,
+  staffRevision?: string | null,
 ): Promise<UserPrincipal | null> {
   const [user] = await db
     .select({
@@ -30,15 +32,20 @@ export async function loadUserPrincipal(
     .from(users)
     .where(eq(users.id, userId));
   if (!user?.isActive) return null;
-  const memberships = await db
-    .select({ teamId: teamMembers.teamId, role: teamMembers.role })
-    .from(teamMembers)
-    .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-    .where(and(eq(teamMembers.userId, userId), isNull(teams.archivedAt)));
+  const access = await staffAccess(db, userId);
+  if (!access || (sessionId && access.revision !== (staffRevision ?? null))) return null;
+  const memberships =
+    access.memberships ??
+    (await db
+      .select({ teamId: teamMembers.teamId, role: teamMembers.role })
+      .from(teamMembers)
+      .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teamMembers.userId, userId), isNull(teams.archivedAt))));
   return {
     kind: "user",
     id: user.id,
-    role: user.role,
+    role: access.role ?? user.role,
+    oidc: access.revision ? (access.memberships ? "groups" : "local") : undefined,
     name: user.name,
     email: user.email,
     teamIds: memberships.map((membership) => membership.teamId),
@@ -74,20 +81,31 @@ export async function resolvePrincipal(
     const principal = await principalForApiKey(db, token);
     return principal ? { principal, via: "api_key" } : null;
   }
-  const session = await auth().api.getSession({ headers });
+  if (!headers.has("cookie")) return null;
+  // Better Auth's sliding seven-day credential session must never extend
+  // a session bound to the much shorter lifetime of an ID token.
+  const disableRefresh = (await activePolicy(db))?.policy.mode !== "migration";
+  const session = await auth().api.getSession({ headers, query: { disableRefresh } });
   if (!session) return null;
   // The session cookie cache can outlive a revoked session by up to a minute;
   // checking the row makes revocation and deactivation immediate.
   const [live] = await db
-    .select({ twoFactorEnabled: users.twoFactorEnabled, hasPassword: hasPasswordAccount })
+    .select({
+      staffRevision: sessions.staffRevision,
+      twoFactorEnabled: users.twoFactorEnabled,
+      hasPassword: hasPasswordAccount,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, session.session.id), gt(sessions.expiresAt, new Date())));
   if (!live) return null;
-  const principal = await loadUserPrincipal(db, session.user.id, session.session.id);
+  const principal = await loadUserPrincipal(db, session.user.id, session.session.id, live.staffRevision);
   if (!principal) return null;
   // Use the current user row so enrollment and disabling two-factor take effect immediately.
   const twoFactorEnrollmentRequired =
-    !live.twoFactorEnabled && live.hasPassword && (await getSetting(db, "requireTwoFactor"));
+    !principal.oidc &&
+    !live.twoFactorEnabled &&
+    live.hasPassword &&
+    (await getSetting(db, "requireTwoFactor"));
   return { principal, via: "session", twoFactorEnrollmentRequired };
 }

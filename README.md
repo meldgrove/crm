@@ -60,8 +60,7 @@ pages are available in English and German.
 - CSV import with review, and a full JSON export.
 - Notifications, an audit log of changes and security events, and a change
   history on every record.
-- Two-factor authentication, passkeys, and single sign-on with an OpenID
-  Connect identity provider.
+- Staff sign-in through OpenID Connect, with directory or local permissions.
 
 **Integrations**
 
@@ -84,8 +83,8 @@ echo '{"smtpUrl": "smtp://localhost:1025"}' | npm run cli -- settings apply syst
 npm run dev
 ```
 
-Open http://localhost:5173. The CRM asks you to set up the first
-administrator; afterwards you are signed in. Every email the CRM sends in
+[Map the first administrator](docs/staff-identity.md) and open
+http://localhost:5173. Every email the CRM sends in
 development arrives in the mail catcher at http://localhost:8025.
 
 `npm run dev` starts the Vite dev server (port 5173) and the server (port
@@ -102,8 +101,8 @@ cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRE
 docker compose -f compose.yaml -f compose.postgres.yaml up -d
 ```
 
-Put a reverse proxy with HTTPS in front of port 3000, open your `APP_URL`,
-create the first administrator right away, and enter your mail server under
+Put a reverse proxy with HTTPS in front of port 3000,
+[map the first administrator](docs/staff-identity.md) and set up mail under
 **Administration → Email accounts**. Operators and AI can set everything the
 settings pages hold on the server instead
 ([operator command](docs/deployment.md#settings-from-the-command-line)). Leave out

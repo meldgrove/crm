@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import type { ApiScope, Role, TeamRole } from "@crm/shared/roles";
 import { API_SCOPES } from "@crm/shared/roles";
 import { getDb } from "../db/client";
-import { apiKeys, teamMembers, teams, users } from "../db/schema";
+import { staffPolicies, apiKeys, teamMembers, teams, users } from "../db/schema";
 import type { ServiceContext } from "../core/context";
 import { systemPrincipal, type ApiKeyPrincipal, type UserPrincipal } from "../auth/principal";
 import { loadUserPrincipal } from "../auth/resolve";
@@ -23,6 +23,8 @@ export async function resetDatabase() {
   );
   const tables = result.rows.map((row) => `"public"."${row.tablename}"`);
   if (tables.length > 0) await db.execute(sql.raw(`truncate ${tables.join(", ")} restart identity cascade`));
+  // Existing password tests exercise the supported upgrade path.
+  await db.insert(staffPolicies).values({ policy: { mode: "migration" } });
   await db.execute(sql`delete from graphile_worker._private_jobs`);
   await db.execute(sql`delete from graphile_worker._private_job_queues`);
 }

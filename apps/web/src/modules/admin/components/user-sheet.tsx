@@ -29,7 +29,7 @@ import {
 } from "@meldgrove/ui/field";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { ApiError, errorMessage } from "@/lib/api";
-import { useFormatter } from "@/hooks/use-me";
+import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useResendInvitation, useResetTwoFactor, useRevokeSessions, useTeams, useUpdateUser } from "../api";
@@ -70,26 +70,35 @@ function SignInSummary(props: {
   const t = useT(usersMessages);
   const format = useFormatter();
   const { user } = props;
+  const oidc = useMe().security.oidc;
   return (
     <FieldSet className="gap-3">
       <FieldLegend>{t("signInSection")}</FieldLegend>
       <div className="flex flex-wrap gap-1.5">
-        <Badge variant={user.hasPassword ? "secondary" : "outline"}>
-          {user.hasPassword ? t("hasPassword") : t("noPassword")}
-        </Badge>
-        <Badge variant={user.twoFactorEnabled ? "secondary" : "outline"}>
-          {user.twoFactorEnabled ? t("twoFactorOn") : t("twoFactorOff")}
-        </Badge>
+        {!oidc ? (
+          <>
+            <Badge variant={user.hasPassword ? "secondary" : "outline"}>
+              {user.hasPassword ? t("hasPassword") : t("noPassword")}
+            </Badge>
+            <Badge variant={user.twoFactorEnabled ? "secondary" : "outline"}>
+              {user.twoFactorEnabled ? t("twoFactorOn") : t("twoFactorOff")}
+            </Badge>
+          </>
+        ) : !user.hasSso ? (
+          <Badge variant="outline">{t("unlinked")}</Badge>
+        ) : null}
         {user.hasSso ? <Badge variant="secondary">{t("sso")}</Badge> : null}
-        {user.passkeyCount > 0 ? (
+        {!oidc && user.passkeyCount > 0 ? (
           <Badge variant="secondary">{t("passkeys", { count: user.passkeyCount })}</Badge>
         ) : null}
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">{t("accountId")}</dt>
+        <dd className="break-all font-mono">{user.id}</dd>
         <dt className="text-muted-foreground">{t("lastSignIn")}</dt>
         <dd>{user.lastLoginAt ? format.dateTime(user.lastLoginAt) : t("never")}</dd>
       </dl>
-      {user.twoFactorEnabled && !props.isSelf ? (
+      {!oidc && user.twoFactorEnabled && !props.isSelf ? (
         <div>
           <Button type="button" variant="outline" size="sm" onClick={props.onResetTwoFactor}>
             <ShieldOff />
@@ -120,7 +129,7 @@ function InvitationSection(props: { user: User }) {
   const resend = useResendInvitation();
   const [result, setResult] = useState<InvitationResult | null>(null);
   const { user } = props;
-  if (!user.isActive || user.hasPassword) return null;
+  if (useMe().security.oidc || !user.isActive || user.hasPassword) return null;
   const send = async () => {
     try {
       setResult(await resend.mutateAsync(user.id));

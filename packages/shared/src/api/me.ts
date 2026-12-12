@@ -36,6 +36,7 @@ export const meSchema = z
     security: z.object({
       hasPassword: z.boolean(),
       hasSso: z.boolean(),
+      oidc: z.enum(["local", "groups"]).optional(),
       /** The organization requires two-factor authentication and this person has not set it up yet. */
       twoFactorRequired: z.boolean(),
     }),

@@ -12,6 +12,8 @@ import { idempotency } from "./idempotency";
 import { apiKeyRateLimit } from "../auth/api-keys";
 import { zodFieldErrors } from "./openapi";
 import { webApp } from "./static";
+import { getDb } from "../db/client";
+import { activePolicy } from "../auth/staff";
 import { auth } from "../auth/auth";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
 import { SCOPE } from "../modules/hub/protocol";
@@ -101,13 +103,25 @@ export function createApp() {
   app.route("/", health);
 
   app.post("/api/auth/*", bodyLimit({ maxSize: 1024 * 1024 }));
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    // Preserve existing provider redirect URIs while routing OIDC through
+    // the verified staff flow. Do not expose alternative credential paths.
+    const url = new URL(c.req.raw.url);
+    if (url.pathname === "/api/auth/sign-in/social" && c.req.method === "POST")
+      url.pathname = "/api/auth/staff-oidc/start";
+    else if (url.pathname === "/api/auth/callback/oidc" && c.req.method === "GET")
+      url.pathname = "/api/auth/staff-oidc/callback";
+    else if (
+      url.pathname !== "/api/auth/sign-out" &&
+      (await activePolicy(getDb()))?.policy.mode !== "migration"
+    )
+      return c.json({ message: "Sign in with the configured provider." }, 403);
     // Replace any client-supplied value with the address the app trusts.
     const headers = new Headers(c.req.raw.headers);
     headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
     const body = c.req.method === "GET" ? undefined : c.req.raw.body;
     return auth().handler(
-      new Request(c.req.raw.url, {
+      new Request(url, {
         method: c.req.method,
         headers,
         body,

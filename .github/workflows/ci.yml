@@ -116,6 +116,8 @@ jobs:
           nohup node apps/server/dist/main.mjs > "$RUNNER_TEMP/app.log" 2>&1 &
           for i in $(seq 1 60); do
             if curl -fsS http://localhost:3000/-/readyz > /dev/null; then
+              # The browser suite exercises an upgraded installation with local credentials.
+              node e2e/seed-migration.mjs
               echo '{"smtpUrl": "smtp://localhost:1025", "from": "Meldgrove CRM <crm@example.org>"}' \
                 | node apps/server/dist/cli.mjs settings apply system-email
               exit 0

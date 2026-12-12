@@ -42,6 +42,7 @@ function UserRow(props: { user: User; isSelf: boolean; onOpen: () => void }) {
   const tr = useT(roleMessages);
   const format = useFormatter();
   const { user } = props;
+  const oidc = useMe().security.oidc;
   return (
     <TableRow className="cursor-pointer" onClick={props.onOpen}>
       <TableCell className="max-w-64 whitespace-normal">
@@ -87,9 +88,10 @@ function UserRow(props: { user: User; isSelf: boolean; onOpen: () => void }) {
       </TableCell>
       <TableCell className="hidden xl:table-cell">
         <div className="flex flex-wrap gap-1">
-          {user.twoFactorEnabled ? <Badge variant="secondary">{t("twoFactor")}</Badge> : null}
+          {!oidc && user.twoFactorEnabled ? <Badge variant="secondary">{t("twoFactor")}</Badge> : null}
           {user.hasSso ? <Badge variant="secondary">{t("sso")}</Badge> : null}
-          {user.passkeyCount > 0 ? (
+          {oidc && !user.hasSso ? <Badge variant="outline">{t("unlinked")}</Badge> : null}
+          {!oidc && user.passkeyCount > 0 ? (
             <Badge variant="secondary">{t("passkeys", { count: user.passkeyCount })}</Badge>
           ) : null}
         </div>
@@ -141,7 +143,7 @@ export function UsersPage(props: { search: UsersSearch }) {
     <Page>
       <PageHeader
         title={t("title")}
-        description={t("description")}
+        description={me.security.oidc === "groups" ? t("directoryAssignments") : t("description")}
         actions={
           <Button onClick={() => setInviting(true)}>
             <UserPlus />

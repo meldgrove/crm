@@ -12,6 +12,8 @@ export type UserPrincipal = {
   /** Teams where the user is a lead. */
   leadTeamIds: string[];
   sessionId?: string;
+  /** The active OIDC authorization source. Absent for legacy sessions. */
+  oidc?: "local" | "groups";
   /**
    * Attribution of writes the person makes through another channel, e.g.
    * `{ kind: "import", id, label }` for records a CSV import creates. Access

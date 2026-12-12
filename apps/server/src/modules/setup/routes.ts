@@ -26,7 +26,7 @@ router.openapi(
     method: "post",
     path: "/setup",
     tags: ["Setup"],
-    summary: "Create the first administrator (only while no user exists)",
+    summary: "Legacy password setup only. New installations require operator mapping.",
     request: { body: jsonBody(setupSchema) },
     responses: { 200: json(okSchema), ...conflictResponse, 422: errors[422] },
   }),

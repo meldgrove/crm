@@ -35,13 +35,9 @@ variable is described in [Configuration](configuration.md).
    and keep a copy of both in a safe place: you need them to restore a
    backup. Also recommended: `UPDATER_TOKEN`, from `openssl rand -hex 32`
    ([Protect the update service](#protect-the-update-service)).
-5. **Deploy**, then **create the first administrator right away.** Open
-   `APP_URL`: the CRM shows **Set up your CRM** until the first account
-   exists. Enter the organization name, your name, email address and a
-   password. Until this is done, anyone who reaches the address can create
-   the administrator account. Set `SETUP_TOKEN` in the environment variables
-   to make the setup ask for that value, or do it before you announce the
-   address.
+5. Set the [provider variables](configuration.md#single-sign-on), deploy,
+   then [map the first administrator](staff-identity.md) with `cli staff`
+   in the app container's terminal.
 6. **Set up email** under **Administration → Email accounts**, or
    [in a terminal](#settings-in-a-terminal), so that people can be invited.
    Then continue with the [Administration guide](admin-guide.md): people,

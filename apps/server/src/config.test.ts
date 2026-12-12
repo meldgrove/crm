@@ -66,3 +66,41 @@ describe("Hub registration", () => {
     }
   });
 });
+
+describe("Staff provider configuration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigForTests();
+  });
+  it("requires a complete client, issuer without credentials and the openid scope", () => {
+    vi.stubEnv("OIDC_ISSUER", "https://id.example.org");
+    resetConfigForTests();
+    expect(config).toThrow(/OIDC_ISSUER/);
+    vi.stubEnv("OIDC_CLIENT_ID", "staff");
+    vi.stubEnv("OIDC_CLIENT_SECRET", "example");
+    for (const invalid of [
+      "http://id.example.org",
+      "https://name@id.example.org",
+      "https://id.example.org?q=1",
+      "https://id.example.org/#test",
+    ]) {
+      vi.stubEnv("OIDC_ISSUER", invalid);
+      resetConfigForTests();
+      expect(config).toThrow(/OIDC_ISSUER/);
+    }
+    vi.stubEnv("OIDC_ISSUER", "https://id.example.org");
+    vi.stubEnv("OIDC_SCOPES", "profile email");
+    resetConfigForTests();
+    expect(config).toThrow(/OIDC_SCOPES/);
+  });
+  it("permits loopback HTTP only in local development and tests", () => {
+    vi.stubEnv("OIDC_CLIENT_ID", "staff");
+    vi.stubEnv("OIDC_CLIENT_SECRET", "example");
+    vi.stubEnv("OIDC_ISSUER", "http://127.0.0.1:8080/realm");
+    resetConfigForTests();
+    expect(config().oidcEnabled).toBe(true);
+    vi.stubEnv("NODE_ENV", "production");
+    resetConfigForTests();
+    expect(config).toThrow(/OIDC_ISSUER/);
+  });
+});

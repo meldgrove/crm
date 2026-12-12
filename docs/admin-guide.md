@@ -10,14 +10,8 @@ Running the server itself (Docker, HTTPS, backups, upgrades) is covered in
 
 ## First-run setup
 
-A new installation has no accounts. Opening the CRM shows **Set up your
-CRM**: enter the organization name, your name, email address and a password
-of at least 10 characters, then choose **Create administrator**. You are
-signed in as the first administrator.
-
-Do this right after the server starts: until the first account exists,
-anyone who can reach the address can create it. If the server sets
-`SETUP_TOKEN`, the setup also asks for that value.
+The server operator [maps the first administrator](staff-identity.md)
+before sign-in. Choose **Continue with …** and sign in at the provider.
 
 Then work through this list:
 

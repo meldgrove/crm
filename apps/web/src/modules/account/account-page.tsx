@@ -44,12 +44,16 @@ function SecurityTab() {
           <p className="text-muted-foreground text-sm">{t("ssoOnly")}</p>
         )}
       </Section>
-      <Section title={t("twoFactor")}>
-        <TwoFactorSection />
-      </Section>
-      <Section title={t("passkeys")} description={t("passkeysText")}>
-        <PasskeysSection />
-      </Section>
+      {!me.security.oidc ? (
+        <>
+          <Section title={t("twoFactor")}>
+            <TwoFactorSection />
+          </Section>
+          <Section title={t("passkeys")} description={t("passkeysText")}>
+            <PasskeysSection />
+          </Section>
+        </>
+      ) : null}
       <HubConnectionsCard />
       <Section title={t("sessions")} description={t("sessionsText")}>
         <SessionsSection />

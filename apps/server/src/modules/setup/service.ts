@@ -1,3 +1,4 @@
+import { activePolicy, signInOptions } from "../../auth/staff";
 import { count, sql } from "drizzle-orm";
 import type { SetupInput } from "@crm/shared/api/setup";
 import type { Db } from "../../db/client";
@@ -9,6 +10,7 @@ import { config } from "../../config";
 import { getSettings } from "../../core/settings";
 
 export async function needsSetup(db: Db): Promise<boolean> {
+  if ((await activePolicy(db))?.policy.mode !== "migration") return false;
   const [row] = await db.select({ count: count() }).from(users);
   return (row?.count ?? 0) === 0;
 }
@@ -19,8 +21,7 @@ export async function authConfig(db: Db) {
     appName: config().APP_NAME,
     organizationName: org.organizationName,
     needsSetup: await needsSetup(db),
-    passwordLogin: !config().DISABLE_PASSWORD_LOGIN,
-    sso: { enabled: config().oidcEnabled, name: config().OIDC_PROVIDER_NAME },
+    ...(await signInOptions(db)),
     setupTokenRequired: Boolean(config().SETUP_TOKEN),
   };
 }
@@ -30,6 +31,8 @@ export async function authConfig(db: Db) {
  * while no user exists; an advisory lock makes concurrent attempts wait.
  */
 export async function createFirstAdmin(db: Db, input: SetupInput): Promise<void> {
+  if ((await activePolicy(db))?.policy.mode !== "migration")
+    throw conflict("Staff sign-in requires an operator mapping.");
   const token = config().SETUP_TOKEN;
   if (token && !safeEqual(input.setupToken ?? "", token)) {
     throw fieldError("setupToken", "The setup token is wrong");
@@ -37,6 +40,8 @@ export async function createFirstAdmin(db: Db, input: SetupInput): Promise<void>
   const context = await auth().$context;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('crm.setup'))`);
+    if ((await activePolicy(tx))?.policy.mode !== "migration")
+      throw conflict("Staff sign-in requires an operator mapping.");
     const [row] = await tx.select({ count: count() }).from(users);
     if ((row?.count ?? 0) > 0) throw conflict("Setup is already complete");
     const [user] = await tx
