@@ -1,3 +1,4 @@
+import { switcherHooks } from "../modules/switcher/routes";
 import { Hono, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
@@ -132,6 +133,7 @@ export function createApp() {
   });
 
   app.route("/oauth/hub", oauth);
+  app.route("/api/v1/hooks/switcher", switcherHooks);
   const api = new OpenAPIHono<AppEnv>();
   api.route("/hub", lookup);
   api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);

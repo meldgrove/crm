@@ -17,3 +17,4 @@ export * from "./hub";
 export * from "./staff";
 export * from "./appointments";
 export * from "./attendance";
+export * from "./switcher";

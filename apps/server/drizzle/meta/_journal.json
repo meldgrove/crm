@@ -50,6 +50,13 @@
       "when": 1797075195793,
       "tag": "0006_retire_events",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797075764238,
+      "tag": "0007_crm_app_switch",
+      "breakpoints": true
     }
   ]
 }
