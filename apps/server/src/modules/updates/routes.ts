@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { ServerErrorStatusCode } from "hono/utils/http-status";
-import { UPDATE_CHANNELS, UPDATE_VERSION_PATTERN } from "@meldgrove/ui/updates/core";
 import { createRouter, errors, json, jsonBody } from "../../http/openapi";
 import { ctx } from "../../http/context";
 import type { AppEnv } from "../../http/env";
@@ -36,10 +35,32 @@ const updatesResponseSchema = z
   })
   .meta({ id: "UpdatesResponse" });
 
-const installUpdateSchema = z.object({
-  version: z.string().max(100).regex(UPDATE_VERSION_PATTERN, "Use a version such as 0.2.1"),
-});
-const updateChannelSchema = z.object({ channel: z.enum(UPDATE_CHANNELS) });
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const installUpdateSchema = z.union([
+  z.strictObject({
+    version: z
+      .string()
+      .max(100)
+      .regex(/^\d+\.\d+\.\d+$/),
+  }),
+  z.strictObject({
+    version: z
+      .string()
+      .max(100)
+      .regex(/^\d+\.\d+\.\d+-rc\.\d+$/),
+    source: z.literal("unstable"),
+    digest,
+  }),
+  z.strictObject({
+    version: z
+      .string()
+      .max(100)
+      .regex(/^\d+\.\d+\.\d+-main\.\d+$/),
+    source: z.literal("main"),
+    digest,
+  }),
+]);
+const updateChannelSchema = z.strictObject({ channel: z.literal("stable") });
 
 const responses = {
   200: json(updatesResponseSchema),
@@ -89,7 +110,7 @@ router.openapi(
     tags,
     summary: "Install an available update now (administrators)",
     description:
-      "Answers 202 when the update service accepted it; it installs in the background, and the CRM " +
+      "One-time main and Unstable installations require the offered source, version and full digest. Answers 202 when the update service accepted it; it installs in the background, and the CRM " +
       `restarts. Poll GET /updates for progress. ${description}`,
     security,
     request: { body: jsonBody(installUpdateSchema) },
@@ -102,7 +123,7 @@ router.openapi(
     },
   }),
   async (c) => {
-    const result = await installUpdate(ctx(c), c.req.valid("json").version);
+    const result = await installUpdate(ctx(c), c.req.valid("json"));
     if (result.status !== 202) return reply(c, result);
     c.header("cache-control", "no-store");
     return c.json(result.body, 202);
@@ -115,7 +136,7 @@ router.openapi(
     path: "/updates/channel",
     tags,
     summary: "Choose the update channel (administrators)",
-    description: `Stable (releases) or preview (every change on main). The service checks at once. ${description}`,
+    description: `Only Stable supports automatic installation. The service checks at once. ${description}`,
     security,
     request: { body: jsonBody(updateChannelSchema) },
     responses,

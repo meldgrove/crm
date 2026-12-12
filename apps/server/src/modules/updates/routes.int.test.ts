@@ -78,7 +78,7 @@ describe("updates", () => {
       ["GET", "/api/v1/updates", undefined],
       ["POST", "/api/v1/updates/check", {}],
       ["POST", "/api/v1/updates/install", { version: "0.2.1" }],
-      ["POST", "/api/v1/updates/channel", { channel: "preview" }],
+      ["POST", "/api/v1/updates/channel", { channel: "stable" }],
     ] as const) {
       expect((await request(method, path, { body })).status).toBe(401);
       expect((await request(method, path, { cookie: managerCookie, body })).status).toBe(403);
@@ -100,7 +100,24 @@ describe("updates", () => {
 
   it("validates the version and the channel before it calls the update service", async () => {
     const cookie = await adminCookie();
-    for (const version of ["latest", "0.2", "0.2.1-rc.1", "0.2.1; rm -rf /", "sha256:ABCDEF012345", ""]) {
+    for (const body of [{ channel: "preview" }, { channel: "main" }])
+      expect((await request("POST", "/api/v1/updates/channel", { cookie, body })).status).toBe(422);
+    for (const body of [
+      { version: "0.2.1-main.3", source: "unstable", digest: "sha256:" + "a".repeat(64) },
+      { version: "0.2.1", source: "main" },
+      { version: "0.2.1-rc.3", source: "unstable", digest: "sha256:123" },
+    ])
+      expect((await request("POST", "/api/v1/updates/install", { cookie, body })).status).toBe(422);
+    for (const version of [
+      "0.2.1-preview.3",
+      "0.2.1-main.3",
+      "latest",
+      "0.2",
+      "0.2.1-rc.1",
+      "0.2.1; rm -rf /",
+      "sha256:ABCDEF012345",
+      "",
+    ]) {
       const response = await request("POST", "/api/v1/updates/install", { cookie, body: { version } });
       expect(response.status, version).toBe(422);
     }
@@ -115,7 +132,7 @@ describe("updates", () => {
       status: 202,
       body: updaterStatus({
         installing: {
-          version: "0.2.1-preview.3",
+          version: "0.2.1-main.3",
           startedAt: "2026-11-19T08:00:00.000Z",
           manual: true,
           stage: "requested",
@@ -125,15 +142,15 @@ describe("updates", () => {
     const cookie = await adminCookie();
     const response = await request("POST", "/api/v1/updates/install", {
       cookie,
-      body: { version: "0.2.1-preview.3" },
+      body: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64) },
     });
     expect(response.status).toBe(202);
-    expect(response.body.updater.installing.version).toBe("0.2.1-preview.3");
+    expect(response.body.updater.installing.version).toBe("0.2.1-main.3");
     expect(updater.calls).toEqual([
       {
         method: "POST",
         path: "/v1/install",
-        body: { version: "0.2.1-preview.3" },
+        body: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64) },
         authorization: `Bearer ${TOKEN}`,
       },
     ]);
@@ -144,26 +161,26 @@ describe("updates", () => {
     expect(entry).toMatchObject({
       category: "security",
       entityType: "updates",
-      changes: { version: "0.2.1-preview.3", from: "0.2.0" },
+      changes: { version: "0.2.1-main.3", source: "main", digest: "sha256:" + "a".repeat(64), from: "0.2.0" },
     });
   });
 
   it("checks and switches the channel, and records the switch in the audit log", async () => {
     const cookie = await adminCookie();
     expect((await request("POST", "/api/v1/updates/check", { cookie, body: {} })).status).toBe(200);
-    updater.respond(() => ({ body: updaterStatus({ channel: "preview", cooldown: null }) }));
+    updater.respond(() => ({ body: updaterStatus({ channel: "stable", cooldown: null }) }));
     const channel = await request("POST", "/api/v1/updates/channel", {
       cookie,
-      body: { channel: "preview" },
+      body: { channel: "stable" },
     });
     expect(channel.status).toBe(200);
-    expect(channel.body.updater.channel).toBe("preview");
+    expect(channel.body.updater.channel).toBe("stable");
     expect(updater.calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       { method: "POST", path: "/v1/check", body: null },
-      { method: "POST", path: "/v1/channel", body: { channel: "preview" } },
+      { method: "POST", path: "/v1/channel", body: { channel: "stable" } },
     ]);
     const [entry] = await updateAudit();
-    expect(entry).toMatchObject({ action: "update.channel_changed", changes: { channel: "preview" } });
+    expect(entry).toMatchObject({ action: "update.channel_changed", changes: { channel: "stable" } });
   });
 
   it("records nothing the update service refused", async () => {
@@ -178,7 +195,7 @@ describe("updates", () => {
     expect(install.body.error).toBe("0.2.1 is being installed.");
     const channel = await request("POST", "/api/v1/updates/channel", {
       cookie,
-      body: { channel: "preview" },
+      body: { channel: "stable" },
     });
     expect(channel.status).toBe(409);
     expect(await updateAudit()).toHaveLength(0);
