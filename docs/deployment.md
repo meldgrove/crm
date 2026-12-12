@@ -484,10 +484,24 @@ again once the app's folder has updater 0.2.2 or later (`git pull`): its
 deploy script then pulls the agent's image with each update. Without it:
 `docker compose pull backup-agent && docker compose up -d`.
 
-To restore, take `db.dump` out of the snapshot as the
-[agent's guide](https://github.com/meldgrove/backup-agent#restore) shows, then
-restore it as [By hand](#by-hand) describes: stop `app`, restore into an empty
-database, and run the migrations.
+Run a full backup after setup. The agent's check only dumps the schema.
+Graphile Worker's private queues use row-level security. A separate reader
+can pass the check yet fail to dump those tables. Use an account that can
+read the entire CRM database. Check for a successful run without warnings.
+
+Follow the [restore guide](https://github.com/meldgrove/backups/blob/main/docs/restore.md)
+in a clean, isolated installation. Recover `db.dump` and retrieve the
+matching keys and OIDC settings separately. Start just the web process
+with the image's `web` command. The default `app` service also starts jobs.
+Block outgoing mail, webhooks, the updater and external account access.
+
+Verify fresh sign-in and the owner of a private contact. Check that another
+user without access cannot read it. Confirm that encrypted settings are
+readable without sending test mail. Invalidate old sessions, reconcile
+revoked grants and review queued jobs before reconnecting. Repeat the
+[recovery drill](https://github.com/meldgrove/backups/blob/main/docs/recovery-drill.md)
+after changes to storage, keys or the schema. Record versions, row counts,
+restore time and snapshot age without secret values.
 
 ### By hand
 
