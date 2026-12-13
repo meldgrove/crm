@@ -169,7 +169,7 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t crm:ci .
+      - run: docker build --build-arg APP_VERSION=1.0.0 --label org.opencontainers.image.version=1.0.0 -t crm:ci .
       - name: The image runs as a non-root user
         run: test "$(docker run --rm --entrypoint id crm:ci -u)" = "1000"
       # Through the entrypoint, and as `cli` on the PATH of a running container.
@@ -183,3 +183,12 @@ jobs:
           run --entrypoint cli crm:ci settings list | grep "^system-email .*not set"
           echo '{"smtpUrl": "smtp://mail.example.org:587"}' | run crm:ci cli settings apply system-email
           run crm:ci cli settings list | grep -q "smtp://mail.example.org:587"
+      - name: Get the guided installation test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: meldgrove/updater
+          ref: ea0a12917bc0302d9cfaee9ab1cd51998be937e1
+          path: .ci-updater
+          persist-credentials: false
+      - name: Install on a fresh server and repair a disabled updater
+        run: sudo python3 .ci-updater/test/guided.py crm crm:ci
