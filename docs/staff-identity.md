@@ -1,10 +1,99 @@
 # Staff sign-in and migration
 
-New installations require OpenID Connect (OIDC). Staff sign-in stays closed
+Each installation uses one OpenID Connect (OIDC) provider. Choose Meldgrove IAM
+passkeys or an external provider. Existing installations keep their current
+provider. Staff sign-in stays closed
 until the operator maps an administrator. Public pages, public forms and
 integration keys do not use staff sign-in.
 
-## Provider
+## Meldgrove IAM passkeys
+
+Use this option on a fresh CRM database. An IAM superadmin registers CRM as
+a confidential Meldgrove client. Enable the authorization code flow with S256
+PKCE, `client_secret_post`, RS256 and the scopes `openid profile email groups`.
+Approve the groups CRM needs. Register these exact addresses.
+
+- Callback — `<APP_URL>/api/auth/callback/oidc`
+- Back-channel logout — `<APP_URL>/api/auth/backchannel-logout`
+- After logout — `<APP_URL>/login`
+
+Use the stable **login** origin as issuer, with no trailing slash or path.
+Set the following in the web, worker and operator environments. HTTPS is
+required in production. Keep the secret in the private environment file.
+
+```sh
+IAM_NATIVE=1
+OIDC_ISSUER=https://login.example.org
+OIDC_CLIENT_ID=crm
+OIDC_CLIENT_SECRET=<from IAM>
+OIDC_PROVIDER_NAME="Meldgrove IAM"
+```
+
+An IAM superadmin enables protected recovery before CRM grants admin or
+superadmin rights. CRM checks that protection at sign-in and renewal.
+Verify the first administrator's exact subject for the CRM client in IAM.
+Save a private `mapping.json` with that subject and the approved group names.
+Use [Review and apply](#review-and-apply) below.
+
+```json
+{
+  "policy": {
+    "issuer": "https://login.example.org",
+    "clientId": "crm",
+    "mode": "groups",
+    "native": true,
+    "claim": "groups",
+    "roles": [{ "group": "crm-staff", "role": "member" }],
+    "teams": [],
+    "maxAgeSeconds": 600
+  },
+  "bootstrap": {
+    "name": "First administrator",
+    "email": "admin@example.org",
+    "subject": "4982",
+    "superadmin": true
+  },
+  "links": []
+}
+```
+
+An active person with an approved group gets a CRM account on first sign-in.
+The highest matching ordinary role wins, from viewer to member to manager.
+Use the team rules below to map groups to existing CRM team IDs. A matching
+email or an existing subject assignment blocks automatic creation. Match
+existing invitations explicitly during a reviewed mapping. A disabled CRM
+account stays disabled.
+
+An administrator role is an explicit CRM assignment. The operator can add
+`"superadmin": true` only to the bootstrap account or an existing local
+administrator's entry in `links`. Neither role can come from an IAM group.
+Both require an active IAM account with access to this client. For a mapping
+change, use `cli staff status` to review IDs and subjects, replace
+`bootstrap` with entries in `links`, and list any excluded IDs in
+`unassigned`. Keep the native flag on the policy and in the environment.
+A mismatch closes sign-in. CRM credentials provide no fallback.
+
+CRM checks the signed subject, groups, session ID and access revision with
+IAM at login. It checks again on use after `maxAgeSeconds` (60–600 seconds),
+including for Hub grants, renewals and the app switcher. A failed check
+cannot extend access. Changed groups or revision require a new sign-in.
+The absolute browser limit is 12 hours from the passkey verification.
+Changes to access, integrations and security settings, full exports and
+sensitive privacy actions require verification within five minutes.
+Choose **Verify identity**, complete the passkey prompt in the new tab,
+then return and retry the action.
+
+**Sign out** ends CRM and asks IAM to sign out the connected apps in this
+browser. Other devices keep their sessions. A signed notification for a
+person without a browser session ID revokes all that person's CRM sessions
+and Hub grants. Independent API and MCP integration keys stay separate.
+If IAM is unavailable, CRM can still sign out locally. Shared logout requires
+the browser to reach IAM.
+
+## External provider
+
+Leave `IAM_NATIVE` unset or set it to `0`. The external provider, group
+roles, migration and token expiry rules below apply in this mode.
 
 Register a confidential web client with authorization code flow, PKCE
 (S256), an HTTPS issuer, signed ID tokens and the redirect URI
@@ -25,7 +114,7 @@ an audience of the token. Account links use the provider's subject (`sub`)
 for this client. Email addresses are only a review aid. A matching email,
 a valid invitation or an administrator group alone never creates access.
 
-## First administrator
+## First administrator with an external provider
 
 Verify the administrator's subject at the provider. Store this mapping
 privately as `mapping.json`. Keep the client secret out of it.
@@ -166,7 +255,7 @@ security audit log.
 
 ## Expiry and recovery
 
-Sign in again when the ID token expires or `maxAgeSeconds` (60–3600)
+With an external provider, sign in again when the ID token expires or `maxAgeSeconds` (60–3600)
 elapses since token issuance, whichever happens first. An outage prevents
 new sign-ins. Sessions and personal Hub grants cannot use expired directory
 data, including during token refresh. A fresh token with a missing group

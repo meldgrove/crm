@@ -1,5 +1,5 @@
 import { and, eq, type SQL } from "drizzle-orm";
-import { configured } from "./auth/staff";
+import { configured, staffAccess } from "./auth/staff";
 import { getDb } from "./db/client";
 import { staffLinks, staffPolicies, users } from "./db/schema";
 
@@ -18,9 +18,9 @@ async function admission(where: SQL) {
   const { policy, link } = row;
   let role = link.superadmin && row.role === "admin" ? "superadmin" : row.role;
   if (policy.mode === "groups") {
-    if (!link.directoryRole || !link.memberships || !link.validUntil || link.validUntil <= new Date())
-      return null;
-    role = link.directoryRole;
+    const access = await staffAccess(getDb(), link.userId, row.role);
+    if (!access?.role || access.revision !== link.revision) return null;
+    role = access.role;
   }
   return { identity: { issuer: policy.issuer, subject: link.subject }, role };
 }

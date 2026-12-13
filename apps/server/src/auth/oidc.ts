@@ -1,13 +1,14 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
-import { setSessionCookie } from "better-auth/cookies";
+import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import * as oidc from "openid-client";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
-import { randomToken, sha256 } from "../core/crypto";
+import { decryptSecret, encryptSecret, randomToken, sha256 } from "../core/crypto";
 import { getDb } from "../db/client";
 import { sessions, staffLinks, staffPolicies, verifications } from "../db/schema";
+import { signedOut } from "./native";
 import { activePolicy, configured, confirmStaffIdentity } from "./staff";
 
 const CALLBACK = "/api/auth/callback/oidc";
@@ -24,25 +25,41 @@ const pending = z.object({
   verifier: z.string(),
   nonce: z.string(),
   redirect: z.string(),
+  freshUserId: z.uuid().optional(),
 });
 
-async function provider() {
+export async function provider() {
   const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = config();
   if (!OIDC_ISSUER || !OIDC_CLIENT_ID || !OIDC_CLIENT_SECRET) throw new Error("Missing provider");
   const issuer = new URL(OIDC_ISSUER);
   const local = issuer.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(issuer.hostname);
-  const client = await oidc.discovery(issuer, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, undefined, {
+  const registration = config().IAM_NATIVE
+    ? { client_secret: OIDC_CLIENT_SECRET, id_token_signed_response_alg: "RS256" }
+    : OIDC_CLIENT_SECRET;
+  const client = await oidc.discovery(issuer, OIDC_CLIENT_ID, registration, undefined, {
     execute: [...(local ? [oidc.allowInsecureRequests] : []), oidc.enableNonRepudiationChecks],
     timeout: 10,
   });
   const metadata = client.serverMetadata();
   if (metadata.issuer !== OIDC_ISSUER || !metadata.jwks_uri) throw new Error("Unexpected provider");
+  if (config().IAM_NATIVE) {
+    for (const endpoint of [
+      metadata.authorization_endpoint,
+      metadata.token_endpoint,
+      metadata.jwks_uri,
+      metadata.end_session_endpoint,
+    ]) {
+      const url = endpoint && URL.parse(endpoint);
+      if (!url || url.origin !== issuer.origin || url.username || url.password || url.hash)
+        throw new Error("Unexpected native endpoint");
+    }
+  }
   return client;
 }
 
 // The browser holds a random binding. The PKCE verifier and nonce never
 // leave the server. Consume a pending login once, before exchanging its code.
-async function start(callbackURL: string) {
+async function start(callbackURL: string, freshUserId?: string) {
   const db = getDb();
   const current = await activePolicy(db);
   if (!current || !configured(current.policy)) return null;
@@ -64,6 +81,7 @@ async function start(callbackURL: string) {
   const url = oidc.buildAuthorizationUrl(client, {
     redirect_uri: APP_URL + CALLBACK,
     scope: OIDC_SCOPES,
+    ...(freshUserId ? { prompt: "login", max_age: "0" } : {}),
     state,
     nonce,
     code_challenge_method: "S256",
@@ -73,7 +91,7 @@ async function start(callbackURL: string) {
   await db.delete(verifications).where(lte(verifications.expiresAt, new Date()));
   await db.insert(verifications).values({
     identifier: "staff-oidc:" + sha256(state + "." + binding),
-    value: JSON.stringify({ revision: current.id, nonce, verifier, redirect: redirect.href }),
+    value: JSON.stringify({ revision: current.id, nonce, verifier, freshUserId, redirect: redirect.href }),
     expiresAt: new Date(Date.now() + lifetime * 1000),
   });
   return { binding, url: url.href };
@@ -95,7 +113,7 @@ async function complete(request: Request, binding: string) {
     )
     .returning();
   if (!saved) return null;
-  const { revision, nonce, verifier, redirect } = pending.parse(JSON.parse(saved.value));
+  const { revision, nonce, verifier, redirect, freshUserId } = pending.parse(JSON.parse(saved.value));
   const current = await activePolicy(db);
   if (!current || revision !== current.id || !configured(current.policy)) return null;
   const client = await provider();
@@ -112,25 +130,82 @@ async function complete(request: Request, binding: string) {
       claims.azp !== config().OIDC_CLIENT_ID)
   )
     return null;
-  const account = await db.transaction((tx) => confirmStaffIdentity(tx, revision, claims));
-  return account ? { ...account, revision, redirect } : null;
+  const logoutUrl =
+    config().IAM_NATIVE && tokens.id_token
+      ? encryptSecret(
+          oidc.buildEndSessionUrl(client, {
+            id_token_hint: tokens.id_token,
+            post_logout_redirect_uri: config().APP_URL + "/login",
+          }).href,
+        )
+      : null;
+  const account = await db.transaction((tx) => confirmStaffIdentity(tx, revision, claims, freshUserId));
+  return account ? { ...account, revision, redirect, logoutUrl } : null;
 }
 
 // Keep Better Auth's own session and cookie implementation. No account
-// linking, email lookup, password fallback or provider tokens are involved.
+// linking or password fallback. Only native sessions retain an encrypted logout hint.
 export const staffOIDC = {
   id: "staff-oidc",
   endpoints: {
+    endNativeLogin: createAuthEndpoint(
+      "/staff-oidc/sign-out",
+      { method: "POST", requireHeaders: true },
+      async (ctx) => {
+        if (!config().IAM_NATIVE) throw new APIError("FORBIDDEN");
+        const token = await ctx.getSignedCookie(
+          ctx.context.authCookies.sessionToken.name,
+          ctx.context.secret,
+        );
+        const [ended] = token
+          ? await getDb()
+              .delete(sessions)
+              .where(eq(sessions.token, token))
+              .returning({ logout: sessions.nativeLogoutUrl })
+          : [];
+        deleteSessionCookie(ctx);
+        const url = ended?.logout ? decryptSecret(ended.logout) : undefined;
+        return ctx.json({ success: true, url, redirect: false });
+      },
+    ),
     startStaffLogin: createAuthEndpoint(
       "/staff-oidc/start",
       {
         method: "POST",
-        body: z.object({ provider: z.literal("oidc"), callbackURL: z.string().max(2048).default("/") }),
+        metadata: { allowedMediaTypes: ["application/json", "application/x-www-form-urlencoded"] },
+        requireHeaders: true,
+        body: z.object({
+          provider: z.literal("oidc"),
+          fresh: z.literal("1").optional(),
+          callbackURL: z.string().max(2048).default("/"),
+        }),
       },
       async (ctx) => {
-        const login = await start(ctx.body.callbackURL).catch(() => null);
+        let freshUserId: string | undefined;
+        if (
+          ctx.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded") &&
+          (!ctx.body.fresh || ctx.headers.get("origin") !== config().APP_URL)
+        )
+          throw new APIError("FORBIDDEN");
+        if (ctx.body.fresh) {
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          const [current] =
+            token && config().IAM_NATIVE
+              ? await getDb()
+                  .select({ userId: sessions.userId, sid: sessions.nativeSid })
+                  .from(sessions)
+                  .where(and(eq(sessions.token, token), gt(sessions.expiresAt, new Date())))
+              : [];
+          if (!current?.sid) throw new APIError("FORBIDDEN");
+          freshUserId = current.userId;
+        }
+        const login = await start(ctx.body.callbackURL, freshUserId).catch(() => null);
         if (!login) throw new APIError("FORBIDDEN", { message: "Single sign-on is unavailable." });
         ctx.setCookie(STATE_COOKIE, login.binding, { ...cookieOptions(), maxAge: lifetime });
+        if (freshUserId) throw ctx.redirect(login.url);
         return ctx.json({ url: login.url, redirect: true });
       },
     ),
@@ -149,28 +224,38 @@ export const staffOIDC = {
         if (!session) throw denied();
         // A concurrent deactivation or group denial between token verification
         // and session creation must not leave a usable session behind.
-        const [bound] = await getDb()
-          .update(sessions)
-          .set({ staffRevision: login.revision, expiresAt: login.validUntil })
-          .from(staffPolicies)
-          .innerJoin(staffLinks, eq(staffLinks.revision, staffPolicies.id))
-          .where(
-            and(
-              eq(sessions.id, session.id),
-              eq(sessions.userId, user.id),
-              eq(staffPolicies.id, login.revision),
-              eq(staffPolicies.active, true),
-              eq(staffLinks.userId, user.id),
-              eq(staffLinks.validUntil, login.validUntil),
-              gt(staffLinks.validUntil, new Date()),
-            ),
-          )
-          .returning({ id: sessions.id });
+        const [bound] = await getDb().transaction(async (tx) => {
+          if (login.native && (await signedOut(tx, login.native.sid, login.native.sub))) return [];
+          return tx
+            .update(sessions)
+            .set({
+              staffRevision: login.revision,
+              expiresAt: login.expiresAt,
+              nativeSid: login.native?.sid,
+              nativeValidUntil: login.native ? login.validUntil : null,
+              nativeLogoutUrl: login.logoutUrl,
+            })
+            .from(staffPolicies)
+            .innerJoin(staffLinks, eq(staffLinks.revision, staffPolicies.id))
+            .where(
+              and(
+                eq(sessions.id, session.id),
+                eq(sessions.userId, user.id),
+                eq(staffPolicies.id, login.revision),
+                eq(staffPolicies.active, true),
+                eq(staffLinks.userId, user.id),
+                eq(staffLinks.validUntil, login.validUntil),
+                login.native ? eq(staffLinks.nativeRevision, login.native.mg_rev) : undefined,
+                gt(staffLinks.validUntil, new Date()),
+              ),
+            )
+            .returning({ id: sessions.id });
+        });
         if (!bound) {
           await getDb().delete(sessions).where(eq(sessions.id, session.id));
           throw denied();
         }
-        await setSessionCookie(ctx, { session: { ...session, expiresAt: login.validUntil }, user });
+        await setSessionCookie(ctx, { session: { ...session, expiresAt: login.expiresAt }, user });
         throw ctx.redirect(login.redirect);
       },
     ),

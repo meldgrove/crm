@@ -32,7 +32,7 @@ export async function loadUserPrincipal(
     .from(users)
     .where(eq(users.id, userId));
   if (!user?.isActive) return null;
-  const access = await staffAccess(db, userId, user.role);
+  const access = await staffAccess(db, userId, user.role, sessionId);
   if (!access || (sessionId && access.revision !== (staffRevision ?? null))) return null;
   const memberships =
     access.memberships ??
@@ -73,7 +73,7 @@ export async function resolvePrincipal(
   headers: Headers,
 ): Promise<
   | { principal: Principal; via: "api_key" }
-  | { principal: UserPrincipal; via: "session"; twoFactorEnrollmentRequired: boolean }
+  | { principal: UserPrincipal; via: "session"; twoFactorEnrollmentRequired: boolean; expiresAt: Date }
   | null
 > {
   const token = bearerToken(headers);
@@ -92,6 +92,7 @@ export async function resolvePrincipal(
   const [live] = await db
     .select({
       staffRevision: sessions.staffRevision,
+      expiresAt: sessions.expiresAt,
       twoFactorEnabled: users.twoFactorEnabled,
       hasPassword: hasPasswordAccount,
     })
@@ -107,5 +108,5 @@ export async function resolvePrincipal(
     !live.twoFactorEnabled &&
     live.hasPassword &&
     (await getSetting(db, "requireTwoFactor"));
-  return { principal, via: "session", twoFactorEnrollmentRequired };
+  return { principal, via: "session", twoFactorEnrollmentRequired, expiresAt: live.expiresAt };
 }

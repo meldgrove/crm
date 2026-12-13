@@ -419,7 +419,9 @@ your SMTP server. Logging received mail relies on DKIM too. Details:
 
 ## Single sign-on
 
-New installations require OpenID Connect for staff. Register the callback
+Choose [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys) for
+a fresh installation or connect directly to an external OpenID Connect
+provider. Keep existing installations on their provider. Register the callback
 `<APP_URL>/api/auth/callback/oidc`, configure the provider and review the
 account mapping with the operator command. Follow
 [Staff sign-in and migration](staff-identity.md) before upgrading an

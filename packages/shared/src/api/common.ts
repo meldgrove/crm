@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   "bad_request",
   "validation_error",
   "unauthorized",
+  "reauth_required",
   "forbidden",
   "not_found",
   "conflict",

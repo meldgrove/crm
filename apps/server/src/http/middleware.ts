@@ -6,6 +6,7 @@ import { getDb } from "../db/client";
 import { bearerToken, resolvePrincipal } from "../auth/resolve";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
+import { freshSeconds, nativeSessionSeconds } from "../auth/native";
 import { AppError } from "./errors";
 
 export const requestId: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -35,9 +36,50 @@ export const requestLog: MiddlewareHandler<AppEnv> = async (c, next) => {
   );
 };
 
+// Limit the challenge to security-sensitive actions. Business records and
+// administrative reads remain usable throughout the ordinary session.
+const sensitiveWrites = new Set([
+  "users",
+  "teams",
+  "sharing",
+  "api-keys",
+  "webhooks",
+  "settings",
+  "email-accounts",
+  "system-email",
+  "switcher",
+  "hubspot",
+  "exports",
+]);
+
+function requiresFreshLogin(path: string) {
+  const [, api, version, area, action, part, operation] = path.split("/");
+  if (api !== "api" || version !== "v1" || !area) return false;
+  return (
+    sensitiveWrites.has(area) ||
+    (area === "updates" && (action === "install" || action === "channel")) ||
+    (area === "attendance" && action === "settings") ||
+    (area === "me" && action === "hub" && part === "consent") ||
+    (area === "metadata" && part === "field-permissions") ||
+    (area === "contacts" && part === "privacy" && (operation === "erase" || operation === "export"))
+  );
+}
+
 /** Resolves the principal (API key or session) for every API request. */
 export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
   const resolved = await resolvePrincipal(getDb(), c.req.raw.headers);
+  if (
+    config().IAM_NATIVE &&
+    resolved?.via === "session" &&
+    !SAFE_METHODS.has(c.req.method) &&
+    requiresFreshLogin(c.req.path)
+  ) {
+    // Native expiry is fixed to auth_time + 12h, never the ID token issue time.
+    const signedInAt = resolved.expiresAt.getTime() - nativeSessionSeconds * 1000;
+    if (signedInAt + freshSeconds * 1000 <= Date.now()) {
+      throw new AppError(403, "reauth_required", "Verify your identity with IAM and try again.");
+    }
+  }
   c.set("principal", resolved?.principal ?? null);
   c.set("authVia", resolved?.via ?? null);
   c.set("twoFactorEnrollmentRequired", resolved?.via === "session" && resolved.twoFactorEnrollmentRequired);

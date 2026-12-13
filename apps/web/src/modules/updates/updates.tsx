@@ -1,8 +1,9 @@
+import { updateTransport } from "@/lib/update-transport";
 import type { ReactNode } from "react";
 import { UpdateButton, UpdatesProvider } from "@meldgrove/ui/updates";
 import { DATE_LOCALE } from "@crm/shared/format";
 import { useHasRole, useMe } from "@/hooks/use-me";
-import { apiUrl, sessionEnded } from "@/lib/api";
+import { sessionEnded } from "@/lib/api";
 
 /** The deployment guide's section for admins without an update service. */
 const DEPLOYMENT_GUIDE = "https://github.com/meldgrove/crm/blob/main/docs/deployment.md#automatic-updates";
@@ -20,7 +21,7 @@ export function AdminUpdates({ children }: { children: ReactNode }) {
       appName="Meldgrove CRM"
       // The Compose project of a server set up as in docs/deployment.md (/srv/crm).
       project="crm"
-      url={apiUrl("/updates")}
+      transport={updateTransport}
       guideUrl={DEPLOYMENT_GUIDE}
       // Dates in the person's date format and time zone, as everywhere in the app.
       dateLocale={DATE_LOCALE[me.preferences.dateFormat]}

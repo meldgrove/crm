@@ -1,5 +1,9 @@
 import type { ApiError as ApiErrorBody } from "@crm/shared/api/common";
 
+export function verifyPasskey() {
+  window.dispatchEvent(new Event("crm:verify"));
+}
+
 /** An error response of the API, with its status, code and field messages. */
 export class ApiError extends Error {
   constructor(
@@ -10,6 +14,7 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = "ApiError";
+    if (code === "reauth_required") verifyPasskey();
   }
 }
 
