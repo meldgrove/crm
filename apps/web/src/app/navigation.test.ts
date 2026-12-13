@@ -27,7 +27,7 @@ describe("NAVIGATION", () => {
   });
 
   it("gives administration pages no shortcuts", () => {
-    const admin = NAVIGATION.find((group) => group.key === "admin")!;
+    const admin = NAVIGATION.find((group) => group.admin)!;
     expect(admin.minRole).toBe("admin");
     expect(admin.items.every((item) => !item.shortcut)).toBe(true);
   });

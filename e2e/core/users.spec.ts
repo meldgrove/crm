@@ -9,10 +9,10 @@ test.describe("administration of people", () => {
   }) => {
     const { page: admin } = await newSession();
     await invitePerson(page, admin, { name: unique("Alex Admin"), role: "Administrator" });
-    await admin.goto("/admin/users");
+    await admin.getByRole("link", { name: "Open the administration" }).click();
     await expect(admin.getByRole("button", { name: "Invite person" })).toBeVisible();
     await expect(admin.getByRole("button", { name: "Avery Admin" })).toBeDisabled();
-    const nav = admin.getByRole("navigation", { name: "Main" });
+    const nav = admin.getByRole("navigation", { name: "Administration" });
     for (const name of ["Webhooks", "Audit log", "API keys", "Email accounts"]) {
       await expect(nav.getByRole("link", { name })).toHaveCount(0);
     }
@@ -60,7 +60,7 @@ test.describe("administration of people", () => {
     await asMember.goto("/contacts");
     await expect(asMember.getByRole("link", { name: "New contact" }).first()).toBeVisible();
     await expect(asMember.getByRole("link", { name: contact.name })).toBeVisible();
-    await expect(asMember.getByRole("link", { name: "Users" })).toHaveCount(0);
+    await expect(asMember.getByRole("link", { name: "Open the administration" })).toHaveCount(0);
     await asMember.goto(`/contacts/${contact.id}`);
     await expect(asMember.getByRole("link", { name: /^Edit/ })).toBeVisible();
 

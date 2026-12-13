@@ -43,7 +43,7 @@ function Frame() {
   const tRecord = useT(recordMessages);
   const tRole = useT(roleMessages);
   const router = useRouter();
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const { pathname, href } = useRouterState({ select: (state) => state.location });
   const [theme, setTheme] = useSavedTheme();
 
   // Each group and item from its role up; the server checks access too.
@@ -55,7 +55,8 @@ function Frame() {
   const itemLabel = (key: NavKey) =>
     t(key === "emailAccounts" && me.user.role !== "superadmin" ? "suppressions" : key);
   const nav: NavGroup[] = groups.map((group) => ({
-    label: t(group.key),
+    admin: group.admin,
+    label: group.key ? t(group.key) : undefined,
     items: group.items.map((item) => ({
       label: itemLabel(item.key),
       href: item.to,
@@ -88,7 +89,7 @@ function Frame() {
       applications={applications}
       app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
       nav={nav}
-      pathname={pathname}
+      pathname={href}
       link={AppLink}
       navigate={(href) => void router.navigate({ href })}
       user={{ name: me.user.name, email: me.user.email, detail: tRole(me.user.role), image: me.user.image }}
