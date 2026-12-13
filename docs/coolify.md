@@ -27,7 +27,7 @@ variable is described in [Configuration](configuration.md).
    Coolify's proxy must do what
    [Reverse proxy and HTTPS](deployment.md#reverse-proxy-and-https) lists.
 4. **Environment variables** of the resource: `CRM_VERSION` (a series such
-   as `0.1`, or `preview`; see [Automatic updates](#automatic-updates)),
+   as `0.1`; see [Automatic updates](#automatic-updates)),
    `APP_URL` (the domain), `DATABASE_URL` (the database's internal URL),
    `AUTH_SECRET` and `ENCRYPTION_KEY`, and `DEFAULT_TIME_ZONE`. Generate `AUTH_SECRET` and `ENCRYPTION_KEY` as
    described in
@@ -78,16 +78,14 @@ image.
 
 ## Automatic updates
 
-Coolify pulls the images whenever it deploys. The tag in `CRM_VERSION`
-decides what installs, so the channel setting in the CRM is locked:
+With a deploy hook, superadmins can choose **Stable** or **Manual only**
+in **Updates**. The hook redeploys the configured tag. It cannot pin a
+specific Unstable or main image. Manual only stops automatic calls to the
+hook and keeps the in-app install button available. Disable other automatic
+redeployments. A separate deployment can still pull a newer image.
 
-- a series such as `0.2` (from 1.0.0 the major version, such as `1`):
-  every release of that series. A release with upgrade steps starts the next
-  series; moving to it is an [upgrade](#upgrades) by hand;
-- `latest`: every release. A release with upgrade steps then installs
-  before anyone has taken them; watch the releases on GitHub (Watch →
-  Custom → Releases) and take the steps right away;
-- `preview`: the Preview channel.
+Set `CRM_VERSION` to a Stable series. Review the [upgrade steps](#upgrades)
+before moving to a new series. The old `preview` tag stays frozen.
 
 Schedule backups first: migrations run without anyone watching. While the
 image is private, also set `UPDATE_REGISTRY_USERNAME` and
@@ -114,13 +112,12 @@ the CRM's Docker network. **Administration → Settings → Updates** warns
 while the token is missing (updater 0.2.4 and later).
 
 1. Make sure that `CRM_VERSION` gives the release that brings
-   `UPDATER_TOKEN` or a newer one: a series or `latest` that contains it, or
-   `preview`. Coolify reads `compose.coolify.yaml` from `stable`, so the
-   updater asks for the token at once, and an older CRM sends none: its
+   `UPDATER_TOKEN` or a newer one. Coolify reads `compose.coolify.yaml` from
+   `stable`, so the updater asks for the token at once. An older CRM sends none: its
    update button would stop working. If `CRM_VERSION` names an older series
    or version, [upgrade](#upgrades) first.
 2. In the resource's environment variables, set `UPDATER_TOKEN` to the
    output of `openssl rand -hex 32`, then redeploy. Each deploy pulls the
-   CRM and the newest updater 0.2.
+   CRM and the configured updater.
 
 The warning in the settings then goes away.

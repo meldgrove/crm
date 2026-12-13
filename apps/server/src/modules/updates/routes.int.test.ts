@@ -103,7 +103,7 @@ describe("updates", () => {
 
   it("validates the version and the channel before it calls the update service", async () => {
     const cookie = await adminCookie();
-    for (const body of [{ channel: "preview" }, { channel: "main" }])
+    for (const body of [{ channel: "preview" }, { channel: "main", version: "0.2.1" }])
       expect((await request("POST", "/api/v1/updates/channel", { cookie, body })).status).toBe(422);
     for (const body of [
       { version: "0.2.1-main.3", source: "unstable", digest: "sha256:" + "a".repeat(64) },
@@ -168,22 +168,31 @@ describe("updates", () => {
     });
   });
 
-  it("checks and switches the channel, and records the switch in the audit log", async () => {
+  it("checks for updates", async () => {
     const cookie = await adminCookie();
     expect((await request("POST", "/api/v1/updates/check", { cookie, body: {} })).status).toBe(200);
-    updater.respond(() => ({ body: updaterStatus({ channel: "stable", cooldown: null }) }));
-    const channel = await request("POST", "/api/v1/updates/channel", {
-      cookie,
-      body: { channel: "stable" },
-    });
-    expect(channel.status).toBe(200);
-    expect(channel.body.updater.channel).toBe("stable");
-    expect(updater.calls.map(({ method, path, body }) => ({ method, path, body }))).toEqual([
-      { method: "POST", path: "/v1/check", body: null },
-      { method: "POST", path: "/v1/channel", body: { channel: "stable" } },
+    expect(updater.calls).toEqual([
+      { method: "POST", path: "/v1/check", body: null, authorization: `Bearer ${TOKEN}` },
     ]);
-    const [entry] = await updateAudit();
-    expect(entry).toMatchObject({ action: "update.channel_changed", changes: { channel: "stable" } });
+  });
+
+  const channels = ["stable", "unstable", "main", "manual"] as const;
+  it.each(channels)("saves and audits the %s update mode", async (channel) => {
+    const cookie = await adminCookie();
+    const status = updaterStatus({
+      channels: [...channels],
+      channel,
+      automatic: channel !== "manual",
+      available: null,
+    });
+    updater.respond(() => ({ body: status }));
+    const response = await request("POST", "/api/v1/updates/channel", { cookie, body: { channel } });
+    expect(response.status).toBe(200);
+    expect(response.body.updater).toEqual(status);
+    expect(updater.calls).toEqual([
+      { method: "POST", path: "/v1/channel", body: { channel }, authorization: `Bearer ${TOKEN}` },
+    ]);
+    expect(await updateAudit()).toMatchObject([{ action: "update.channel_changed", changes: { channel } }]);
   });
 
   it("records nothing the update service refused", async () => {

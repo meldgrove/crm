@@ -582,37 +582,41 @@ build yourself need `docker build --pull` regularly instead.
 
 `compose.yaml` includes the `updater` service of
 [Meldgrove Updater](https://github.com/meldgrove/updater). Once an hour it
-checks for new versions, installs them, and tells administrators about them
+checks for new versions, installs them, and tells superadmins about them
 in the CRM. Until the [host setup](#setup-on-the-server) runs, it installs
 nothing, but the CRM still shows new releases.
 
-Only **Stable** supports automatic installation. With a compatible updater
-and a refreshed host setup, administrators can confirm a single **Unstable**
-release candidate or the checked build of the current **main** commit.
-Both may contain untested features. The confirmation pins the version
-and image digest. Neither changes automatic updates. An unavailable build
-or unsupported host cannot be selected. Keep automation off if required.
-Never downgrade a migrated database.
+A superadmin selects one mode for the installation in **Updates**.
 
-Set `UPDATER_VERSION` in the Compose environment to select the updater
-image tag. Both Compose files keep the previous default (`0.2`) when
-unset. That default alone does not guarantee support for one-time builds.
-Keep installs off until the updater and the Linux host setup both verify
-the selected digest. Run the host setup again from the selected updater
-image. A platform hook that follows a tag cannot install one-time builds.
+- **Stable** (default) installs final releases in the current series
+  after the configured delay (`UPDATE_COOLDOWN`, normally three days).
+- **Unstable** installs the newest eligible release candidate or final
+  release. Candidates may include experimental features.
+- **main** follows the latest verified build of the current main commit
+  for development. It may contain untested changes.
+- **Manual only** keeps checking. Each installation needs a click in the app.
 
-Before upgrading an old Preview installation, pin the installed version,
-switch to Stable and turn off hooks that follow development tags. Stable
-waits three days by default. A release that needs operator action starts
-a new series. Read its upgrade steps first.
+Unstable and main skip the delay and install at the next successful check,
+normally within an hour. All automatic modes respect `UPDATE_WINDOW` and
+`TZ`. Updates that need operator action wait for review. A one-time install
+does not change the mode. Changing modes never installs an older version.
+
+Compose defaults to [Meldgrove Updater 0.3.1](https://github.com/meldgrove/updater/releases/tag/v0.3.1).
+On an existing Linux installation, check the backup and pin the running
+image before leaving a moving tag. Update the Compose files and any
+`UPDATER_VERSION` override. Unstable and main require a host that pins
+the verified image digest. If the host lacks that support, refresh the
+[host setup](https://github.com/meldgrove/updater#debian-and-similar-systems)
+on active installations. A saved Preview setting becomes Stable. Disable
+external hooks that track development tags.
 
 **Update button.** Superadmins see an update button in the header, next
 to the notifications. It shows when an update is available, with its changes
 and release notes; a click on it checks right away. **Install now** installs
 an update at once, without waiting for the three days: the CRM restarts, and
 the page reloads when it is back. If an installation fails, the button says
-why, and the version before keeps running. With automatic updates off on
-the server, it still shows new releases, but nothing installs from the CRM.
+why, and the version before keeps running. Without a host setup or deploy
+hook, it still shows new releases, but nothing installs from the CRM.
 **Administration → Settings →
 Updates** shows the installed version, source, schedule and one-time offers. The CRM
 reaches the updater at `UPDATER_URL`, `http://updater:8080` in
@@ -629,8 +633,8 @@ updater takes only requests that carry it
 After the first automatic update, check that it arrived: the update button
 and Administration → Status show the version.
 
-A release installs three days after it came out, so that a faulty one can be
-replaced before it reaches your server. `UPDATE_COOLDOWN` changes the time:
+Stable waits three days by default. This gives time to replace a faulty
+release before it reaches the server. `UPDATE_COOLDOWN` changes the time:
 `0` installs within the hour, `7d` waits a week. Security fixes wait as well;
 choose **Install now** to install a release at once. The CRM stops for a
 moment while an update installs: `UPDATE_WINDOW`, such as `02:00-05:00` in
@@ -695,7 +699,7 @@ docker compose up -d --pull always
 ```
 
 `git pull` brings the `compose.yaml` that passes the token to both the CRM
-and `updater`; `--pull always` also brings the newest updater 0.2. The
+and `updater`; `--pull always` also brings the configured updater. The
 warning in the settings then goes away.
 
 ## Logs
