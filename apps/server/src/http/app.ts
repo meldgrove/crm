@@ -16,6 +16,8 @@ import { webApp } from "./static";
 import { getDb } from "../db/client";
 import { activePolicy } from "../auth/staff";
 import { auth } from "../auth/auth";
+import { backchannelLogout } from "../auth/logout";
+import { rateLimit } from "./rate-limit";
 import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
 import { FOLLOW_UP_SCOPE, SCOPE } from "../modules/hub/protocol";
 import { lookup, oauth } from "../modules/hub/routes";
@@ -53,7 +55,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: ["'self'"],
+        formAction: ["'self'", ...(config().IAM_NATIVE ? [config().OIDC_ISSUER!] : [])],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -103,6 +105,22 @@ export function createApp() {
 
   app.route("/", health);
 
+  if (config().IAM_NATIVE) {
+    app.post(
+      "/api/auth/backchannel-logout",
+      bodyLimit({ maxSize: 20_000 }),
+      rateLimit("iam-logout", 1200, 60),
+      async (c) => {
+        if (
+          c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !==
+          "application/x-www-form-urlencoded"
+        )
+          return c.body(null, 400);
+        const tokens = new URLSearchParams(await c.req.text()).getAll("logout_token");
+        return c.body(null, tokens.length === 1 && (await backchannelLogout(tokens[0]!)) ? 200 : 400);
+      },
+    );
+  }
   app.post("/api/auth/*", bodyLimit({ maxSize: 1024 * 1024 }));
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     // Preserve existing provider redirect URIs while routing OIDC through
@@ -110,6 +128,8 @@ export function createApp() {
     const url = new URL(c.req.raw.url);
     if (url.pathname === "/api/auth/sign-in/social" && c.req.method === "POST")
       url.pathname = "/api/auth/staff-oidc/start";
+    else if (config().IAM_NATIVE && url.pathname === "/api/auth/sign-out" && c.req.method === "POST")
+      url.pathname = "/api/auth/staff-oidc/sign-out";
     else if (url.pathname === "/api/auth/callback/oidc" && c.req.method === "GET")
       url.pathname = "/api/auth/staff-oidc/callback";
     else if (

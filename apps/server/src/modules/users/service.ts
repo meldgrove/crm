@@ -455,13 +455,13 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
     const nextActive = input.isActive ?? user.isActive;
     if (user.id === admin.id) {
       if (!nextActive) throw conflict("You can't deactivate your own account");
-      if (admin.oidc !== "groups" && !roleAtLeast(nextRole, "admin"))
+      if ((config().IAM_NATIVE || admin.oidc !== "groups") && !roleAtLeast(nextRole, "admin"))
         throw conflict("You can't remove your own administrator role");
     }
     // A group administrator must still be able to disable the former
     // local administrator, even when nobody else holds that stored role.
     if (
-      admin.oidc !== "groups" &&
+      (config().IAM_NATIVE || admin.oidc !== "groups") &&
       roleAtLeast(user.role, "admin") &&
       user.isActive &&
       (!roleAtLeast(nextRole, "admin") || !nextActive)
@@ -488,6 +488,7 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
       await audit(tx, ctx, { ...subject, action: "user.updated", changes: { name: [user.name, name] } });
     }
     if (nextRole !== user.role) {
+      if (config().IAM_NATIVE) await revokeStaffAccess(tx, id);
       await audit(tx, ctx, {
         ...subject,
         category: "security",

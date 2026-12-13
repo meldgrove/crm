@@ -8,6 +8,8 @@ import { UIProvider } from "@meldgrove/ui/i18n";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { authClient } from "@/lib/auth-client";
+import { submitLogout, verifyIdentity } from "@/lib/iam";
+import { toast } from "sonner";
 import { queryClient } from "@/lib/query";
 import { LocaleContext, useT } from "@/i18n";
 import { breadcrumbsFor, NAVIGATION, navMessages, recordOf, type NavKey } from "@/app/navigation";
@@ -78,10 +80,23 @@ function Frame() {
     recordName,
   });
 
+  useEffect(() => {
+    const verify = () => {
+      toast.info(tAccount("freshLogin"), {
+        id: "crm:verify",
+        duration: Infinity,
+        action: { label: tAccount("verify"), onClick: verifyIdentity },
+      });
+    };
+    window.addEventListener("crm:verify", verify);
+    return () => window.removeEventListener("crm:verify", verify);
+  }, [tAccount]);
+
   const signOut = async () => {
-    await authClient.signOut();
+    const result = await authClient.signOut({ disableRedirect: true });
     queryClient.clear();
-    window.location.assign("/login");
+    if (result.data?.url) submitLogout(result.data.url);
+    else window.location.assign("/login");
   };
 
   return (

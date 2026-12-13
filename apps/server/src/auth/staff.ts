@@ -1,4 +1,6 @@
-import { and, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { nativeAccess, nativeIdentity, nativeSessionSeconds, unchanged, verifyNative } from "./native";
 import { ROLES, type Role } from "@crm/shared/roles";
 import { config } from "../config";
 import type { DbOrTx, Tx } from "../db/client";
@@ -16,13 +18,14 @@ import { recordSecurityEvent } from "./security-events";
 
 export async function activePolicy(db: DbOrTx) {
   const [row] = await db.select().from(staffPolicies).where(eq(staffPolicies.active, true));
-  return row;
+  return config().IAM_NATIVE && row?.policy.mode === "migration" ? undefined : row;
 }
 
 export function configured(policy: StaffPolicy | undefined) {
   return (
     !!policy &&
     policy.mode !== "migration" &&
+    Boolean(policy.mode === "groups" && policy.native) === config().IAM_NATIVE &&
     config().oidcEnabled &&
     policy.issuer === config().OIDC_ISSUER &&
     policy.clientId === config().OIDC_CLIENT_ID
@@ -39,7 +42,7 @@ export async function signInOptions(db: DbOrTx) {
 
 // A missing revision, expired directory data or provider replacement can
 // never silently grant the account's stored local permissions.
-export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role) {
+export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role, sessionId?: string) {
   const current = await activePolicy(db);
   if (!current) return null;
   if (current.policy.mode === "migration") return { revision: null, role: null, memberships: null };
@@ -51,7 +54,7 @@ export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role) 
       and(
         eq(staffLinks.revision, current.id),
         eq(staffLinks.userId, userId),
-        gt(staffLinks.validUntil, new Date()),
+        config().IAM_NATIVE ? undefined : gt(staffLinks.validUntil, new Date()),
       ),
     );
   if (!link) return null;
@@ -62,6 +65,8 @@ export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role) 
       memberships: null,
     };
   if (!link.directoryRole || !link.memberships) return null;
+  if (current.policy.native && !(await nativeAccess(db, link, sessionId, current.policy.maxAgeSeconds)))
+    return null;
   const active = link.memberships.length
     ? await db
         .select({ id: teams.id })
@@ -89,7 +94,7 @@ function fromGroups(policy: Extract<StaffPolicy, { mode: "groups" }>, value: unk
   const groups = new Set(value);
   const roles = policy.roles.filter((rule) => groups.has(rule.group));
   const role = ROLES.findLast((r) => roles.some((rule) => rule.role === r));
-  if (!role) return null;
+  if (!role || (policy.native && (role === "admin" || role === "superadmin"))) return null;
   const memberships = new Map<string, Membership>();
   for (const { teamId, group, role } of policy.teams) {
     if (groups.has(group) && memberships.get(teamId)?.role !== "lead")
@@ -111,14 +116,61 @@ export async function revokeStaffAccess(tx: Tx, userId?: string) {
   // ordinary admins after deactivation. No access survives the expiry.
   await tx
     .update(staffLinks)
-    .set({ validUntil: null, memberships: null })
+    .set({ validUntil: null, memberships: null, nativeRevision: null, nativeGroups: null })
     .where(userId ? eq(staffLinks.userId, userId) : undefined);
   return ended.length;
 }
 
+// An exact subject is the sole link. Never merge an invitation, a historical
+// assignment, a disabled person or even a matching verified email.
+async function provision(
+  tx: Tx,
+  revision: string,
+  issuer: string,
+  subject: string,
+  claims: Record<string, unknown>,
+  role: Role,
+) {
+  const profile = z
+    .object({ name: z.string().trim().min(1).max(100), email: z.email().toLowerCase() })
+    .safeParse(claims);
+  if (!profile.success) return null;
+  const [reserved] = await tx
+    .select({ id: staffLinks.userId })
+    .from(staffLinks)
+    .innerJoin(staffPolicies, eq(staffPolicies.id, staffLinks.revision))
+    .where(and(eq(staffLinks.subject, subject), sql`${staffPolicies.policy}->>'issuer' = ${issuer}`))
+    .limit(1);
+  const [collision] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${profile.data.email}`)
+    .limit(1);
+  if (reserved || collision) return null;
+  const [person] = await tx
+    .insert(users)
+    .values({ ...profile.data, role })
+    .onConflictDoNothing()
+    .returning({ id: users.id });
+  if (!person) return null;
+  await tx.insert(staffLinks).values({ userId: person.id, revision, subject });
+  await recordSecurityEvent(tx, {
+    action: "user.iam_provisioned",
+    userId: person.id,
+    actor: { kind: "system", id: null, label: "IAM" },
+    changes: { role },
+  });
+  return person.id;
+}
+
 // Claims come only from the verified ID token. A fresh denial invalidates
 // previous access immediately, including personal Hub grants.
-export async function confirmStaffIdentity(tx: Tx, revision: string, claims: Record<string, unknown>) {
+export async function confirmStaffIdentity(
+  tx: Tx,
+  revision: string,
+  claims: Record<string, unknown>,
+  freshUserId?: string,
+) {
   const [current] = await tx
     .select()
     .from(staffPolicies)
@@ -137,14 +189,18 @@ export async function confirmStaffIdentity(tx: Tx, revision: string, claims: Rec
     claims.iat > Date.now() / 1000 + 30
   )
     return null;
+  // Serialize first-time provisioning with a subject-only removal. There
+  // is no user row to lock until the first sign-in transaction commits.
+  if (config().IAM_NATIVE)
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"iam-sub:" + claims.sub}))`);
   const [account] = await tx
-    .select({ id: users.id, active: users.isActive })
+    .select({ id: users.id, active: users.isActive, role: users.role, link: staffLinks })
     .from(staffLinks)
     .innerJoin(users, eq(users.id, staffLinks.userId))
     .where(and(eq(staffLinks.revision, revision), eq(staffLinks.subject, claims.sub)))
     .for("update", { of: users });
-  if (!account) return null;
-  if (!account.active) {
+  if (freshUserId && freshUserId !== account?.id) return null;
+  if (account && !account.active) {
     await recordSecurityEvent(tx, {
       action: "sign_in.blocked",
       userId: account.id,
@@ -152,18 +208,58 @@ export async function confirmStaffIdentity(tx: Tx, revision: string, claims: Rec
     });
     return null;
   }
-  const rights = policy.mode === "groups" ? fromGroups(policy, claims[policy.claim]) : null;
-  const validUntil = new Date(
+  let rights = policy.mode === "groups" ? fromGroups(policy, claims[policy.claim]) : null;
+  const native = config().IAM_NATIVE ? nativeIdentity(claims, !!freshUserId) : null;
+  if (config().IAM_NATIVE && !native) return null;
+  let userId = account?.id;
+  let validUntil = new Date(
     Math.min(claims.exp, claims.iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000,
   );
-  if ((policy.mode === "groups" && !rights) || !(validUntil > new Date())) {
-    await revokeStaffAccess(tx, account.id);
-    await recordSecurityEvent(tx, { action: "user.directory_denied", userId: account.id });
+  if (native) {
+    if (account?.role === "admin" && !native.mg_protected) return null;
+    const checked = await verifyNative(
+      native.sub,
+      native.sid,
+      native.mg_rev,
+      native.groups,
+      policy.maxAgeSeconds,
+      account?.role === "admin",
+    );
+    if (!checked) return null;
+    validUntil = checked;
+    if (account) {
+      // Only a local administrative assignment can confer privileged access.
+      if (account.role === "admin")
+        rights = {
+          role: account.link.superadmin ? "superadmin" : "admin",
+          memberships: rights?.memberships ?? [],
+        };
+      if (
+        account.link.nativeRevision &&
+        (account.link.nativeRevision !== native.mg_rev ||
+          !unchanged(account.link.nativeGroups, native.groups))
+      )
+        await revokeStaffAccess(tx, account.id);
+    } else if (rights) {
+      userId = (await provision(tx, revision, policy.issuer, native.sub, claims, rights.role)) ?? undefined;
+    }
+  }
+  if (!userId) return null;
+  const expiresAt = native ? new Date((native.auth_time + nativeSessionSeconds) * 1000) : validUntil;
+  if ((policy.mode === "groups" && !rights) || !(validUntil > new Date()) || expiresAt <= new Date()) {
+    await revokeStaffAccess(tx, userId);
+    await recordSecurityEvent(tx, { action: "user.directory_denied", userId });
     return null;
   }
   await tx
     .update(staffLinks)
-    .set({ validUntil, directoryRole: rights?.role ?? null, memberships: rights?.memberships ?? null })
-    .where(and(eq(staffLinks.revision, revision), eq(staffLinks.userId, account.id)));
-  return { userId: account.id, validUntil };
+    .set({
+      validUntil,
+      directoryRole: rights?.role ?? null,
+      memberships: rights?.memberships ?? null,
+      nativeRevision: native?.mg_rev,
+      nativeGroups: native?.groups,
+    })
+    .where(and(eq(staffLinks.revision, revision), eq(staffLinks.userId, userId)));
+  return { userId, validUntil, expiresAt, native };
 }

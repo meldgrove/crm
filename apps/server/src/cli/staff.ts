@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ROLES, TEAM_ROLES } from "@crm/shared/roles";
 import { configured, revokeStaffAccess } from "../auth/staff";
+import { config } from "../config";
 import { audit } from "../core/audit";
 import { sha256 } from "../core/crypto";
 import type { Tx } from "../db/client";
@@ -29,6 +30,7 @@ const mapping = z.strictObject({
     z.strictObject({
       ...provider,
       mode: z.literal("groups"),
+      native: z.literal(true).optional(),
       claim: z.string().min(1),
       roles: z.array(z.strictObject({ group, role: z.enum(ROLES) })).min(1),
       teams: z.array(z.strictObject({ group, teamId: id, role: z.enum(TEAM_ROLES) })),
@@ -53,6 +55,14 @@ async function inventory(tx: Tx) {
       id: users.id,
       role: users.role,
       active: users.isActive,
+      ...(config().IAM_NATIVE
+        ? {
+            subject: sql<string | null>`(
+        select l.subject from staff_links l join staff_policies p on p.id = l.revision
+        where p.active and l.user_id = "users"."id"
+      )`,
+          }
+        : {}),
       localSuperadmin: sql<boolean>`exists (
         select 1 from staff_links l join staff_policies p on p.id = l.revision
         where p.active and l.user_id = "users"."id" and l.superadmin
@@ -88,17 +98,21 @@ async function validate(tx: Tx, input: Mapping, people: Awaited<ReturnType<typeo
     !links.some(
       (link) =>
         byId.get(link.userId)?.active &&
-        (policy.mode === "groups" || byId.get(link.userId)?.role === "admin"),
+        ((policy.mode === "groups" && !policy.native) || byId.get(link.userId)?.role === "admin"),
     )
   )
     throw conflict("Map at least one active administrator.");
   if (links.some((link) => link.superadmin && byId.get(link.userId)?.role !== "admin"))
     throw conflict("Only an existing administrator can be designated as a local superadmin.");
   if (policy.mode === "groups") {
-    if (bootstrap?.superadmin || links.some((link) => link.superadmin))
+    if (!policy.native && (bootstrap?.superadmin || links.some((link) => link.superadmin)))
       throw conflict("Use a dedicated superadmin group in groups mode.");
-    if (!policy.roles.some((rule) => rule.role === "admin" || rule.role === "superadmin"))
-      throw conflict("Map an administrator group.");
+    const privileged = policy.roles.some((rule) => rule.role === "admin" || rule.role === "superadmin");
+    if (policy.native && (privileged || policy.claim !== "groups" || policy.maxAgeSeconds > 600))
+      throw conflict(
+        "Native IAM requires the groups claim, ordinary roles only and a maximum age of 600 seconds.",
+      );
+    if (!policy.native && !privileged) throw conflict("Map an administrator group.");
     const available = await tx.select({ id: teams.id }).from(teams).where(isNull(teams.archivedAt));
     if (policy.teams.some((rule) => !available.some((team) => team.id === rule.teamId)))
       throw conflict("A team does not exist or is archived.");
@@ -167,6 +181,8 @@ export async function staffCommand(args: string[], io: CliIo) {
     const { people, counts } = await inventory(tx);
     if (command === "status")
       return { revision: current?.id ?? null, mode: current?.policy.mode ?? "locked", people, counts };
+    if (config().IAM_NATIVE && people.length && (current?.policy.mode !== "groups" || !current.policy.native))
+      throw conflict("Native IAM requires a fresh installation.");
     let next;
     if (command === "rollback") {
       if (!current?.previousId || current.id !== value) throw conflict("No matching policy to roll back.");
@@ -174,7 +190,10 @@ export async function staffCommand(args: string[], io: CliIo) {
         .select()
         .from(staffPolicies)
         .where(eq(staffPolicies.id, current.previousId));
-      if (!previous || (previous.policy.mode !== "migration" && !configured(previous.policy)))
+      if (
+        !previous ||
+        (previous.policy.mode === "migration" ? config().IAM_NATIVE : !configured(previous.policy))
+      )
         throw conflict("Restore the former provider configuration before rollback.");
       await tx.update(staffPolicies).set({ active: false }).where(eq(staffPolicies.id, current.id));
       await tx.update(staffPolicies).set({ active: true }).where(eq(staffPolicies.id, previous.id));

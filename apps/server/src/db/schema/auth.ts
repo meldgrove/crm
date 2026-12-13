@@ -33,6 +33,10 @@ export const sessions = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     token: text("token").notNull().unique(),
     staffRevision: uuid("staff_revision"),
+    nativeSid: text("native_sid"),
+    nativeValidUntil: timestamp("native_valid_until", { withTimezone: true }),
+    /** Encrypted provider logout URL including this browser's ID token hint. */
+    nativeLogoutUrl: text("native_logout_url"),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
     userId: uuid("user_id")
@@ -41,7 +45,12 @@ export const sessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_sessions_user").on(table.userId)],
+  (table) => [
+    index("idx_sessions_user").on(table.userId),
+    index("idx_sessions_native_sid")
+      .on(table.nativeSid)
+      .where(sql`${table.nativeSid} is not null`),
+  ],
 );
 
 export const accounts = pgTable(

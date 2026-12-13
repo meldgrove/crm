@@ -125,7 +125,7 @@ administrator saves the settings page, the stored settings win.
 | -------------------------- | ---------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SETUP_TOKEN`              | unset            | web     | yes             | Legacy setup only. Never enables first-run setup on a new installation.                                                                                                                                                                                                                                                  |
 | `AUTH_SECRET`              | none             | all     | yes (required)  | At least 32 characters. Signs sessions, cookies and links, and encrypts two-factor secrets. See [above](#generating-auth_secret-and-encryption_key).                                                                                                                                                                     |
-| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL, and webhook URLs and signing secrets (AES-256-GCM).                                                                                                                                                                             |
+| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL, webhook URLs and signing secrets, and native IAM logout hints (AES-256-GCM).                                                                                                                                                    |
 | `TRUST_PROXY`              | `false`          | web     | yes, `true`     | How many reverse proxies in front of the CRM add to `X-Forwarded-For`: `true` (one), a number, or `false`. The CRM takes the client address from that many entries from the right of the header, the part your proxies wrote. Without it, all visitors appear with the proxy's address and share one rate-limit counter. |
 | `AUDIT_LOG_RETENTION_DAYS` | unset (keep all) | worker  | yes             | Delete audit log entries older than this many days (1–36500), every night at 03:41 UTC. See [Administration](administration.md#audit-log-retention).                                                                                                                                                                     |
 
@@ -149,14 +149,15 @@ New staff installations require a provider and a reviewed
 [staff mapping](staff-identity.md). Set the first three variables together
 for every process. Without them public pages remain available.
 
-| Variable                 | Default                | Read by | In compose.yaml | What it does                                                                                    |
-| ------------------------ | ---------------------- | ------- | --------------- | ----------------------------------------------------------------------------------------------- |
-| `OIDC_ISSUER`            | unset                  | web     | yes             | The issuer URL of the provider. The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`. |
-| `OIDC_CLIENT_ID`         | unset                  | web     | yes             | The client id the provider issued for the CRM.                                                  |
-| `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                              |
-| `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                    |
-| `OIDC_SCOPES`            | `openid email profile` | web     | no              | Scopes to request, separated by spaces.                                                         |
-| `DISABLE_PASSWORD_LOGIN` | `false`                | web     | yes             | Disable the legacy password path during migration. OIDC policies always block it.               |
+| Variable                 | Default                | Read by | In compose.yaml | What it does                                                                                                     |
+| ------------------------ | ---------------------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`            | unset                  | web     | yes             | The issuer URL of the provider. The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`.                  |
+| `OIDC_CLIENT_ID`         | unset                  | web     | yes             | The client id the provider issued for the CRM.                                                                   |
+| `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                                               |
+| `IAM_NATIVE`             | `0`                    | all     | yes             | Set to `1` for [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys). Only for fresh installations. |
+| `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                                     |
+| `OIDC_SCOPES`            | `openid email profile` | web     | no              | External provider scopes. Native IAM always requests `openid profile email groups`.                              |
+| `DISABLE_PASSWORD_LOGIN` | `false`                | web     | yes             | Disable the legacy password path during migration. OIDC policies always block it.                                |
 
 ## Public site
 

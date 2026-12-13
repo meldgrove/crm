@@ -58,7 +58,7 @@ Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/even
 - [HubSpot migration and CSV import](docs/guide/import-export.md), and a full JSON export.
 - Notifications, an audit log of changes and security events, and a change
   history on every record.
-- Staff sign-in through OpenID Connect, with directory or local permissions.
+- [Staff sign-in](docs/staff-identity.md) with Meldgrove IAM passkeys or an external OpenID Connect provider.
 
 **Integrations**
 

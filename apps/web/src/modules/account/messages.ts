@@ -3,6 +3,8 @@ import { defineMessages } from "@/i18n";
 export const accountMessages = defineMessages({
   en: {
     title: "Account settings",
+    freshLogin: "Verify your identity in a new tab, then return here and retry.",
+    verify: "Verify identity",
     description: "Your profile, how the CRM shows dates and numbers, and how you sign in.",
     profile: "Profile",
     preferences: "Preferences",
@@ -30,6 +32,8 @@ export const accountMessages = defineMessages({
   },
   de: {
     title: "Kontoeinstellungen",
+    freshLogin: "Bestätige deine Identität in einem neuen Tab. Kehre dann zurück und versuche es erneut.",
+    verify: "Identität bestätigen",
     description: "Dein Profil, wie das CRM Datum und Zahlen zeigt, und wie du dich anmeldest.",
     profile: "Profil",
     preferences: "Vorlieben",

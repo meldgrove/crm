@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +37,9 @@ let claims: Record<string, unknown>;
 let nonce: string;
 let badSignature = false;
 let outage = false;
+let statusOverride: Record<string, unknown> = {};
+let checked: Record<string, unknown>[] = [];
+let clientAuth: URLSearchParams | undefined;
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 beforeAll(async () => {
@@ -55,6 +58,7 @@ beforeAll(async () => {
           authorization_endpoint: issuer + "/authorize",
           token_endpoint: issuer + "/token",
           jwks_uri: issuer + "/jwks",
+          end_session_endpoint: issuer + "/logout",
           id_token_signing_alg_values_supported: ["RS256"],
         }),
       );
@@ -64,7 +68,33 @@ beforeAll(async () => {
           keys: [{ ...key.publicKey.export({ format: "jwk" }), kid: "staff", alg: "RS256", use: "sig" }],
         }),
       );
+    } else if (path === "/native/status") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        const input = JSON.parse(body) as Record<string, unknown>;
+        checked.push(input);
+        res.end(
+          JSON.stringify({
+            active: true,
+            sub: input.sub,
+            groups: claims.groups,
+            revision: claims.mg_rev,
+            protected: claims.mg_protected,
+            ...statusOverride,
+          }),
+        );
+      });
     } else if (path === "/token") {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        clientAuth = new URLSearchParams(body);
+      });
       const now = Math.floor(Date.now() / 1000);
       const data =
         encode({ alg: "RS256", kid: "staff" }) +
@@ -106,6 +136,10 @@ afterAll(async () => {
   await new Promise<void>((resolve) => provider.close(() => resolve()));
 });
 beforeEach(async () => {
+  delete process.env.IAM_NATIVE;
+  statusOverride = {};
+  checked = [];
+  clientAuth = undefined;
   issuer = new URL(issuer).origin;
   process.env.OIDC_ISSUER = issuer;
   resetConfigForTests();
@@ -149,6 +183,7 @@ async function begin() {
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   const params = new URL(response.body.url).searchParams;
   expect(params.get("code_challenge_method")).toBe("S256");
+  if (process.env.IAM_NATIVE === "1") expect(params.get("scope")).toBe("openid profile email groups");
   nonce = params.get("nonce")!;
   return {
     path: "/api/auth/callback/oidc?code=example&state=" + params.get("state"),
@@ -683,5 +718,368 @@ describe("staff identity", () => {
     claims = { groups: [] };
     await login(false);
     expect((await request("GET", "/api/v1/me", { cookie: active })).status).toBe(401);
+  });
+});
+
+const native = () => ({
+  policy: {
+    ...local(),
+    mode: "groups",
+    native: true,
+    claim: "groups",
+    roles: [{ group: "staff", role: "member" }],
+    teams: [] as { group: string; teamId: string; role: string }[],
+  },
+  bootstrap: { subject: "subject-1", name: "Operator", email: "admin@example.org", superadmin: true },
+  links: [],
+});
+
+function signedLogout(extra: Record<string, unknown> = {}, typ = "logout+jwt") {
+  const payload = {
+    iss: issuer,
+    aud: "crm",
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 120,
+    jti: randomUUID(),
+    events: { "http://schemas.openid.net/event/backchannel-logout": {} },
+    ...extra,
+  };
+  const raw = encode({ alg: "RS256", typ, kid: "staff" }) + "." + encode(payload);
+  return raw + "." + sign("RSA-SHA256", Buffer.from(raw), key.privateKey).toString("base64url");
+}
+
+async function logout(token: string) {
+  const response = await createApp().request("/api/auth/backchannel-logout", {
+    method: "POST",
+    body: new URLSearchParams({ logout_token: token }),
+  });
+  return response.status;
+}
+
+async function grant(userId: string) {
+  const verifier = "abcdefgh".repeat(8),
+    hubOrigin = "https://hub.example.org";
+  await getDb()
+    .insert(hubGrants)
+    .values({
+      userId,
+      crmOrigin: ORIGIN.origin,
+      hubOrigin,
+      challenge: createHash("sha256").update(verifier).digest("base64url"),
+      codeHash: sha256("native-code"),
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+  const result = await issueTokens({
+    client_id: "meldgrove-hub",
+    grant_type: "authorization_code",
+    code: "native-code",
+    code_verifier: verifier,
+    redirect_uri: callback(hubOrigin),
+  });
+  expect(result).not.toBeNull();
+  return result!;
+}
+
+const me = (cookie: string) => request("GET", "/api/v1/me", { cookie });
+
+describe("native IAM", () => {
+  beforeEach(async () => {
+    process.env.IAM_NATIVE = "1";
+    resetConfigForTests();
+    claims = {
+      sid: "browser-1",
+      auth_time: Math.floor(Date.now() / 1000),
+      mg_rev: "v1",
+      mg_protected: true,
+      groups: [],
+      name: "Staff",
+    };
+  });
+
+  it("refuses privileged sessions without protected recovery", async () => {
+    await apply(native());
+    claims.mg_protected = false;
+    await login(false);
+    claims.mg_protected = true;
+    statusOverride = { protected: false };
+    await login(false);
+  });
+
+  it("locks legacy credentials, pins the native policy and refuses implicit migration", async () => {
+    expect((await request("GET", "/api/v1/auth-config")).body).toMatchObject({
+      passwordLogin: false,
+      needsSetup: false,
+    });
+    expect(
+      (await request("POST", "/api/auth/passkey/generate-authenticate-options", { headers: ORIGIN })).status,
+    ).toBe(403);
+    expect((await request("POST", "/api/auth/sign-in/email", { headers: ORIGIN, body: {} })).status).toBe(
+      403,
+    );
+    await cli(["plan"], { ...native(), policy: local() }, 1);
+    for (const override of [
+      { roles: [{ group: "staff", role: "admin" }] },
+      { roles: [{ group: "staff", role: "superadmin" }] },
+      { claim: "other" },
+      { maxAgeSeconds: 601 },
+      { native: undefined },
+    ])
+      await cli(["plan"], { ...native(), policy: { ...native().policy, ...override } }, 1);
+    await getDb().insert(users).values({ email: "legacy@example.org", name: "Legacy", role: "admin" });
+    await cli(["plan"], native(), 1);
+    await getDb().delete(users);
+    await apply(native());
+    const cookie = await login(true);
+    expect((await me(cookie)).body.user.role).toBe("superadmin");
+    expect(clientAuth?.get("client_secret")).toBe("example");
+    expect(clientAuth?.get("client_id")).toBe("crm");
+    expect(clientAuth?.get("code_verifier")).toBeTruthy();
+    expect(checked).toEqual([
+      { client_id: "crm", client_secret: "example", sub: "subject-1", sid: "browser-1" },
+    ]);
+    delete process.env.IAM_NATIVE;
+    resetConfigForTests();
+    expect((await me(cookie)).status).toBe(401);
+    expect((await request("GET", "/api/v1/auth-config")).body.sso.enabled).toBe(false);
+  });
+
+  it("provisions ordinary group access only, never takes over by email or remaps a disabled person", async () => {
+    const team = await createTeam();
+    const policy = native();
+    policy.policy.teams.push({ group: "leads", teamId: team.id, role: "lead" });
+    await apply(policy);
+    claims = {
+      ...claims,
+      sub: "new-person",
+      groups: ["staff", "superadmin", "leads"],
+      email: "ADMIN@example.org",
+    };
+    await login(false);
+    claims = { ...claims, email: "staff@example.org", groups: ["admin"] };
+    await login(false);
+    claims = { ...claims, groups: ["staff", "superadmin", "leads"] };
+    const result = await me(await login(true));
+    expect(result.body.user).toMatchObject({ name: "Staff", role: "member" });
+    expect(result.body.teams).toEqual([{ id: team.id, name: team.name, role: "lead" }]);
+    await getDb().update(users).set({ isActive: false }).where(eq(users.id, result.body.user.id));
+    claims = { ...claims, email: "another@example.org" };
+    await login(false);
+    expect(await getDb().select().from(users)).toHaveLength(2);
+  });
+
+  it("requires a fresh active snapshot, complete claims and a hard auth_time deadline", async () => {
+    await apply(native());
+    const now = Math.floor(Date.now() / 1000);
+    const original = claims;
+    for (const extra of [
+      { sid: "" },
+      { mg_rev: "" },
+      { auth_time: undefined },
+      { auth_time: now - 43200 },
+      { auth_time: now + 60 },
+      { groups: "staff" },
+    ]) {
+      claims = { ...original, ...extra };
+      await login(false);
+    }
+    claims = { ...original, auth_time: now - 40000, exp: now + 20 };
+    for (const extra of [{ active: false }, { sub: "another" }, { groups: ["other"] }, { revision: "v2" }]) {
+      statusOverride = extra;
+      await login(false);
+    }
+    statusOverride = {};
+    const cookie = await login(true);
+    const [session] = await getDb().select().from(sessions);
+    expect(session?.expiresAt.getTime()).toBe((now + 3200) * 1000);
+    expect((await me(cookie)).status).toBe(200);
+    expect(session?.nativeLogoutUrl).not.toContain("id_token_hint");
+    const result = await request("POST", "/api/auth/sign-out", { cookie, body: {} });
+    expect(result.status).toBe(200);
+    const url = new URL(result.body.url);
+    expect(url.origin + url.pathname).toBe(issuer + "/logout");
+    expect(url.searchParams.get("id_token_hint")).toBeTruthy();
+    expect(url.searchParams.get("post_logout_redirect_uri")).toBe(ORIGIN.origin + "/login");
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it("refreshes each browser separately and blocks sessions, grants and switching after the last check expires", async () => {
+    await apply(native());
+    const db = getDb();
+    const first = await login(true);
+    const meId = (await me(first)).body.user.id;
+    const tokens = await grant(meId);
+    const expired = new Date(1);
+    await db.update(sessions).set({ nativeValidUntil: expired });
+    claims.sid = "browser-2";
+    const second = await login(true);
+    outage = true;
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(200);
+    outage = false;
+    expect((await me(first)).status).toBe(200);
+    expect(checked.at(-1)?.sid).toBe("browser-1");
+    await db.update(staffLinks).set({ validUntil: expired });
+    outage = true;
+    expect((await me(second)).status).toBe(401);
+    expect((await db.select().from(staffLinks))[0]?.validUntil).toEqual(expired);
+    outage = false;
+    statusOverride = { revision: "v2" };
+    expect((await me(first)).status).toBe(401);
+    expect(await switchIdentity(meId)).toBeNull();
+    await expect(lookupAccess(tokens.access_token)).rejects.toMatchObject({ status: 403 });
+    expect(checked.at(-1)).not.toHaveProperty("sid");
+    expect(
+      await issueTokens({
+        client_id: "meldgrove-hub",
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+      }),
+    ).toBeNull();
+    claims.mg_rev = "v2";
+    const latest = await login(true);
+    expect((await me(second)).status).toBe(401);
+    expect((await me(latest)).status).toBe(200);
+  });
+
+  it("refuses a lost group even if IAM repeated the old revision", async () => {
+    await apply(native());
+    claims = { ...claims, sub: "staff-1", email: "staff@example.org", groups: ["staff", "team"] };
+    const cookie = await login(true);
+    const userId = (await me(cookie)).body.user.id;
+    const tokens = await grant(userId);
+    await getDb()
+      .update(staffLinks)
+      .set({ validUntil: new Date(1) });
+    statusOverride = { groups: ["staff"] };
+    expect((await me(cookie)).status).toBe(401);
+    expect(await switchAccess({ issuer, subject: "staff-1" })).toBeNull();
+    await expect(lookupAccess(tokens.access_token)).rejects.toMatchObject({ status: 403 });
+    claims.groups = ["staff"];
+    const updated = await login(true);
+    expect((await me(updated)).status).toBe(200);
+    expect((await me(cookie)).status).toBe(401);
+    expect((await getDb().select().from(hubGrants))[0]?.revokedAt).toBeTruthy();
+  });
+
+  it("requires a local grant for administrators and keeps a superadmin protected", async () => {
+    await apply(native());
+    const admin = await login(true);
+    const { id } = (await me(admin)).body.user;
+    const person = {
+      ...claims,
+      sub: "member-1",
+      sid: "member-browser",
+      email: "member@example.org",
+      groups: ["staff"],
+    };
+    claims = person;
+    const member = await login(true);
+    const userId = (await me(member)).body.user.id;
+    expect(
+      (await request("PATCH", "/api/v1/users/" + userId, { cookie: admin, body: { role: "admin" } })).status,
+    ).toBe(200);
+    expect((await me(member)).status).toBe(401);
+    const promoted = await login(true);
+    expect((await me(promoted)).body.user.role).toBe("admin");
+    expect(
+      (await request("PATCH", "/api/v1/users/" + id, { cookie: promoted, body: { isActive: false } })).status,
+    ).toBe(403);
+    expect(
+      (await request("PATCH", "/api/v1/users/" + userId, { cookie: admin, body: { role: "member" } })).status,
+    ).toBe(200);
+    expect((await me(promoted)).status).toBe(401);
+    expect((await me(await login(true))).body.user.role).toBe("member");
+  });
+
+  it("scopes signed logout to one browser, deduplicates replay and revokes personal access on sub-only events", async () => {
+    await apply(native());
+    const db = getDb();
+    const first = await login(true);
+    const person = (await me(first)).body.user.id;
+    const tokens = await grant(person);
+    const service = await createApiKey();
+    claims.sid = "browser-2";
+    const second = await login(true);
+    expect(await logout(signedLogout({ sub: "another", sid: "browser-1" }))).toBe(200);
+    expect((await me(first)).status).toBe(200);
+    expect(await logout(signedLogout({ sub: "subject-1", sid: "browser-1" }))).toBe(200);
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(200);
+    expect((await lookupAccess(tokens.access_token)).id).toBe(person);
+    // A callback that raced logout cannot bind a new session to the ended sid.
+    claims.sid = "browser-1";
+    await login(false);
+    claims.sid = "browser-2";
+    const disabled = signedLogout({ sub: "subject-1" });
+    expect(await logout(disabled)).toBe(200);
+    expect((await me(second)).status).toBe(401);
+    expect((await db.select().from(hubGrants))[0]?.revokedAt).toBeTruthy();
+    await expect(lookupAccess(tokens.access_token)).rejects.toMatchObject({ status: 403 });
+    expect(await principalForApiKey(db, service.token)).toMatchObject({ id: service.principal.id });
+    const replacement = await login(true);
+    expect(await logout(disabled)).toBe(200);
+    expect((await me(replacement)).status).toBe(200);
+  });
+
+  it("rejects malformed, stale, cross-client and unsigned or forged logout", async () => {
+    await apply(native());
+    const cookie = await login(true);
+    for (const extra of [
+      { sub: undefined },
+      { sub: undefined, sid: "browser-1" },
+      { exp: undefined },
+      { iss: issuer + "/other" },
+      { aud: "other" },
+      { events: {} },
+      { nonce: "n" },
+      { iat: 1 },
+      { iat: Math.floor(Date.now() / 1000) + 60 },
+      { exp: 1 },
+      { jti: "" },
+      { sid: "" },
+    ])
+      expect(await logout(signedLogout({ sub: "subject-1", ...extra }))).toBe(400);
+    expect(await logout(signedLogout({ sub: "subject-1" }, "JWT"))).toBe(400);
+    expect(await logout(signedLogout({ sub: "subject-1" }) + "x")).toBe(400);
+    expect(await logout("unsigned")).toBe(400);
+    expect((await me(cookie)).status).toBe(200);
+  });
+
+  it("requires a fresh passkey for sensitive writes and binds the challenge to the original user", async () => {
+    await apply(native());
+    claims.auth_time = Math.floor(Date.now() / 1000) - 301;
+    const cookie = await login(true);
+    const change = () => request("POST", "/api/v1/teams", { cookie, body: { name: "Sample" } });
+    expect((await change()).body.error.code).toBe("reauth_required");
+    const challenge = async () => {
+      const response = await createApp().request("/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { ...ORIGIN, cookie },
+        body: new URLSearchParams({ provider: "oidc", fresh: "1" }),
+      });
+      expect(response.status, await response.text()).toBe(302);
+      const params = new URL(response.headers.get("location")!).searchParams;
+      expect(params.get("prompt")).toBe("login");
+      expect(params.get("max_age")).toBe("0");
+      nonce = params.get("nonce")!;
+      return request("GET", "/api/auth/callback/oidc?code=example&state=" + params.get("state"), {
+        cookie: cookies(response.headers),
+      });
+    };
+    claims = {
+      ...claims,
+      auth_time: Math.floor(Date.now() / 1000),
+      sub: "other",
+      email: "other@example.org",
+      groups: ["staff"],
+    };
+    expect((await challenge()).headers.get("location")).toContain("access_denied");
+    claims.sub = "subject-1";
+    const renewed = await challenge();
+    expect(renewed.headers.get("location")).toBe(ORIGIN.origin + "/");
+    expect(
+      (await request("POST", "/api/v1/teams", { cookie: cookies(renewed.headers), body: { name: "Sample" } }))
+        .status,
+    ).toBe(200);
   });
 });

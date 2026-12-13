@@ -104,3 +104,38 @@ describe("Staff provider configuration", () => {
     expect(config).toThrow(/OIDC_ISSUER/);
   });
 });
+
+describe("native IAM registration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigForTests();
+  });
+  it("pins the bare issuer and disallows fallback or custom scopes", () => {
+    vi.stubEnv("IAM_NATIVE", "1");
+    resetConfigForTests();
+    expect(config).toThrow(/OIDC_ISSUER/);
+    vi.stubEnv("OIDC_CLIENT_ID", "crm");
+    vi.stubEnv("OIDC_CLIENT_SECRET", "example");
+    for (const issuer of [
+      "https://login.example.org/",
+      "https://login.example.org/realm",
+      "http://login.example.org",
+    ]) {
+      vi.stubEnv("OIDC_ISSUER", issuer);
+      resetConfigForTests();
+      expect(config).toThrow(/OIDC_ISSUER/);
+    }
+    vi.stubEnv("OIDC_ISSUER", "https://login.example.org");
+    vi.stubEnv("OIDC_SCOPES", "openid custom");
+    vi.stubEnv("DISABLE_PASSWORD_LOGIN", "false");
+    resetConfigForTests();
+    expect(config()).toMatchObject({
+      IAM_NATIVE: true,
+      OIDC_SCOPES: "openid profile email groups",
+      DISABLE_PASSWORD_LOGIN: true,
+    });
+    vi.stubEnv("IAM_NATIVE", "maybe");
+    resetConfigForTests();
+    expect(config).toThrow(/IAM_NATIVE/);
+  });
+});

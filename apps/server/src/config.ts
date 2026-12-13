@@ -74,6 +74,7 @@ const schema = z
     /** Legacy setup only. A token never unlocks a new staff installation. */
     SETUP_TOKEN: optional(z.string().min(16)),
     /** Provider credentials. The active staff policy separately pins its issuer and client. */
+    IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((v) => v === "1"),
     OIDC_ISSUER: optional(z.url()),
     OIDC_CLIENT_ID: optional(z.string()),
     OIDC_CLIENT_SECRET: optional(z.string()),
@@ -147,6 +148,16 @@ const schema = z
         });
       }
     }
+    if (
+      value.IAM_NATIVE &&
+      (!value.OIDC_ISSUER || URL.parse(value.OIDC_ISSUER)?.origin !== value.OIDC_ISSUER)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["OIDC_ISSUER"],
+        message: "Native IAM requires an exact login origin without a trailing slash",
+      });
+    }
     if (value.OIDC_ISSUER && URL.canParse(value.OIDC_ISSUER)) {
       const url = new URL(value.OIDC_ISSUER);
       if (
@@ -167,7 +178,7 @@ const schema = z
           message: "Use an HTTPS issuer without credentials, query or fragment",
         });
       }
-      if (!value.OIDC_SCOPES.split(/\s+/).includes("openid"))
+      if (!value.IAM_NATIVE && !value.OIDC_SCOPES.split(/\s+/).includes("openid"))
         ctx.addIssue({ code: "custom", path: ["OIDC_SCOPES"], message: "Include the openid scope" });
     }
     const oidc = [value.OIDC_ISSUER, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET];
@@ -201,6 +212,8 @@ export function config(): Config {
     ...value,
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     publicUrl: (value.PUBLIC_URL ?? value.APP_URL).replace(/\/+$/, ""),
+    DISABLE_PASSWORD_LOGIN: value.IAM_NATIVE || value.DISABLE_PASSWORD_LOGIN,
+    OIDC_SCOPES: value.IAM_NATIVE ? "openid profile email groups" : value.OIDC_SCOPES,
     oidcEnabled: Boolean(value.OIDC_ISSUER),
   };
   return cached;

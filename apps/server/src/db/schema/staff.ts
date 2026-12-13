@@ -11,6 +11,8 @@ export type StaffPolicy =
       | { mode: "local" }
       | {
           mode: "groups";
+          /** Pin this policy to native login, even if the environment changes. */
+          native?: true;
           claim: string;
           roles: { group: string; role: Role }[];
           teams: (Membership & { group: string })[];
@@ -48,6 +50,8 @@ export const staffLinks = pgTable(
       .references(() => users.id),
     subject: text("subject").notNull(),
     validUntil: timestamp("valid_until", { withTimezone: true }),
+    nativeRevision: text("native_revision"),
+    nativeGroups: jsonb("native_groups").$type<string[]>(),
     /** Explicit designation for this reviewed local mapping only. */
     superadmin: boolean("superadmin").notNull().default(false),
     directoryRole: userRole("directory_role"),
@@ -58,3 +62,10 @@ export const staffLinks = pgTable(
     uniqueIndex("staff_unique_subject").on(t.revision, t.subject),
   ],
 );
+
+// Retain the hash only while the signed token can be accepted. A policy
+// change must never reset replay protection.
+export const iamLogoutReceipts = pgTable("iam_logout_receipts", {
+  digest: text("digest").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
