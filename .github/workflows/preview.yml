@@ -1,4 +1,4 @@
-# Publish CI-tested commits as X.Y.Z-main.N for one-time manual installs.
+# Publish CI-tested commits as X.Y.Z-main.N for the main channel and one-time installs.
 
 name: Development image
 
@@ -29,7 +29,7 @@ jobs:
       id-token: write # sign the attestation
       attestations: write
       artifact-metadata: write
-    uses: meldgrove/.github/.github/workflows/release.yml@f7e98678028626b5da19ab41ca87fd25b1d990ba
+    uses: meldgrove/.github/.github/workflows/release.yml@2ef9a63e0607eda4dc80504732a61c05f3b372e8
     with:
       preview: true
       revision: ${{ github.event.workflow_run.head_sha }}

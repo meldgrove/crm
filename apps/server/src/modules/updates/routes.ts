@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { SELECTABLE_CHANNELS } from "@meldgrove/ui/updates/core";
 import type { Context } from "hono";
 import type { ServerErrorStatusCode } from "hono/utils/http-status";
 import { createRouter, errors, json, jsonBody } from "../../http/openapi";
@@ -60,7 +61,7 @@ const installUpdateSchema = z.union([
     digest,
   }),
 ]);
-const updateChannelSchema = z.strictObject({ channel: z.literal("stable") });
+const updateChannelSchema = z.strictObject({ channel: z.enum(SELECTABLE_CHANNELS) });
 
 const responses = {
   200: json(updatesResponseSchema),
@@ -136,7 +137,7 @@ router.openapi(
     path: "/updates/channel",
     tags,
     summary: "Choose the update channel (superadmins)",
-    description: `Only Stable supports automatic installation. The service checks at once. ${description}`,
+    description: `Save a mode from the updater's channels list. Manual mode keeps checks and requires a click to install. ${description}`,
     security,
     request: { body: jsonBody(updateChannelSchema) },
     responses,

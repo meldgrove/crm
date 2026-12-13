@@ -1,5 +1,5 @@
 import { createUpdatesHandler, type UpdatesAction } from "@meldgrove/ui/updates/server";
-import type { UpdateChannel, UpdatesResponse } from "@meldgrove/ui/updates/core";
+import type { SelectableChannel, UpdatesResponse } from "@meldgrove/ui/updates/core";
 import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { config } from "../../config";
@@ -63,8 +63,8 @@ export async function installUpdate(
   return result;
 }
 
-/** Switches the update service to another channel; it checks at once. */
-export async function setUpdateChannel(ctx: ServiceContext, channel: UpdateChannel) {
+/** Saves the mode for future update checks. */
+export async function setUpdateChannel(ctx: ServiceContext, channel: SelectableChannel) {
   requireSuperadmin(ctx);
   const result = await ask("channel", { channel });
   // A 200 with an error is no switch: the service did not answer in time, or not at all.
