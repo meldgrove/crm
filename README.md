@@ -91,20 +91,19 @@ development arrives in the mail catcher at http://localhost:8025.
 
 ## Running in production
 
-Each release publishes the image `ghcr.io/meldgrove/crm`; the Docker Compose
-files run it. In short:
+From a trusted release checkout on a new Docker server with systemd,
+follow the [guided installation](docs/deployment.md#guided-installation).
+It configures the app and verifies automatic Stable updates.
 
 ```sh
-cp .env.example .env        # set CRM_VERSION, APP_URL, DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, …
-docker compose -f compose.yaml -f compose.postgres.yaml up -d
+sudo ./meldgrove install crm
 ```
 
-Put a reverse proxy with HTTPS in front of port 3000,
+Put a reverse proxy with HTTPS in front of the chosen port,
 [map the first administrator](docs/staff-identity.md) and set up mail under
 **Administration → Email accounts**. Operators and AI can set everything the
 settings pages hold on the server instead
-([operator command](docs/deployment.md#settings-from-the-command-line)). Leave out
-`compose.postgres.yaml` when you use a PostgreSQL server of your own.
+([operator command](docs/deployment.md#settings-from-the-command-line)).
 
 Read [Deployment](docs/deployment.md) before you go live: it covers the
 requirements, the setup on a Linux server (Debian, Ubuntu), HTTPS, separate

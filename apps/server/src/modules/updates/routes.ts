@@ -27,6 +27,7 @@ const updatesResponseSchema = z
     app: z.object({ version: z.string().nullable() }),
     /** False: no update service answers at UPDATER_URL, or UPDATER_URL is empty. */
     reachable: z.boolean(),
+    connectionError: z.string().optional(),
     updater: z
       .looseObject({})
       .nullable()

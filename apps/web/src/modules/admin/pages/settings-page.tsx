@@ -361,7 +361,7 @@ export function SettingsPage() {
       {user.role === "superadmin" && (
         <>
           {security.oidc && <SwitcherSettings key={user.id} userId={user.id} />}
-          <UpdatesSettingsCard />
+          <UpdatesSettingsCard repairCommand="sudo ./meldgrove repair crm" />
         </>
       )}
     </Page>
