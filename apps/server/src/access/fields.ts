@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { eq } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { fieldPermissions } from "../db/schema";
@@ -14,7 +15,7 @@ export async function fieldWriteChecker(
   principal: Principal,
   entityType: string,
 ): Promise<(fieldKey: string) => boolean> {
-  if (principal.kind === "system" || principal.role === "admin") return () => true;
+  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return () => true;
   const rows = await db.select().from(fieldPermissions).where(eq(fieldPermissions.entityType, entityType));
   const byField = new Map<string, typeof rows>();
   for (const row of rows) byField.set(row.fieldKey, [...(byField.get(row.fieldKey) ?? []), row]);

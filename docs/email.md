@@ -15,7 +15,7 @@ mail server, over IMAP or a webhook. This page covers:
 
 ## Email accounts
 
-Administrators manage accounts in **Administration → Email accounts**. An account is a
+Superadmins manage accounts in **Administration → Email accounts**. An account is a
 sender address with its SMTP server and, optionally, a logging mailbox.
 
 | Field                         | Meaning                                                                                                                                       |

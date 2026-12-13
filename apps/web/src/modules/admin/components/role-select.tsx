@@ -28,7 +28,7 @@ export function RoleSelect(props: {
         <SelectValue>{t(props.value)}</SelectValue>
       </SelectTrigger>
       <SelectContent>
-        {ROLES.map((role) => (
+        {ROLES.filter((role) => role !== "superadmin").map((role) => (
           <SelectItem key={role} value={role} textValue={t(role)}>
             <div className="grid gap-0.5 py-0.5">
               <span>{t(role)}</span>

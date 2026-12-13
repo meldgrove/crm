@@ -257,7 +257,7 @@ export function UserSheet(props: {
                 <RoleSelect
                   id="user-role"
                   value={draft.role}
-                  disabled={isSelf}
+                  disabled={isSelf || user.role === "superadmin"}
                   describedBy={isSelf ? "user-self-hint" : undefined}
                   onChange={(role) => setDraft({ ...draft, role })}
                 />

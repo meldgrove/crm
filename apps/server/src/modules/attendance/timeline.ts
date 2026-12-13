@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { sql } from "drizzle-orm";
 import { TIMELINE_PAGE_SIZE } from "@crm/shared/api/activities";
 import type { ServiceContext } from "../../core/context";
@@ -35,7 +36,7 @@ export async function attendanceRows(
       join contacts on contacts.id=e.contact_id
       where e.contact_id=${contactId} and ${visibleWhere(ctx, "contact")}
         and e.state='linked' and o.title is not null and ${currentOccurrence}
-        and ((o.audience='admins' and ${user.role === "admin"}) or
+        and ((o.audience='admins' and ${roleAtLeast(user.role, "admin")}) or
           (o.audience='team' and exists(
             select 1 from team_members m join teams t on t.id=m.team_id
             where m.team_id=o.team_id and m.user_id=${user.id} and t.archived_at is null)))

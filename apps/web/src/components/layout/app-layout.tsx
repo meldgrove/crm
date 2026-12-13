@@ -1,7 +1,7 @@
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { LayoutDashboard, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { roleAtLeast, type Role } from "@crm/shared/roles";
 import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
 import { UIProvider } from "@meldgrove/ui/i18n";
@@ -10,7 +10,7 @@ import { useTheme } from "@/lib/theme";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/query";
 import { LocaleContext, useT } from "@/i18n";
-import { breadcrumbsFor, NAVIGATION, navMessages, recordOf } from "@/app/navigation";
+import { breadcrumbsFor, NAVIGATION, navMessages, recordOf, type NavKey } from "@/app/navigation";
 import { useRecordName } from "@/app/record-names";
 import { recordMessages } from "@/components/records/messages";
 import { roleMessages } from "@/modules/admin/messages";
@@ -52,13 +52,19 @@ function Frame() {
     ...group,
     items: group.items.filter(visible),
   }));
+  const itemLabel = (key: NavKey) =>
+    t(key === "emailAccounts" && me.user.role !== "superadmin" ? "suppressions" : key);
   const nav: NavGroup[] = groups.map((group) => ({
     label: t(group.key),
-    items: group.items.map((item) => ({ label: t(item.key), href: item.to, shortcut: item.shortcut })),
+    items: group.items.map((item) => ({
+      label: itemLabel(item.key),
+      href: item.to,
+      shortcut: item.shortcut,
+    })),
   }));
   const crumbItems = groups.flatMap((group) =>
     group.items.map((item) => ({
-      label: t(item.key),
+      label: itemLabel(item.key),
       href: item.to,
       newLabel: item.newKey ? t(item.newKey) : undefined,
     })),
@@ -79,7 +85,7 @@ function Frame() {
 
   return (
     <AppFrame
-      applications={applications.map((app) => ({ ...app, icon: <LayoutDashboard /> }))}
+      applications={applications}
       app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
       nav={nav}
       pathname={pathname}

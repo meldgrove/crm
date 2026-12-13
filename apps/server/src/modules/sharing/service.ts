@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { isShareableType, type ShareableType } from "@crm/shared/entities";
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
@@ -188,7 +189,7 @@ async function checkGrants(db: DbOrTx, ctx: ServiceContext, grants: StoredGrant[
     const level = before.get(grantKey(grant));
     return grant.principalType === "api_key" && (!level || RANK[grant.level] > RANK[level]);
   });
-  if (newKeyGrant && ctx.principal.role !== "admin")
+  if (newKeyGrant && !roleAtLeast(ctx.principal.role, "admin"))
     throw forbidden("Only administrators can share with API keys");
 }
 
@@ -314,7 +315,7 @@ export async function listSharePrincipals(
     .filter(Boolean);
   const unknown = requested.filter((type) => !["user", "team", "api_key"].includes(type));
   if (unknown.length > 0) throw validationError({ types: [`Unknown types: ${unknown.join(", ")}`] });
-  if (requested.includes("api_key") && ctx.principal.role !== "admin") {
+  if (requested.includes("api_key") && !roleAtLeast(ctx.principal.role, "admin")) {
     throw forbidden("Only administrators can list API keys");
   }
   const q = query.q?.trim() || undefined;

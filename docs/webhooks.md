@@ -10,7 +10,7 @@ Webhooks only push; to read or change data, the receiving system uses the
 
 ## Setting up a webhook
 
-Administrators manage webhooks in **Administration → Webhooks**:
+Superadmins manage webhooks in **Administration → Webhooks**:
 
 1. **Create webhook**: enter a name, the receiver's `https://` URL and the
    events to send (or **All events**). The URL is a secret, as its path often
@@ -263,7 +263,7 @@ those systems.
 
 ## API
 
-Administrators can manage webhooks with these endpoints while signed in (API
+Superadmins can manage webhooks with these endpoints while signed in (API
 keys cannot use them):
 
 | Method and path                                    | Does                                                               |

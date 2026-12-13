@@ -10,6 +10,7 @@ import { audit } from "../../core/audit";
 import {
   requireAdmin,
   requireAdminOrOperator,
+  requireSuperadminOrOperator,
   type AdminContext,
   type ServiceContext,
 } from "../../core/context";
@@ -30,8 +31,9 @@ import { checkWebhookUrl } from "../webhooks/network";
 
 export const policy = { allowHttp: false, allowPrivateNetworks: false };
 export async function settings(ctx: AdminContext): Promise<AttendanceSettings> {
-  requireAdminOrOperator(ctx);
-  const installations = await ctx.db.select().from(sources);
+  const admin = requireAdminOrOperator(ctx);
+  const installations =
+    admin.id === null || admin.role === "superadmin" ? await ctx.db.select().from(sources) : [];
   const rows = await ctx.db
     .select({
       occurrence: occurrences,
@@ -157,7 +159,8 @@ async function approve(tx: Tx, input: Extract<AttendanceSetting, { action: "appr
 }
 
 export async function apply(ctx: AdminContext, input: AttendanceSetting) {
-  requireAdminOrOperator(ctx);
+  if (input.action === "approve") requireAdminOrOperator(ctx);
+  else requireSuperadminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     switch (input.action) {
       case "event":

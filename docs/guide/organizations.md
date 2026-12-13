@@ -37,7 +37,7 @@ and city, the parent organization, and a button that opens the website.
 - **Timeline**: notes, calls, emails and other activities. **Include linked
   contacts** adds the activities of the organization's contacts that you can
   see, each labeled with the contact's name.
-- **History**: every change, for administrators.
+- **History**: every change, for superadmins.
 
 ## Linked contacts
 

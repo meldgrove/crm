@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { ACCESS_LEVELS, levelAtLeast, type AccessLevel, type Role } from "@crm/shared/roles";
 import type { ShareableType } from "@crm/shared/entities";
@@ -24,6 +25,7 @@ const ROLE_CEILING: Record<Role, AccessLevel> = {
   member: "manage",
   manager: "manage",
   admin: "manage",
+  superadmin: "manage",
 };
 
 export function roleAllows(role: Role, required: AccessLevel): boolean {
@@ -49,7 +51,7 @@ function teamLevel(principal: Principal, teamId: string): AccessLevel | null {
 
 /** The highest level the principal holds on a record, or null. */
 export function levelFor(principal: Principal, scope: RecordScope): AccessLevel | null {
-  if (principal.kind === "system" || principal.role === "admin") return "manage";
+  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return "manage";
   let level: AccessLevel | null = null;
   if (principal.kind === "user" && scope.ownerId === principal.id) level = "manage";
   if (scope.teamId) level = max(level, teamLevel(principal, scope.teamId));
@@ -87,7 +89,7 @@ export function accessWhere(
   columns: AccessColumns,
   required: AccessLevel,
 ): SQL {
-  if (principal.kind === "system" || principal.role === "admin") return sql`true`;
+  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return sql`true`;
   if (!roleAllows(principal.role, required)) return sql`false`;
   const clauses: SQL[] = [];
   if (principal.kind === "user") {

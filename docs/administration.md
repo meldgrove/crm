@@ -74,7 +74,7 @@ administrator session. For unattended health checks use `/-/livez` and
 
 ## Updates
 
-Administrators see an update button in the header, next to the
+Superadmins see an update button in the header, next to the
 notifications. It shows the state of updates:
 
 | Button                    | Means                                                                                                                                                                                                                                                                  |

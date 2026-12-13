@@ -1,4 +1,4 @@
-/** The administrator the global setup creates in an empty database. */
+/** The superadmin the browser fixture creates in an empty database. */
 export const ADMIN = {
   organizationName: "Example Nonprofit",
   name: "Avery Admin",

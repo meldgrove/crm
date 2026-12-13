@@ -25,12 +25,15 @@ export function PersonPicker(props: {
   empty: string;
   clearLabel?: string;
   exclude?: Set<string>;
+  excludeSuperadmins?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [chosen, setChosen] = useState<string | null>(props.label ?? null);
   const users = useUsers({ q: q.trim() || undefined, pageSize: 20 });
-  const options = (users.data?.items ?? []).filter((user) => !props.exclude?.has(user.id));
+  const options = (users.data?.items ?? []).filter(
+    (user) => !props.exclude?.has(user.id) && !(props.excludeSuperadmins && user.role === "superadmin"),
+  );
   const label = props.value ? (chosen ?? props.label ?? props.value) : null;
   return (
     <div className="flex gap-1">

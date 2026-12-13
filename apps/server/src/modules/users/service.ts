@@ -11,14 +11,14 @@ import {
   type UserListQuery,
   type UserStatus,
 } from "@crm/shared/api/users";
-import type { TeamRole } from "@crm/shared/roles";
+import { roleAtLeast, type TeamRole } from "@crm/shared/roles";
 import type { DbOrTx, Tx } from "../../db/client";
 import { invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
 import { audit } from "../../core/audit";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { randomToken, sha256 } from "../../core/crypto";
 import { getSettings } from "../../core/settings";
-import { conflict, fieldError, notFound, validationError } from "../../http/errors";
+import { conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
 import { queueMessage } from "../../email/outbox";
 import { renderSystemMail } from "../../email/system-mail";
 import { config } from "../../config";
@@ -45,11 +45,39 @@ export const USER_ID = sql.raw(`"users"."id"`);
 
 const openInvitationWhere = sql`i.user_id = ${USER_ID} and i.accepted_at is null and i.revoked_at is null`;
 
+// Only the operator's active mapping or the last verified superadmin
+// group assignment can designate a superadmin. Protect the account even
+// after group data expires. This expression never grants access.
+export const managedRole = sql<User["role"]>`case when exists (
+    select 1 from staff_links l join staff_policies p on p.id = l.revision
+    where p.active and l.user_id = ${USER_ID} and (l.superadmin or l.directory_role='superadmin')
+  ) then 'superadmin'::user_role else ${users.role} end`;
+
+export async function requireManagedAccount(tx: Tx, ctx: ServiceContext, id: string) {
+  const [account] = await tx
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      managedRole,
+      isActive: users.isActive,
+      twoFactorEnabled: users.twoFactorEnabled,
+    })
+    .from(users)
+    .where(eq(users.id, id))
+    .for("update");
+  if (!account) throw notFound();
+  if (account.managedRole === "superadmin" && ctx.principal.role !== "superadmin")
+    throw forbidden("Only superadmins can manage a superadmin account");
+  return account;
+}
+
 const userColumns = {
   id: users.id,
   name: users.name,
   email: users.email,
-  role: users.role,
+  role: managedRole,
   isActive: users.isActive,
   twoFactorEnabled: users.twoFactorEnabled,
   lastLoginAt: users.lastLoginAt,
@@ -159,7 +187,7 @@ export async function listUsers(ctx: ServiceContext, query: UserListQuery): Prom
     const pattern = likePattern(query.q);
     conditions.push(or(sql`${users.name} ilike ${pattern}`, sql`${users.email} ilike ${pattern}`)!);
   }
-  if (query.role) conditions.push(eq(users.role, query.role));
+  if (query.role) conditions.push(eq(managedRole, query.role));
   if (query.status) conditions.push(statusWhere(query.status));
   const where = conditions.length > 0 ? and(...conditions) : undefined;
   const [total] = await ctx.db.select({ count: count() }).from(users).where(where);
@@ -370,6 +398,7 @@ function isUniqueViolation(error: unknown): boolean {
 
 export async function inviteUser(ctx: ServiceContext, input: InviteUser): Promise<InvitationResult> {
   const admin = requireAdmin(ctx);
+  if (input.role === "superadmin") throw forbidden("Use the reviewed staff mapping for superadmins");
   const email = input.email.trim().toLowerCase();
   try {
     const result = await ctx.db.transaction(async (tx) => {
@@ -418,27 +447,31 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
   const admin = requireAdmin(ctx);
   await ctx.db.transaction(async (tx) => {
     await lockAdministrators(tx);
-    const [user] = await tx.select().from(users).where(eq(users.id, id)).for("update");
-    if (!user) throw notFound();
+    if (input.role === "superadmin") throw forbidden("Use the reviewed staff mapping for superadmins");
+    const user = await requireManagedAccount(tx, ctx, id);
+    if (input.role !== undefined && user.managedRole === "superadmin")
+      throw forbidden("Use the reviewed staff mapping for superadmins");
     const nextRole = input.role ?? user.role;
     const nextActive = input.isActive ?? user.isActive;
     if (user.id === admin.id) {
       if (!nextActive) throw conflict("You can't deactivate your own account");
-      if (admin.oidc !== "groups" && nextRole !== "admin")
+      if (admin.oidc !== "groups" && !roleAtLeast(nextRole, "admin"))
         throw conflict("You can't remove your own administrator role");
     }
     // A group administrator must still be able to disable the former
     // local administrator, even when nobody else holds that stored role.
     if (
       admin.oidc !== "groups" &&
-      user.role === "admin" &&
+      roleAtLeast(user.role, "admin") &&
       user.isActive &&
-      (nextRole !== "admin" || !nextActive)
+      (!roleAtLeast(nextRole, "admin") || !nextActive)
     ) {
       const [others] = await tx
         .select({ count: count() })
         .from(users)
-        .where(and(eq(users.role, "admin"), eq(users.isActive, true), ne(users.id, user.id)));
+        .where(
+          and(inArray(users.role, ["admin", "superadmin"]), eq(users.isActive, true), ne(users.id, user.id)),
+        );
       if ((others?.count ?? 0) === 0) {
         throw conflict("The organization needs at least one active administrator");
       }
@@ -488,8 +521,7 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
 export async function resendInvitation(ctx: ServiceContext, id: string): Promise<InvitationResult> {
   const admin = requireAdmin(ctx);
   const result = await ctx.db.transaction(async (tx) => {
-    const [user] = await tx.select().from(users).where(eq(users.id, id)).for("update");
-    if (!user) throw notFound();
+    const user = await requireManagedAccount(tx, ctx, id);
     if (!user.isActive) throw conflict("Reactivate this person before inviting them again");
     const [credential] = await tx
       .execute<{ exists: boolean }>(
@@ -520,8 +552,7 @@ export async function resendInvitation(ctx: ServiceContext, id: string): Promise
 export async function revokeUserSessions(ctx: ServiceContext, id: string): Promise<{ revoked: number }> {
   requireAdmin(ctx);
   return ctx.db.transaction(async (tx) => {
-    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, id));
-    if (!user) throw notFound();
+    await requireManagedAccount(tx, ctx, id);
     const ended = await tx
       .delete(sessions)
       .where(eq(sessions.userId, id))
@@ -549,8 +580,7 @@ export async function resetTwoFactor(ctx: ServiceContext, id: string): Promise<U
   const admin = requireAdmin(ctx);
   if (id === admin.id) throw conflict("Turn off your own two-factor authentication in your account settings");
   await ctx.db.transaction(async (tx) => {
-    const [user] = await tx.select().from(users).where(eq(users.id, id)).for("update");
-    if (!user) throw notFound();
+    const user = await requireManagedAccount(tx, ctx, id);
     if (!user.twoFactorEnabled) throw conflict("This person doesn't use two-factor authentication");
     await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
     await tx.update(users).set({ twoFactorEnabled: false, updatedAt: new Date() }).where(eq(users.id, id));

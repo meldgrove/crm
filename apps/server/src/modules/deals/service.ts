@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { grantCreatorAccess } from "../../access/records";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type {
@@ -194,7 +195,7 @@ export async function loadDealRow(
 /** `GET /deals/{id}`. Administrators can also read deleted deals. */
 export async function getDeal(ctx: ServiceContext, id: string): Promise<Deal> {
   requireScope(ctx, READ_SCOPE);
-  const row = await loadDealRow(ctx.db, id, { includeDeleted: ctx.principal.role === "admin" });
+  const row = await loadDealRow(ctx.db, id, { includeDeleted: roleAtLeast(ctx.principal.role, "admin") });
   const level = row.deletedAt ? "manage" : await requireAccess(ctx, "deal", id, "read");
   return presentDeal(ctx.db, ctx.principal, row, level);
 }
@@ -828,7 +829,7 @@ type HistoryRow = {
 /** `GET /deals/{id}/history/stages`: every stage the deal entered, newest first. */
 export async function stageHistory(ctx: ServiceContext, id: string): Promise<{ items: StageHistoryEntry[] }> {
   requireScope(ctx, READ_SCOPE);
-  const row = await loadDealRow(ctx.db, id, { includeDeleted: ctx.principal.role === "admin" });
+  const row = await loadDealRow(ctx.db, id, { includeDeleted: roleAtLeast(ctx.principal.role, "admin") });
   if (!row.deletedAt) await requireAccess(ctx, "deal", id, "read");
   const result = await ctx.db.execute<HistoryRow>(sql`
     select h.id, h.changed_at, h.actor_kind, h.actor_id, h.actor_label,

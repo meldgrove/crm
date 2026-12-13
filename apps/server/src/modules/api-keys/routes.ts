@@ -13,7 +13,7 @@ import { createApiKey, listApiKeys, revokeApiKey, updateApiKey } from "./service
 
 /**
  * API key administration (docs/api.md), mounted under /api/v1.
- * Administrators only; API keys can never manage keys.
+ * Superadmins only; API keys can never manage keys.
  */
 const router = createRouter();
 const tags = ["API keys"];

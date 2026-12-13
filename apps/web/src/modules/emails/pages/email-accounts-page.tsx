@@ -563,6 +563,14 @@ function SuppressionsTab({ search }: { search: EmailAccountsSearch }) {
 export function EmailAccountsPage({ search }: { search: EmailAccountsSearch }) {
   const t = useT(messages);
   const navigate = useNavigate({ from: "/admin/email-accounts" });
+  if (useMe().user.role !== "superadmin") {
+    return (
+      <Page>
+        <PageHeader title={t("suppressionsTab")} />
+        <SuppressionsTab search={search} />
+      </Page>
+    );
+  }
   const tab = search.tab ?? "accounts";
   return (
     <Page>

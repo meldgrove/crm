@@ -29,7 +29,7 @@ import {
 
 /**
  * Automation webhooks (docs/webhooks.md), mounted under /api/v1.
- * Administrators only; API keys can never manage webhooks.
+ * Superadmins only; API keys can never manage webhooks.
  */
 const router = createRouter();
 const tags = ["Webhooks"];

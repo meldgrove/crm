@@ -1,289 +1,168 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Pool } from "pg";
 import { z } from "zod";
-import {
-  switchNonce,
-  type SwitchCommand,
-  type SwitchRequest,
-  type SwitchResult,
-  type SwitchStatus,
-} from "@crm/shared/api/switcher";
-import { config } from "../../config";
-import { decryptSecret, encryptSecret } from "../../core/crypto";
-import { getDb, type Tx } from "../../db/client";
-import { forbidden } from "../../http/errors";
-import { switchLinks as links } from "../../db/schema/switcher";
-import { admitted } from "./admission";
 
-const opaque = () => randomBytes(32).toString("base64url");
-const hash = (value: string) => createHash("sha256").update(value).digest("base64url");
-const after = (seconds: number) => new Date(Date.now() + seconds * 1000);
-const reject = () => forbidden("This app link is unavailable. Start again in Settings.");
-const peerId = "hub" as const;
-const peerLabel = "Meldgrove Hub";
-const tokenSchema = z.string().regex(/^mg_switch_[A-Za-z0-9_-]{43}$/);
-const tokenReply = z.strictObject({ token: tokenSchema });
-const ok = z.strictObject({ ok: z.literal(true) });
-
-// The two installations register each other in deployment configuration.
-// A caller can never supply an address, a redirect URI, a role or an account.
-function pair() {
-  const { APP_URL: origin, HUB_ORIGIN: peer } = config();
-  if (!peer || peer === origin) return null;
-  for (const value of [origin, peer]) {
-    const url = URL.parse(value);
-    if (!url || url.protocol !== "https:" || url.origin !== value) return null;
-  }
-  return { origin, peer };
-}
-type Pair = NonNullable<ReturnType<typeof pair>>;
-const matches = ({ origin, peer }: Pair) =>
-  and(eq(links.origin, origin), eq(links.peer, peer), gt(links.expiresAt, new Date()));
-const sessionLink = (pair: Pair, sessionId: string) => and(matches(pair), eq(links.sessionId, sessionId));
-
-const protocol = z.discriminatedUnion("action", [
+const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const identity = z.strictObject({ issuer: z.string().min(1).max(1024), subject: z.string().min(1).max(512) });
+type Identity = z.infer<typeof identity>;
+const message = z.discriminatedUnion("action", [
   z.strictObject({
-    action: z.enum(["review", "approve", "decline"]),
-    state: switchNonce,
-    challenge: switchNonce,
+    action: z.literal("connect"),
+    code: secret,
+    until: z.number().int(),
+    proof: secret,
+    identity,
   }),
-  z.strictObject({ action: z.literal("exchange"), code: switchNonce, verifier: switchNonce }),
-  z.strictObject({ action: z.enum(["check", "revoke"]), token: tokenSchema }),
+  z.strictObject({ action: z.literal("check"), token: secret, identity }),
+  z.strictObject({ action: z.literal("disconnect"), token: secret }),
 ]);
-type Step = z.infer<typeof protocol>;
+const originSchema = z.string().refine((value) => {
+  const url = URL.parse(value);
+  return url?.protocol === "https:" && url.origin === value;
+});
+const menu = z.strictObject({
+  applications: z
+    .array(
+      z.strictObject({
+        id: z.enum(["hub", "crm", "event", "helpdesk", "iam", "backups"]),
+        name: z.string().min(1).max(64),
+        origin: originSchema,
+      }),
+    )
+    .max(5),
+});
+const random = () => randomBytes(32).toString("base64url");
+type Settings = { app: string; origin: string; issuer: string; hub?: string | undefined; key: string };
+type Access = (person: Identity) => Promise<"superadmin" | "user" | null>;
 
-async function send(pair: Pair, body: Step) {
-  try {
-    const response = await fetch(pair.peer + "/api/v1/hooks/switcher", {
-      method: "POST",
-      redirect: "error",
-      credentials: "omit",
-      cache: "no-store",
-      signal: AbortSignal.timeout(2500),
-      headers: {
-        "content-type": "application/json",
-        "x-meldgrove-origin": pair.origin,
-        "x-meldgrove-destination": pair.peer,
-      },
-      body: JSON.stringify(body),
-    });
-    if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("application/json"))
+// Hub knows one credential per connected installation. This side stores only
+// a random salt. Neither staff sessions nor data-access tokens cross the link.
+export function switcher(db: Pool, settings: Settings, access: Access) {
+  const { app, origin, hub, issuer } = settings;
+  const enabled =
+    !!issuer &&
+    !!hub &&
+    origin !== hub &&
+    originSchema.safeParse(origin).success &&
+    originSchema.safeParse(hub).success;
+  const binding = [origin, hub, issuer];
+  function derive(...parts: string[]) {
+    return createHmac("sha256", settings.key)
+      .update(JSON.stringify(["switcher-v2", app, ...binding, ...parts]))
+      .digest("base64url");
+  }
+  async function current() {
+    if (!enabled) return null;
+    const { rows } = await db.query<{ proof: string }>(
+      "SELECT proof FROM switcher_pairs WHERE origin=$1 AND peer=$2 AND issuer=$3 AND id='hub'",
+      binding,
+    );
+    const salt = rows[0]?.proof;
+    return salt ? { salt, token: derive("token", salt) } : null;
+  }
+  async function send(body: object): Promise<unknown> {
+    if (!enabled) return null;
+    try {
+      const response = await fetch(hub + "/api/v1/hooks/switcher", {
+        method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        cache: "no-store",
+        signal: AbortSignal.timeout(4500),
+        headers: {
+          "content-type": "application/json",
+          "x-meldgrove-origin": origin,
+          "x-meldgrove-destination": hub,
+        },
+        body: JSON.stringify({ ...body, app }),
+      });
+      if (response.ok && response.headers.get("content-type")?.startsWith("application/json"))
+        return await response.json();
+    } catch {
+      /* Hub can be offline without blocking this app. */
+    }
+    return null;
+  }
+  async function list(person: Identity | null) {
+    const token = (await current())?.token;
+    if (!token || !person || person.issuer !== issuer || !(await access(person))) return [];
+    const reply = menu.safeParse(await send({ action: "list", token, identity: person }));
+    if (!reply.success || token !== (await current())?.token || !(await access(person))) return [];
+    return reply.data.applications.filter(
+      (link) => link.id !== app && link.origin !== origin && (link.id !== "hub" || link.origin === hub),
+    );
+  }
+  async function status() {
+    return enabled ? [{ id: "hub", origin: hub, connected: !!(await current()) }] : [];
+  }
+  async function change(person: Identity | null, input: unknown) {
+    const cmd = z.strictObject({ action: z.enum(["offer", "disconnect"]) }).safeParse(input);
+    if (
+      !enabled ||
+      !cmd.success ||
+      !person ||
+      person.issuer !== issuer ||
+      (await access(person)) !== "superadmin"
+    )
       return null;
-    return (await response.json()) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-type Kind = (typeof links.$inferInsert)["kind"];
-// Keep revocation ordered with issuance, including when a remote response
-// arrives late. Never hold the lock while waiting for the other app.
-async function serialize<T>(sessionId: string, write: (tx: Tx) => Promise<T>) {
-  return getDb().transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"app-switch:" + sessionId},0))`);
-    return write(tx);
-  });
-}
-async function put(
-  pair: Pair,
-  sessionId: string,
-  kind: Kind,
-  digest: string,
-  proof: string | null,
-  lifetime: number,
-  consume?: { kind: Kind; digest: string },
-) {
-  const fields = { ...pair, digest, proof, expiresAt: after(lifetime) };
-  await serialize(sessionId, async (tx) => {
-    if (consume) {
-      const [pending] = await tx
-        .delete(links)
-        .where(
-          and(sessionLink(pair, sessionId), eq(links.kind, consume.kind), eq(links.digest, consume.digest)),
-        )
-        .returning({ id: links.id });
-      if (!pending) throw reject();
+    if (cmd.data.action === "disconnect") {
+      const token = (await current())?.token;
+      await db.query("DELETE FROM switcher_pairs WHERE id IN ('hub','offer')");
+      if (token) await send({ action: "disconnect", token });
+      return { action: "disconnect" as const };
     }
-    await tx
-      .insert(links)
-      .values({ sessionId, kind, ...fields })
-      .onConflictDoUpdate({ target: [links.sessionId, links.kind], set: fields });
-  });
-}
-function open(value: string | null) {
-  if (!value) return null;
-  try {
-    return decryptSecret(value);
-  } catch {
-    return null;
+    const code = random();
+    await db.query(
+      `INSERT INTO switcher_pairs(id,origin,peer,issuer,proof,expires_at)
+       VALUES ('offer',$1,$2,$3,$4,now()+interval '10 minutes')
+       ON CONFLICT(id) DO UPDATE SET origin=$1,peer=$2,issuer=$3,proof=$4,expires_at=excluded.expires_at`,
+      [...binding, derive("offer", person.subject, code)],
+    );
+    return { action: "offer" as const, code };
   }
-}
-function approval(pair: Pair, sessionId: string, { state, challenge }: SwitchRequest) {
-  return createHmac("sha256", config().AUTH_SECRET)
-    .update(JSON.stringify(["app-switch", pair.origin, pair.peer, sessionId, state, challenge]))
-    .digest("base64url");
-}
-
-// This endpoint never accepts a staff cookie or a contact/AI credential.
-// Short-lived codes are single use. Long-lived grants answer one question:
-// is this exact destination session still admitted?
-export async function receive(sender: string | undefined, destination: string | undefined, input: unknown) {
-  const approved = pair();
-  const parsed = protocol.safeParse(input);
-  if (!approved || sender !== approved.peer || destination !== approved.origin || !parsed.success)
-    throw reject();
-  const step = parsed.data;
-  const db = getDb();
-  if ("token" in step) {
-    const key = and(matches(approved), eq(links.kind, "granted"), eq(links.digest, hash(step.token)));
-    if (step.action === "revoke") {
-      await db.delete(links).where(key);
-    } else {
-      const [row] = await db.select({ sessionId: links.sessionId }).from(links).where(key);
-      if (!row || !(await admitted(row.sessionId))) throw reject();
+  async function receive(sender: string | undefined, target: string | undefined, input: unknown) {
+    const parsed = message.safeParse(input);
+    if (!enabled || sender !== hub || target !== origin || !parsed.success) return null;
+    const step = parsed.data;
+    if (step.action === "connect") {
+      const person = step.identity;
+      if (person.issuer !== issuer) return null;
+      const proof = derive("offer", person.subject, step.code);
+      const offer = await db.query(
+        "SELECT 1 FROM switcher_pairs WHERE id='offer' AND proof=$1 AND expires_at>now()",
+        [proof],
+      );
+      if (!offer.rowCount || (await access(person)) !== "superadmin") return null;
+      // Require a direct confirmation from the registered Hub. A local
+      // superadmin with a valid code alone cannot activate this link.
+      const confirmation = await send({ ...step, action: "confirm" });
+      if (
+        !z.strictObject({ ok: z.literal(true) }).safeParse(confirmation).success ||
+        (await access(person)) !== "superadmin"
+      )
+        return null;
+      const salt = random();
+      // Only a matching, unexpired offer from this exact superadmin can replace a link.
+      const linked = await db.query(
+        `WITH offer AS (
+           DELETE FROM switcher_pairs WHERE id='offer' AND origin=$1 AND peer=$2 AND issuer=$3
+           AND proof=$4 AND expires_at>now() RETURNING origin,peer,issuer)
+         INSERT INTO switcher_pairs(id,origin,peer,issuer,proof)
+         SELECT 'hub',origin,peer,issuer,$5 FROM offer
+         ON CONFLICT(id) DO UPDATE SET origin=$1,peer=$2,issuer=$3,proof=$5`,
+        [...binding, proof, salt],
+      );
+      return linked.rowCount ? { app, token: derive("token", salt) } : null;
     }
-    return { ok: true };
+    const saved = await current();
+    const token = saved?.token;
+    if (!token || !timingSafeEqual(Buffer.from(token), Buffer.from(step.token))) return null;
+    if (step.action === "disconnect") {
+      await db.query("DELETE FROM switcher_pairs WHERE id='hub' AND proof=$1", [saved.salt]);
+      return { ok: true };
+    }
+    const allowed = step.identity.issuer === issuer && !!(await access(step.identity));
+    return { ok: allowed && token === (await current())?.token };
   }
-  if (step.action === "exchange") {
-    const [offer] = await db
-      .select()
-      .from(links)
-      .where(
-        and(
-          matches(approved),
-          eq(links.kind, "offer"),
-          eq(links.digest, hash(step.code)),
-          eq(links.proof, hash(step.verifier)),
-        ),
-      );
-    if (!offer || !(await admitted(offer.sessionId))) throw reject();
-    const token = "mg_switch_" + opaque();
-    await put(approved, offer.sessionId, "granted", hash(token), null, 8 * 3600, {
-      kind: "offer",
-      digest: offer.digest,
-    });
-    return { token };
-  }
-  // The requesting installation must still have a live matching intent.
-  // Consume it upon approval, before handing out a code. A second approval
-  // or an old bookmark cannot re-open a completed or revoked request.
-  const request = and(matches(approved), eq(links.kind, "request"), eq(links.digest, hash(step.state)));
-  const [row] = await db.select().from(links).where(request);
-  const verifier = open(row?.proof ?? null);
-  if (!row || !verifier || hash(verifier) !== step.challenge || !(await admitted(row.sessionId)))
-    throw reject();
-  if (step.action === "decline") await db.delete(links).where(request);
-  if (step.action === "approve") {
-    const [bound] = await db
-      .update(links)
-      .set({ digest: hash("bound:" + step.state), expiresAt: after(90) })
-      .where(request)
-      .returning({ id: links.id });
-    if (!bound) throw reject();
-  }
-  return { ok: true };
-}
-
-export async function status(sessionId: string): Promise<SwitchStatus> {
-  const approved = pair();
-  const result: SwitchStatus = { configured: false, connected: false, sharing: false, target: null };
-  if (!approved || !(await admitted(sessionId))) return result;
-  result.configured = true;
-  const rows = await getDb().select().from(links).where(sessionLink(approved, sessionId));
-  result.sharing = rows.some((row) => row.kind === "granted");
-  const connection = rows.find((row) => row.kind === "connected");
-  if (!connection) return result;
-  result.connected = true;
-  const token = open(connection.proof);
-  if (!token || !ok.safeParse(await send(approved, { action: "check", token })).success) return result;
-  // A session can end or a user can disconnect during the network call.
-  const [current] = await getDb()
-    .select({ digest: links.digest })
-    .from(links)
-    .where(and(sessionLink(approved, sessionId), eq(links.kind, "connected")));
-  if (current?.digest === connection.digest && (await admitted(sessionId)))
-    result.target = { id: peerId, label: peerLabel, href: approved.peer };
-  return result;
-}
-
-export async function command(sessionId: string, step: SwitchCommand): Promise<SwitchResult> {
-  const db = getDb();
-  const approved = pair();
-  if (step.action === "disconnect") {
-    // Local revocation takes effect first, even if the peer is offline.
-    const rows = await serialize(sessionId, async (tx) =>
-      tx.delete(links).where(eq(links.sessionId, sessionId)).returning(),
-    );
-    const row = rows.find((row) => row.kind === "connected");
-    const token = open(row?.proof ?? null);
-    if (approved && row?.peer === approved.peer && row.origin === approved.origin && token)
-      await send(approved, { action: "revoke", token });
-    return {};
-  }
-  if (!approved || !(await admitted(sessionId))) throw reject();
-  const { peer } = approved;
-  if (step.action === "start") {
-    const state = opaque(),
-      verifier = opaque();
-    await put(approved, sessionId, "request", hash(state), encryptSecret(verifier), 600);
-    return {
-      redirect: peer + "/settings/switch?" + new URLSearchParams({ state, challenge: hash(verifier) }),
-    };
-  }
-  if (step.action === "finish") {
-    const [request] = await db
-      .select()
-      .from(links)
-      .where(
-        and(
-          sessionLink(approved, sessionId),
-          eq(links.kind, "request"),
-          eq(links.digest, hash("bound:" + step.state)),
-        ),
-      );
-    const verifier = open(request?.proof ?? null);
-    if (!request || !verifier) throw reject();
-    const reply = tokenReply.safeParse(
-      await send(approved, { action: "exchange", code: step.code, verifier }),
-    );
-    if (!reply.success || !(await admitted(sessionId))) throw reject();
-    await put(
-      approved,
-      sessionId,
-      "connected",
-      hash(reply.data.token),
-      encryptSecret(reply.data.token),
-      8 * 3600,
-      { kind: "request", digest: request.digest },
-    );
-    return {};
-  }
-  const { state, challenge } = step;
-  const signature = approval(approved, sessionId, step);
-  if (step.action === "review") {
-    if (!ok.safeParse(await send(approved, { action: "review", state, challenge })).success) throw reject();
-    await put(approved, sessionId, "review", hash(signature), null, 600);
-    return { origin: peer, approval: signature };
-  }
-  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(step.approval))) throw reject();
-  const review = and(
-    sessionLink(approved, sessionId),
-    eq(links.kind, "review"),
-    eq(links.digest, hash(signature)),
-  );
-  const [pending] = await db.select({ id: links.id }).from(links).where(review);
-  if (!pending) throw reject();
-  if (!step.allow) await db.delete(links).where(review);
-  const confirmed = await send(approved, { action: step.allow ? "approve" : "decline", state, challenge });
-  if (!ok.safeParse(confirmed).success) throw reject();
-  if (!step.allow) return { redirect: peer + "/settings" };
-  if (!(await admitted(sessionId))) throw reject();
-  const code = opaque();
-  await put(approved, sessionId, "offer", hash(code), challenge, 90, {
-    kind: "review",
-    digest: hash(signature),
-  });
-  // Only a one-time S256-bound code in the browser fragment. It never
-  // reaches an HTTP request log, and the menu contains only a bare origin.
-  return { redirect: peer + "/settings/switch#" + new URLSearchParams({ code, state }) };
+  return { list, status, change, receive };
 }

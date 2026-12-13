@@ -2,8 +2,8 @@
 
 Playwright tests that drive the web app and the public pages in a browser,
 against a running application with its own disposable database. The
-global setup (`e2e/global-setup.ts`) creates the first administrator
-(`e2e/support/accounts.ts`) and saves their signed-in session in
+seed script (`e2e/seed-migration.mjs`) creates a local superadmin for the
+browser suite. Global setup signs in and saves the session in
 `e2e/.auth/`. Tests read the emails the application sends from the local
 mail catcher of `compose.dev.yaml`.
 
@@ -36,8 +36,7 @@ E2E_BASE_URL=http://localhost:3000 npm run test:e2e
   fast.
 - The webhook settings let tests deliver webhooks to receivers on the same
   machine.
-- Start each run with an empty database: the global setup only creates the
-  administrator when no account exists yet.
+- Start each run with an empty database. The test seed refuses populated databases.
 
 Useful options:
 

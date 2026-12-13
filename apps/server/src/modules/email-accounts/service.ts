@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type {
   EmailAccount as EmailAccountDto,
@@ -10,7 +11,7 @@ import type {
 import type { DbOrTx } from "../../db/client";
 import { emailAccounts, teams } from "../../db/schema";
 import {
-  requireAdminOrOperator,
+  requireSuperadminOrOperator,
   requireRole,
   type AdminContext,
   type ServiceContext,
@@ -95,7 +96,7 @@ async function loadRow(db: DbOrTx, id: string): Promise<Row> {
 }
 
 export async function listAccounts(ctx: AdminContext): Promise<{ items: EmailAccountDto[] }> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const rows = await ctx.db.select().from(emailAccounts).orderBy(asc(emailAccounts.name));
   const names = await teamNames(
     ctx.db,
@@ -105,7 +106,7 @@ export async function listAccounts(ctx: AdminContext): Promise<{ items: EmailAcc
 }
 
 export async function getAccount(ctx: AdminContext, id: string): Promise<EmailAccountDto> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const row = await loadRow(ctx.db, id);
   return toDto(row, await teamNames(ctx.db, [row.teamId]));
 }
@@ -182,7 +183,7 @@ async function claimDefault(db: DbOrTx, id: string, teamId: string | null) {
 }
 
 export async function createAccount(ctx: AdminContext, input: EmailAccountCreate): Promise<EmailAccountDto> {
-  const user = requireAdminOrOperator(ctx);
+  const user = requireSuperadminOrOperator(ctx);
   const id = await ctx.db.transaction(async (tx) => {
     const columns = columnsFrom(input);
     await validate(tx, {
@@ -221,7 +222,7 @@ export async function updateAccount(
   id: string,
   input: EmailAccountPatch,
 ): Promise<EmailAccountDto> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     const before = await loadRow(tx, id);
     const columns = columnsFrom(input);
@@ -250,7 +251,7 @@ export async function updateAccount(
 }
 
 export async function deleteAccount(ctx: AdminContext, id: string): Promise<void> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     const row = await loadRow(tx, id);
     await tx.delete(emailAccounts).where(eq(emailAccounts.id, id));
@@ -273,7 +274,7 @@ export async function testSmtp(
   id: string,
   operatorRecipient?: TestRecipient,
 ): Promise<EmailAccountTestResult> {
-  const to = testRecipient(requireAdminOrOperator(ctx), operatorRecipient);
+  const to = testRecipient(requireSuperadminOrOperator(ctx), operatorRecipient);
   const account = await loadRow(ctx.db, id);
   const result = await sendTestMessage(ctx.db, accountSender(account), to, {
     subject: `Test message: ${account.name}`,
@@ -292,7 +293,7 @@ export async function testImapAccount(
   id: string,
   connector?: ImapConnector,
 ): Promise<EmailAccountTestResult> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const account = await loadRow(ctx.db, id);
   if (!account.imapHost) return { ok: false, message: "No IMAP server is configured.", messageCount: null };
   let result: EmailAccountTestResult;
@@ -312,7 +313,7 @@ export async function testImapAccount(
 
 /** Generates a new secret for the inbound and delivery-event webhooks. Shown once; the old one stops working. */
 export async function rotateInboundSecret(ctx: AdminContext, id: string): Promise<InboundSecret> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const secret = `whs_${randomToken(32)}`;
   await ctx.db.transaction(async (tx) => {
     await loadRow(tx, id);
@@ -346,7 +347,7 @@ export async function accountForInboundSecret(
 export async function senderAccounts(ctx: ServiceContext): Promise<{ items: SenderAccount[] }> {
   requireRole(ctx, "member");
   const teamIds = ctx.principal.kind === "user" ? ctx.principal.teamIds : [];
-  const everything = ctx.principal.kind === "system" || ctx.principal.role === "admin";
+  const everything = ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
   const rows = await ctx.db
     .select()
     .from(emailAccounts)
@@ -382,7 +383,7 @@ export async function senderAccounts(ctx: ServiceContext): Promise<{ items: Send
 export async function usableSenderAccount(ctx: ServiceContext, accountId: string): Promise<Row> {
   const [row] = await ctx.db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
   const teamIds = ctx.principal.kind === "user" ? ctx.principal.teamIds : [];
-  const everything = ctx.principal.kind === "system" || ctx.principal.role === "admin";
+  const everything = ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
   if (!row?.isActive || !(everything || !row.teamId || teamIds.includes(row.teamId))) {
     throw fieldError("accountId", "You can't send from this email account");
   }

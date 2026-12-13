@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { OrganizationChildren } from "@crm/shared/api/organizations";
 import { organizations } from "../../db/schema";
@@ -15,7 +16,9 @@ export const CHILDREN_LIMIT = 500;
  */
 export async function listChildren(ctx: ServiceContext, id: string): Promise<OrganizationChildren> {
   requireScope(ctx, READ_SCOPE);
-  const row = await loadOrganizationRow(ctx.db, id, { includeDeleted: ctx.principal.role === "admin" });
+  const row = await loadOrganizationRow(ctx.db, id, {
+    includeDeleted: roleAtLeast(ctx.principal.role, "admin"),
+  });
   if (!row.deletedAt) await requireAccess(ctx, "organization", id, "read");
   const where = and(eq(organizations.parentId, id), visibleWhere(ctx, "organization", "read"));
   const [rows, [total]] = await Promise.all([

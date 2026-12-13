@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { AppointmentDetail, AppointmentList } from "@crm/shared/api/appointments";
 import { filterAccessible } from "../../access/records";
@@ -15,7 +16,7 @@ function readable(ctx: ServiceContext) {
     sql`${archive.readerIds} @> array[${user.id}::uuid]`,
     // Current rights come from the authenticated policy. In directory
     // mode a local administrator or a stored team membership is inactive.
-    sql`(${user.role === "admin"}::boolean OR ${archive.organizationWide}
+    sql`(${roleAtLeast(user.role, "admin")}::boolean OR ${archive.organizationWide}
     OR ${user.id}::uuid = ANY(${archive.directIds})
     OR ${archive.teamIds} && ARRAY[${sql.join(
       user.teamIds.map((id) => sql`${id}::uuid`),

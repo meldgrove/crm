@@ -2,10 +2,10 @@
  * Roles, access levels and API scopes. One definition for the server's access
  * rule and the web app's affordances (which buttons to show).
  */
-export const ROLES = ["viewer", "member", "manager", "admin"] as const;
+export const ROLES = ["viewer", "member", "manager", "admin", "superadmin"] as const;
 export type Role = (typeof ROLES)[number];
 
-const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, manager: 2, admin: 3 };
+const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, manager: 2, admin: 3, superadmin: 4 };
 
 /** True when `role` is `required` or higher. */
 export function roleAtLeast(role: Role, required: Role): boolean {

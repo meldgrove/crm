@@ -48,6 +48,8 @@ export const staffLinks = pgTable(
       .references(() => users.id),
     subject: text("subject").notNull(),
     validUntil: timestamp("valid_until", { withTimezone: true }),
+    /** Explicit designation for this reviewed local mapping only. */
+    superadmin: boolean("superadmin").notNull().default(false),
     directoryRole: userRole("directory_role"),
     memberships: jsonb("memberships").$type<Membership[]>(),
   },

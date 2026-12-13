@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, lt, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AuditList, AuditQuery } from "@crm/shared/api/audit";
 import { apiKeys, auditLog, users } from "../../db/schema";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { iso } from "../users/service";
 import { urlServer } from "../webhooks/url";
 
@@ -18,7 +18,7 @@ function shownChanges({ entityType, changes }: typeof auditLog.$inferSelect): Re
 
 /** Audit entries, newest first, with current names of actors and subjects. */
 export async function listAudit(ctx: ServiceContext, query: AuditQuery): Promise<AuditList> {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   const { page, pageSize } = query;
   const conditions: SQL[] = [];
   if (query.category) conditions.push(eq(auditLog.category, query.category));

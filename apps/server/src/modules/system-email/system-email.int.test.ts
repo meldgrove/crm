@@ -13,7 +13,7 @@ const PASSWORD = "long-enough-password";
 const PATH = "/api/v1/system-email";
 
 async function adminCookie(email = uniqueAddress("admin")) {
-  const admin = await createUser({ role: "admin", email, password: PASSWORD });
+  const admin = await createUser({ role: "superadmin", email, password: PASSWORD });
   return { admin, cookie: await signIn(email, PASSWORD) };
 }
 
@@ -151,7 +151,7 @@ describe("system email", () => {
     }
   });
 
-  it("is for administrators only, never for API keys", async () => {
+  it("is for superadmins only, never for API keys", async () => {
     await createUser({ role: "manager", email: "manager@example.org", password: PASSWORD });
     const cookie = await signIn("manager@example.org", PASSWORD);
     const { token } = await createApiKey({ role: "admin" });

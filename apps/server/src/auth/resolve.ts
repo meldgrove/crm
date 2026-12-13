@@ -32,7 +32,7 @@ export async function loadUserPrincipal(
     .from(users)
     .where(eq(users.id, userId));
   if (!user?.isActive) return null;
-  const access = await staffAccess(db, userId);
+  const access = await staffAccess(db, userId, user.role);
   if (!access || (sessionId && access.revision !== (staffRevision ?? null))) return null;
   const memberships =
     access.memberships ??

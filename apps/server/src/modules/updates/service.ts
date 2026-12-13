@@ -1,17 +1,17 @@
 import { createUpdatesHandler, type UpdatesAction } from "@meldgrove/ui/updates/server";
 import type { UpdateChannel, UpdatesResponse } from "@meldgrove/ui/updates/core";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { config } from "../../config";
 import { logger } from "../../logger";
 
 /**
- * In-app updates for administrators (docs/deployment.md, Automatic updates).
+ * In-app updates for superadmins (docs/deployment.md, Automatic updates).
  * The four routes of the updater contract come from @meldgrove/ui: it asks
  * the update service at UPDATER_URL with UPDATER_TOKEN and answers as the
  * update button expects (a refusal is a 409 with the reason, a failure of the
  * update service keeps its 5xx, no answer is 200 with `reachable: false`).
- * The CRM adds the admin check and the audit entries.
+ * The CRM adds the superadmin check and the audit entries.
  */
 export type UpdatesResult = { status: number; body: UpdatesResponse };
 
@@ -35,13 +35,13 @@ async function ask(action: UpdatesAction, body?: object): Promise<UpdatesResult>
 
 /** The update service's status as it is now (no network on its side). */
 export function getUpdates(ctx: ServiceContext) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   return ask("status");
 }
 
 /** Asks the update service to check for new versions now (up to 35 seconds). */
 export function checkUpdates(ctx: ServiceContext) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   return ask("check");
 }
 
@@ -50,7 +50,7 @@ export async function installUpdate(
   ctx: ServiceContext,
   offer: { version: string; source?: "unstable" | "main"; digest?: string },
 ) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   const result = await ask("install", offer);
   if (result.status === 202) {
     await audit(ctx.db, ctx, {
@@ -65,7 +65,7 @@ export async function installUpdate(
 
 /** Switches the update service to another channel; it checks at once. */
 export async function setUpdateChannel(ctx: ServiceContext, channel: UpdateChannel) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   const result = await ask("channel", { channel });
   // A 200 with an error is no switch: the service did not answer in time, or not at all.
   if (result.status === 200 && result.body.updater?.channel === channel && result.body.error === null) {

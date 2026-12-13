@@ -143,7 +143,8 @@ run the commands as root (`sudo -i`).
 
 7. **Map the first administrator** with the
    [staff sign-in procedure](staff-identity.md). Opening the site never
-   grants administrator rights.
+   grants administrator rights. Designate a superadmin to manage integrations,
+   the audit log and software updates.
 
 8. **Set up email**, so that people can be invited: the SMTP server of the
    [system email](email.md#system-email) or an email account, under
@@ -605,7 +606,7 @@ switch to Stable and turn off hooks that follow development tags. Stable
 waits three days by default. A release that needs operator action starts
 a new series. Read its upgrade steps first.
 
-**Update button.** Administrators see an update button in the header, next
+**Update button.** Superadmins see an update button in the header, next
 to the notifications. It shows when an update is available, with its changes
 and release notes; a click on it checks right away. **Install now** installs
 an update at once, without waiting for the three days: the CRM restarts, and

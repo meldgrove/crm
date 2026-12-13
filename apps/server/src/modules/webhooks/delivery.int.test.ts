@@ -81,7 +81,7 @@ describe("webhook delivery", () => {
     await resetDatabase();
     receiver.requests.length = 0;
     receiver.respond = () => ({ status: 200, body: "thanks" });
-    const admin = await createUser({ role: "admin", password });
+    const admin = await createUser({ role: "superadmin", password });
     cookie = await signIn(admin.email, password);
   });
   afterEach(() => {
@@ -171,7 +171,7 @@ describe("webhook delivery", () => {
     expect(delivery.responseBody!.length).toBe(RESPONSE_BODY_LIMIT);
 
     await resetDatabase();
-    const admin = await createUser({ role: "admin", password });
+    const admin = await createUser({ role: "superadmin", password });
     cookie = await signIn(admin.email, password);
     await createWebhook();
     receiver.respond = () => ({ status: 302, body: "" });

@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { emailStatusFor } from "../../email/suppression";
 import { grantCreatorAccess } from "../../access/records";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
@@ -196,7 +197,7 @@ export async function loadContactRow(
 /** `GET /contacts/{id}`. Administrators can also read deleted contacts. */
 export async function getContact(ctx: ServiceContext, id: string): Promise<Contact> {
   requireScope(ctx, READ_SCOPE);
-  const row = await loadContactRow(ctx.db, id, { includeDeleted: ctx.principal.role === "admin" });
+  const row = await loadContactRow(ctx.db, id, { includeDeleted: roleAtLeast(ctx.principal.role, "admin") });
   const level = row.deletedAt ? "manage" : await requireAccess(ctx, "contact", id, "read");
   return presentContact(ctx.db, ctx.principal, row, level);
 }

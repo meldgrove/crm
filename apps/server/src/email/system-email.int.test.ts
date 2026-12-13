@@ -48,7 +48,7 @@ describe("a system email that 0.2.3 copied from SMTP_URL and MAIL_FROM", () => {
     await getDb()
       .insert(settings)
       .values({ key: "systemEmail", value: { ...sealSmtpUrl(url), from: "crm@example.org", imported } });
-    const admin = contextFor(await createUser({ role: "admin" }));
+    const admin = contextFor(await createUser({ role: "superadmin" }));
     await updateSystemEmail(admin, { from: "office@example.org" });
     const stored = await readSystemEmail(getDb());
     expect(decryptSecret(stored.smtpUrlEncrypted!)).toBe(url);

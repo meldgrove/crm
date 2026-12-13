@@ -1,22 +1,51 @@
-import { Hono, type Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
-import { createRoute } from "@hono/zod-openapi";
-import { switchCommand, switchResult, switchStatus } from "@crm/shared/api/switcher";
 import { requireUser } from "../../core/context";
 import { ctx } from "../../http/context";
-import type { AppEnv } from "../../http/env";
+import { createRouter, json, errors, jsonBody } from "../../http/openapi";
+import { createRoute } from "@hono/zod-openapi";
 import { forbidden } from "../../http/errors";
-import { createRouter, errors, json, jsonBody } from "../../http/openapi";
 import { rateLimit } from "../../http/rate-limit";
-import { command, receive, status } from "./service";
-
-const api = createRouter();
-function session(c: Context<AppEnv>) {
-  const person = requireUser(ctx(c));
-  if (!person.sessionId || person.via) throw forbidden();
-  return person.sessionId;
+import { switchCommand, switchStatus, switchResult, pairSettings } from "@crm/shared/api/switcher";
+import { audit } from "../../core/audit";
+import { getDb } from "../../db/client";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { config } from "../../config";
+import { getPool } from "../../db/client";
+import { switchIdentity, switchAccess } from "../../switch-access";
+import type { AppEnv } from "../../http/env";
+import { switcher } from "./service";
+function links() {
+  const cfg = config();
+  return switcher(
+    getPool(),
+    {
+      app: "crm",
+      origin: cfg.APP_URL,
+      hub: cfg.HUB_ORIGIN,
+      issuer: cfg.OIDC_ISSUER ?? "",
+      key: cfg.AUTH_SECRET,
+    },
+    switchAccess,
+  );
 }
-api.use("/switcher", async (c, next) => {
+export const switcherHooks = new Hono<AppEnv>();
+switcherHooks.post("/", bodyLimit({ maxSize: 2048 }), rateLimit("app-switch", 1200, 60), async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (
+    c.req.header("origin") ||
+    c.req.header("cookie") ||
+    !c.req.header("content-type")?.startsWith("application/json")
+  )
+    return c.json({ ok: false }, 403);
+  const result = await links().receive(
+    c.req.header("x-meldgrove-origin"),
+    c.req.header("x-meldgrove-destination"),
+    await c.req.json().catch(() => null),
+  );
+  return result ? c.json(result) : c.json({ ok: false }, 403);
+});
+const api = createRouter();
+api.use("/switcher*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   await next();
 });
@@ -25,37 +54,53 @@ api.openapi(
   createRoute({
     ...staff,
     method: "get",
-    summary: "Check the app switcher for this session",
+    summary: "List accessible apps",
     responses: { 200: json(switchStatus), ...errors },
   }),
-  async (c) => c.json(await status(session(c)), 200),
+  async (c) => {
+    const actor = requireUser(ctx(c));
+    if (!actor.sessionId || actor.via) throw forbidden();
+    return c.json(
+      { applications: actor.oidc ? await links().list(await switchIdentity(actor.id)) : [] },
+      200,
+    );
+  },
+);
+api.openapi(
+  createRoute({
+    ...staff,
+    path: "/switcher/settings",
+    method: "get",
+    summary: "Show the Hub connection",
+    responses: { 200: json(pairSettings), ...errors },
+  }),
+  async (c) => {
+    const actor = requireUser(ctx(c));
+    if (!actor.oidc || !actor.sessionId || actor.via || actor.role !== "superadmin") throw forbidden();
+    return c.json({ peers: await links().status() }, 200);
+  },
 );
 api.openapi(
   createRoute({
     ...staff,
     method: "post",
-    summary: "Review, change or remove the app link for this session",
+    summary: "Manage the Hub connection",
     request: { body: jsonBody(switchCommand) },
     responses: { 200: json(switchResult), ...errors },
   }),
-  async (c) => c.json(await command(session(c), c.req.valid("json")), 200),
+  async (c) => {
+    const context = ctx(c);
+    const actor = requireUser(context);
+    if (!actor.oidc || !actor.sessionId || actor.via || actor.role !== "superadmin") throw forbidden();
+    const result = await links().change(await switchIdentity(actor.id), c.req.valid("json"));
+    if (!result) throw forbidden();
+    await audit(getDb(), context, {
+      action: "switcher." + result.action,
+      entityType: "application",
+      changes: { app: "hub" },
+      category: "security",
+    });
+    return c.json(result, 200);
+  },
 );
 export default api;
-
-export const switcherHooks = new Hono<AppEnv>();
-switcherHooks.post("/", bodyLimit({ maxSize: 2048 }), rateLimit("app-switch", 1200, 60), async (c) => {
-  c.header("Cache-Control", "private, no-store");
-  if (
-    c.req.header("origin") ||
-    c.req.header("cookie") ||
-    !c.req.header("content-type")?.startsWith("application/json")
-  )
-    throw forbidden();
-  return c.json(
-    await receive(
-      c.req.header("x-meldgrove-origin"),
-      c.req.header("x-meldgrove-destination"),
-      await c.req.json().catch(() => null),
-    ),
-  );
-});

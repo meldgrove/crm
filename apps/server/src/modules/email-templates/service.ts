@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type {
   EmailPreview,
@@ -153,7 +154,7 @@ async function checkTeam(ctx: ServiceContext, teamId: string | null | undefined)
   const allowed =
     team &&
     (principal.kind === "system" ||
-      principal.role === "admin" ||
+      roleAtLeast(principal.role, "admin") ||
       principal.role === "manager" ||
       (principal.kind === "user" && principal.teamIds.includes(teamId)));
   if (!allowed) throw fieldError("teamId", "Choose one of your teams");

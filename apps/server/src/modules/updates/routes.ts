@@ -8,7 +8,7 @@ import { checkUpdates, getUpdates, installUpdate, setUpdateChannel, type Updates
 
 /**
  * In-app updates (docs/deployment.md, Automatic updates), mounted under
- * /api/v1. Signed-in administrators only; API keys can never use them. The
+ * /api/v1. Signed-in superadmins only; API keys can never use them. The
  * answers come from @meldgrove/ui (./service.ts).
  */
 const router = createRouter();
@@ -82,7 +82,7 @@ router.openapi(
     method: "get",
     path: "/updates",
     tags,
-    summary: "Version, update channel and available updates (administrators)",
+    summary: "Version, update channel and available updates (superadmins)",
     description: "The status of the update service as it is now; it does not check for new versions.",
     security,
     responses,
@@ -95,7 +95,7 @@ router.openapi(
     method: "post",
     path: "/updates/check",
     tags,
-    summary: "Check for updates now (administrators)",
+    summary: "Check for updates now (superadmins)",
     description: `Takes up to 40 seconds. ${description}`,
     security,
     responses,
@@ -108,7 +108,7 @@ router.openapi(
     method: "post",
     path: "/updates/install",
     tags,
-    summary: "Install an available update now (administrators)",
+    summary: "Install an available update now (superadmins)",
     description:
       "One-time main and Unstable installations require the offered source, version and full digest. Answers 202 when the update service accepted it; it installs in the background, and the CRM " +
       `restarts. Poll GET /updates for progress. ${description}`,
@@ -135,7 +135,7 @@ router.openapi(
     method: "post",
     path: "/updates/channel",
     tags,
-    summary: "Choose the update channel (administrators)",
+    summary: "Choose the update channel (superadmins)",
     description: `Only Stable supports automatic installation. The service checks at once. ${description}`,
     security,
     request: { body: jsonBody(updateChannelSchema) },

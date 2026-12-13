@@ -114,7 +114,7 @@ describe("cli settings … system-email", () => {
     ]);
 
     // The page shows the same, and an omitted URL keeps the saved one.
-    const admin = await createUser({ role: "admin", password: "long-enough-password" });
+    const admin = await createUser({ role: "superadmin", password: "long-enough-password" });
     const cookie = await signIn(admin.email, "long-enough-password");
     expect((await request("GET", "/api/v1/system-email", { cookie })).body).toEqual(applied.json());
     const kept = await cli(["settings", "apply", "system-email"], { from: null });

@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldLabel, FieldError } from "@meldgrove/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
-import { useFormatter } from "@/hooks/use-me";
+import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useTeams } from "@/modules/admin/api";
 import { ApiError } from "@/lib/api";
 import { messages } from "./messages";
@@ -20,6 +20,7 @@ import { CorrectLink, Review } from "./review";
 function Occurrence({ row, events }: { row: AttendanceOccurrence; events: AttendanceOccurrence[] }) {
   const t = useT(messages);
   const formatter = useFormatter();
+  const superadmin = useHasRole("superadmin");
   const teams = useTeams();
   const save = useSave();
   const id = useId();
@@ -131,7 +132,7 @@ function Occurrence({ row, events }: { row: AttendanceOccurrence; events: Attend
             >
               {t("review")}
             </Button>
-            {row.provider === "zoom" ? (
+            {superadmin && row.provider === "zoom" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -158,6 +159,7 @@ function Occurrence({ row, events }: { row: AttendanceOccurrence; events: Attend
 export function AttendancePage() {
   const t = useT(messages);
   const data = useAttendance();
+  const superadmin = useHasRole("superadmin");
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(20);
   if (data.isPending) return <LoadingState />;
@@ -180,12 +182,16 @@ export function AttendancePage() {
           </Button>
         }
       />
-      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-        {(["event", "zoom"] as const).map((provider) => {
-          const source = sources.find((s) => s.provider === provider);
-          return <SourceCard key={provider + (source?.account ?? "")} provider={provider} source={source} />;
-        })}
-      </div>
+      {superadmin && (
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+          {(["event", "zoom"] as const).map((provider) => {
+            const source = sources.find((s) => s.provider === provider);
+            return (
+              <SourceCard key={provider + (source?.account ?? "")} provider={provider} source={source} />
+            );
+          })}
+        </div>
+      )}
       <section className="grid min-w-0 gap-3">
         <h2 className="text-lg font-semibold">{t("occurrences")}</h2>
         <p className="text-muted-foreground text-sm">

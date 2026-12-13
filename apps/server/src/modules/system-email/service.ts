@@ -1,6 +1,6 @@
 import type { EmailAccountTestResult } from "@crm/shared/api/email-accounts";
 import type { SystemEmail, SystemEmailInput } from "@crm/shared/api/system-email";
-import { requireAdminOrOperator, type AdminContext } from "../../core/context";
+import { requireSuperadminOrOperator, type AdminContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { changeSystemEmail, readSystemEmail, sealSmtpUrl, systemEmailView } from "../../email/system-email";
 import { sendTestMessage, testRecipient, type TestRecipient } from "../../email/test-message";
@@ -12,12 +12,12 @@ import { canSend, systemEmailSender } from "../../email/transport";
  * the SMTP URL is write-only.
  */
 export async function getSystemEmail(ctx: AdminContext): Promise<SystemEmail> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   return systemEmailView(await readSystemEmail(ctx.db));
 }
 
 export async function updateSystemEmail(ctx: AdminContext, input: SystemEmailInput): Promise<SystemEmail> {
-  const admin = requireAdminOrOperator(ctx);
+  const admin = requireSuperadminOrOperator(ctx);
   await ctx.db.transaction((tx) =>
     changeSystemEmail(tx, admin.id, async (stored) => {
       const from = input.from === undefined ? stored.from : input.from || null;
@@ -46,7 +46,7 @@ export async function testSystemEmail(
   ctx: AdminContext,
   operatorRecipient?: TestRecipient,
 ): Promise<EmailAccountTestResult> {
-  const to = testRecipient(requireAdminOrOperator(ctx), operatorRecipient);
+  const to = testRecipient(requireSuperadminOrOperator(ctx), operatorRecipient);
   const sender = await systemEmailSender(ctx.db);
   if (!canSend(sender)) return { ok: false, message: "No SMTP server is set up for the system email." };
   return sendTestMessage(ctx.db, sender, to, {

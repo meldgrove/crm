@@ -79,6 +79,7 @@ function OrganizationPage() {
   const queryClient = useQueryClient();
   const isMember = useHasRole("member");
   const isAdmin = useHasRole("admin");
+  const canReadHistory = useHasRole("superadmin");
   const organization = useQuery(organizationQuery(id));
   const catalog = useFieldCatalog("organization");
 
@@ -104,7 +105,7 @@ function OrganizationPage() {
     (key) => catalog.data?.fields.find((field) => field.key === key) ?? [],
   );
   const canChangeParent = catalog.data?.fields.find((field) => field.key === "parentId")?.writable ?? false;
-  const activeTab: Tab = tab === "history" && !isAdmin ? "overview" : tab;
+  const activeTab: Tab = tab === "history" && !canReadHistory ? "overview" : tab;
 
   const restore = async () => {
     try {
@@ -192,7 +193,7 @@ function OrganizationPage() {
         <TabsList>
           <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
           <TabsTrigger value="timeline">{t("timeline")}</TabsTrigger>
-          {isAdmin ? <TabsTrigger value="history">{t("history")}</TabsTrigger> : null}
+          {canReadHistory ? <TabsTrigger value="history">{t("history")}</TabsTrigger> : null}
         </TabsList>
         <TabsContent value="overview" className="mt-4">
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -250,7 +251,7 @@ function OrganizationPage() {
         <TabsContent value="timeline" className="mt-4">
           <RecordTimeline entityType="organization" entityId={record.id} canWrite={canWrite} />
         </TabsContent>
-        {isAdmin ? (
+        {canReadHistory ? (
           <TabsContent value="history" className="mt-4">
             <RecordHistory entityType="organization" entityId={record.id} />
           </TabsContent>

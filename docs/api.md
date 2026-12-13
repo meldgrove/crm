@@ -25,7 +25,7 @@ Host: crm.example.org
 Authorization: Bearer crm_…
 ```
 
-Administrators create keys in **Administration → API keys**. A key looks like
+Superadmins create keys in **Administration → API keys**. A key looks like
 `crm_` followed by 43 characters. The full key is shown **once**, right after
 it is created; the CRM stores only a hash of it and shows its first characters
 (the prefix) to tell keys apart. Store the key in a password manager or the
@@ -54,9 +54,9 @@ them:
 replace it. The list shows when each key was last used (updated at most once a
 minute).
 
-API keys can never use account or administration endpoints: managing users,
-teams, settings, email accounts, the system email, API keys, webhooks or the
-audit log needs a signed-in administrator.
+API keys can never use account or administration endpoints. A signed-in
+administrator can manage users, teams and general settings. Only a signed-in
+superadmin can manage integrations and software updates or read the audit log.
 
 The web app authenticates with a session cookie instead of a key. Requests
 with a cookie that change data must come from the app's own origin. When the
@@ -120,7 +120,7 @@ to contacts: no contact name, merge fields or timeline link.
 
 ## Managing API keys
 
-Administrators manage keys in the app, or with these endpoints while signed in
+Superadmins manage keys in the app, or with these endpoints while signed in
 (they do not accept API keys):
 
 | Method and path              | Does                                                                                                                                                                                    |

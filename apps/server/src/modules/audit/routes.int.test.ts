@@ -19,7 +19,7 @@ import { deleteAuditEntriesOlderThan } from "./tasks";
 const PASSWORD = "correct-horse-battery";
 
 async function adminSession() {
-  const user = await createUser({ role: "admin", password: PASSWORD, name: "Alma Admin" });
+  const user = await createUser({ role: "superadmin", password: PASSWORD, name: "Alma Admin" });
   return { user, cookie: await signIn(user.email, PASSWORD) };
 }
 

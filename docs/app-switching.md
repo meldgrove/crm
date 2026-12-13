@@ -1,61 +1,27 @@
-# Switch between Hub and CRM
+# Switch between Meldgrove apps
 
-When an arrow appears beside the app name in the sidebar, select the
-icon or name to see available apps. The checked app goes home in the
-current tab. Another app opens in a new tab. Older versions have a
-separate switcher button beside the home link.
+Set `HUB_ORIGIN` to the exact HTTPS origin of Hub, for example
+`https://hub.example.invalid`. In Hub set `CRM_ORIGIN` to the
+HTTPS origin of CRM. Use different origins without paths or trailing
+slashes. Restart both apps. Keep request and response bodies out of
+logs. Both servers must reach `POST /api/v1/hooks/switcher` on the other.
 
-Each direction has its own approval. Switching works with contact
-lookup and AI access turned off.
+The same account must be an explicitly assigned superadmin in both apps.
+Both clients must receive the same OpenID Connect issuer and subject.
+In **Administration → Settings**, find **App switcher**, verify the Hub address
+and choose **Create connection code**. Within ten minutes, enter the
+code in **Hub → Administration → App switcher** for this installation.
 
-## Set up the pair
+Open the app name in the sidebar. The checked app goes home in the
+current tab. Another app opens in a new tab. Older frames have a
+separate switcher button. On a phone, open the sidebar first.
 
-Set the two exact HTTPS origins on the servers. For example, use the
-following values, without paths, trailing slashes or credentials.
+The menu includes only apps that confirm current access for that person.
+The servers share the issuer and subject for this check. Each destination
+still checks sign-in and access. An unavailable app stays hidden.
+Switching grants no access to records or AI clients. Personal session
+links are no longer used.
 
-| App | `APP_URL`                 | Other installation                   |
-| --- | ------------------------- | ------------------------------------ |
-| Hub | `https://hub.example.org` | `CRM_ORIGIN=https://crm.example.org` |
-| CRM | `https://crm.example.org` | `HUB_ORIGIN=https://hub.example.org` |
-
-Both servers need to reach each other's `POST /api/v1/hooks/switcher`.
-Allow the `X-Meldgrove-Origin` and `X-Meldgrove-Destination` headers.
-Keep request and response bodies, redirect URLs and query parameters out
-of proxy logs. Restart each app after changing its environment. With no
-peer configured the sidebar keeps its usual home link.
-
-## Link the two open sessions
-
-1. In Hub, open **My settings → Switch apps**. Choose **Link CRM**.
-2. Sign in to CRM if needed. Check the displayed account and Hub address.
-   Choose **Allow access check** only for a request just started in Hub.
-   The browser returns to Hub. CRM now appears in the app switcher.
-3. For the other direction, start in CRM under **Account settings →
-   Security → Switch apps**. Choose **Link Hub** and review the request
-   in Hub.
-
-On a phone, open the sidebar first. With a keyboard, press Enter to open
-the menu and Escape to return focus to its button.
-
-**Remove app links** in either app stops the checks for that session in
-both directions. If the other server is offline, the local app still
-forgets its credential and refuses further checks. Remove any remaining
-link from the other app's settings when it is back. This does not change
-data permissions, connected accounts or AI approvals.
-
-## What the check means
-
-Each approval lasts at most eight hours. Both sign-ins must remain valid.
-The destination rechecks its own rules, including local deactivation and
-the freshness of directory access. The menu refreshes when the page
-regains focus and every 30 seconds while connected. Unavailable or denied
-destinations disappear. The shortcut itself contains only the approved
-origin. Opening it still requires access to the destination.
-
-The linking request expires after ten minutes. A one-time code in the
-return fragment is bound to the initiating session by a random state and
-an S256 verifier. The servers exchange that code within 90 seconds.
-The caller encrypts its credential and the issuer stores only a digest.
-A check returns yes or no, without names, email, roles, groups or records.
-Signing out removes that session's grants. Start again in settings after
-a timeout, a changed account or a sign-out.
+A superadmin can disconnect from either app. If a server is offline,
+disconnect its remaining entry before reconnecting. For more detail see
+[Hub's setup guide](https://github.com/meldgrove/hub/blob/main/docs/app-switching.md).

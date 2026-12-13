@@ -24,7 +24,7 @@ webhooks and the rate limit.
 
 ## Setting it up
 
-1. An administrator creates an API key in **Administration → API keys**
+1. A superadmin creates an API key in **Administration → API keys**
    (see [API keys](api.md#authentication)). Give it a name that says what uses
    it, such as "Assistant (Ada)": records the agent creates or changes show
    this name as the author.

@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
-import { ROLES } from "@crm/shared/roles";
+import { ROLES, type Role } from "@crm/shared/roles";
 import { config } from "../config";
 import type { DbOrTx, Tx } from "../db/client";
 import {
@@ -39,7 +39,7 @@ export async function signInOptions(db: DbOrTx) {
 
 // A missing revision, expired directory data or provider replacement can
 // never silently grant the account's stored local permissions.
-export async function staffAccess(db: DbOrTx, userId: string) {
+export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role) {
   const current = await activePolicy(db);
   if (!current) return null;
   if (current.policy.mode === "migration") return { revision: null, role: null, memberships: null };
@@ -55,7 +55,12 @@ export async function staffAccess(db: DbOrTx, userId: string) {
       ),
     );
   if (!link) return null;
-  if (current.policy.mode === "local") return { revision: current.id, role: null, memberships: null };
+  if (current.policy.mode === "local")
+    return {
+      revision: current.id,
+      role: link.superadmin && localRole === "admin" ? ("superadmin" as const) : null,
+      memberships: null,
+    };
   if (!link.directoryRole || !link.memberships) return null;
   const active = link.memberships.length
     ? await db
@@ -102,9 +107,11 @@ export async function revokeStaffAccess(tx: Tx, userId?: string) {
     .update(hubGrants)
     .set({ revokedAt: new Date() })
     .where(and(isNull(hubGrants.revokedAt), userId ? eq(hubGrants.userId, userId) : undefined));
+  // Retain the last verified role to protect a superadmin account from
+  // ordinary admins after deactivation. No access survives the expiry.
   await tx
     .update(staffLinks)
-    .set({ validUntil: null, directoryRole: null, memberships: null })
+    .set({ validUntil: null, memberships: null })
     .where(userId ? eq(staffLinks.userId, userId) : undefined);
   return ended.length;
 }
