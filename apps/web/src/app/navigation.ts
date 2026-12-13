@@ -5,7 +5,6 @@ export const navMessages = defineMessages({
   en: {
     workspace: "Workspace",
     outreach: "Outreach",
-    admin: "Administration",
     overview: "Overview",
     contacts: "Contacts",
     organizations: "Organizations",
@@ -43,7 +42,6 @@ export const navMessages = defineMessages({
   de: {
     workspace: "Arbeitsbereich",
     outreach: "Kommunikation",
-    admin: "Verwaltung",
     overview: "Übersicht",
     contacts: "Kontakte",
     organizations: "Organisationen",
@@ -86,7 +84,7 @@ export type NavKey = keyof typeof navMessages.en;
  * for the breadcrumbs.
  */
 export type NavItem = { key: NavKey; to: string; minRole?: Role; shortcut?: string; newKey?: NavKey };
-export type NavGroup = { key: NavKey; items: NavItem[]; minRole?: Role };
+export type NavGroup = { key?: NavKey; admin?: boolean; items: NavItem[]; minRole?: Role };
 
 /**
  * The sidebar, as text. Each module's list page lives at the `to` path. The
@@ -113,7 +111,7 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    key: "admin",
+    admin: true,
     minRole: "admin",
     items: [
       { key: "users", to: "/admin/users" },

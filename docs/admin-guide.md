@@ -2,8 +2,10 @@
 
 This guide is for administrators of the CRM: what to set up after the first
 start and where each task lives. It links to the detailed pages instead of
-repeating them. Everything here is under **Administration** in the sidebar,
-which only administrators see.
+repeating them. The shield in the header opens **Administration** at
+**Users**. Its sidebar lists the pages available to the signed-in
+administrator. Use **Back to CRM** or **Close the administration** to
+return to the previous page.
 
 Running the server itself (Docker, HTTPS, backups, upgrades) is covered in
 [Deployment](deployment.md) and [Configuration](configuration.md).

@@ -57,12 +57,13 @@ Details: [Users and access](users-and-access.md#two-factor-authentication).
 
 ## Finding your way around
 
-The sidebar has the search at the top, then three groups:
+The sidebar has search at the top, then two groups.
 
-- **Workspace**: Overview, Contacts, Organizations, Deals, Events
-  and Forms.
+- **Workspace**: Overview, Contacts, Organizations, Deals and Forms.
 - **Outreach**: Segments, Mailings and Emails.
-- **Administration**: only for administrators.
+
+Administrators can open **Administration** with the shield in the header.
+It has its own sidebar. **Back to CRM** returns to the previous page.
 
 **Ctrl+B** (**⌘B** on a Mac) hides or shows the sidebar. On a phone, the
 button at the top left opens it. The top of each page shows where you are,

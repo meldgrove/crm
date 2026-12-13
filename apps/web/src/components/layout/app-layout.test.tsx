@@ -79,6 +79,7 @@ describe("AppLayout", () => {
     ).toEqual(["Overview", "Contacts", "Organizations", "Deals", "Forms", "Segments", "Mailings", "Emails"]);
     expect(within(nav).getByRole("link", { name: "Contacts" })).toHaveAttribute("aria-current", "page");
     expect(nav.querySelector("svg")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open the administration" })).toBeNull();
 
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
     const parent = within(crumbs).getByRole("link", { name: "Contacts" });
@@ -92,11 +93,27 @@ describe("AppLayout", () => {
     expect(screen.getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
   });
 
+  it("switches sidebars and returns to a filtered page", async () => {
+    stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
+    const user = userEvent.setup();
+    const path = "/contacts?q=Ada&page=2";
+    const { router } = renderAt(path, meWith("admin", { locale: "de" }));
+    const main = await screen.findByRole("navigation", { name: "Hauptnavigation" });
+    expect(within(main).queryByText("Benutzer")).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Verwaltung öffnen" }));
+    const admin = await screen.findByRole("navigation", { name: "Verwaltung" });
+    expect(within(admin).getByText("Benutzer")).toBeVisible();
+    expect(within(admin).queryByText("Kontakte")).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Zurück zu CRM" }));
+    await screen.findByRole("heading", { name: "/contacts" });
+    expect(router.state.location.search).toEqual({ q: "Ada", page: 2 });
+  });
+
   it("shows Administration to administrators", async () => {
     stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
     renderAt("/admin/users", meWith("admin"));
-    const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getByText("Administration")).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Administration" });
+    expect(screen.getByRole("link", { name: "Close the administration" })).toHaveAttribute("href", "/");
     expect(within(nav).getByRole("link", { name: "Suppressions" })).toBeInTheDocument();
     for (const name of ["Webhooks", "Audit log", "API keys", "Email accounts"])
       expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
@@ -109,7 +126,7 @@ describe("AppLayout", () => {
   it("shows operational settings alongside user management for superadmins", async () => {
     stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
     renderAt("/admin/users", meWith("superadmin"));
-    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const nav = await screen.findByRole("navigation", { name: "Administration" });
     for (const name of ["Users", "Webhooks", "Audit log", "API keys", "Email accounts"])
       expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
   });
