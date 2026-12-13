@@ -1,20 +1,9 @@
+import { updateTransport } from "@/lib/update-transport";
 import type { ReactNode } from "react";
-import { fetchTransport, UpdateButton, UpdatesProvider, type UpdatesTransport } from "@meldgrove/ui/updates";
+import { UpdateButton, UpdatesProvider } from "@meldgrove/ui/updates";
 import { DATE_LOCALE } from "@crm/shared/format";
 import { useHasRole, useMe } from "@/hooks/use-me";
-import { ApiError, apiUrl, sessionEnded } from "@/lib/api";
-
-// The shared updater normally stops after a 403. A passkey challenge
-// leaves the session active, so prompt and let the person retry instead.
-const transport: UpdatesTransport = {
-  async request(input) {
-    const answer = await fetchTransport({ url: apiUrl("/updates") }).request(input);
-    const error = (answer.data as { error?: { code?: string; message?: string } } | null)?.error;
-    if (answer.status === 403 && error?.code === "reauth_required")
-      throw new ApiError(answer.status, error.code, error.message ?? "");
-    return answer;
-  },
-};
+import { sessionEnded } from "@/lib/api";
 
 /** The deployment guide's section for admins without an update service. */
 const DEPLOYMENT_GUIDE = "https://github.com/meldgrove/crm/blob/main/docs/deployment.md#automatic-updates";
@@ -32,7 +21,7 @@ export function AdminUpdates({ children }: { children: ReactNode }) {
       appName="Meldgrove CRM"
       // The Compose project of a server set up as in docs/deployment.md (/srv/crm).
       project="crm"
-      transport={transport}
+      transport={updateTransport}
       guideUrl={DEPLOYMENT_GUIDE}
       // Dates in the person's date format and time zone, as everywhere in the app.
       dateLocale={DATE_LOCALE[me.preferences.dateFormat]}
