@@ -30,7 +30,7 @@ const page = defineTask(
         const [locked] = await tx.select().from(runs).where(current).for("update");
         if (!locked) return;
         const admin = locked.adminId && (await loadUserPrincipal(tx, locked.adminId));
-        if (!admin || admin.role !== "admin")
+        if (!admin || admin.role !== "superadmin")
           throw new AppError(403, "forbidden", "The importing administrator no longer has access.");
         const counts = await importPage(tx, admin, locked, object, records);
         const stage = cursor ? object : object === "companies" ? "contacts" : "completed";

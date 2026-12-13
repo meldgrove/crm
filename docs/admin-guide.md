@@ -13,7 +13,8 @@ Running the server itself (Docker, HTTPS, backups, upgrades) is covered in
 The server operator [maps the first administrator](staff-identity.md)
 before sign-in. Choose **Continue with …** and sign in at the provider.
 
-Then work through this list:
+Designate a superadmin before configuring integrations, updates or Hub switching.
+Then work through this list.
 
 1. **Settings**: organization name, default time zone, currency and
    language, brand color, logo and privacy policy (see below).
@@ -42,12 +43,16 @@ Then work through this list:
 
 Choose the lowest role that fits:
 
-| Role          | For                                                                          |
-| ------------- | ---------------------------------------------------------------------------- |
-| Viewer        | People who only look things up. They change nothing.                         |
-| Member        | Most staff: they create records and work on their own and their teams' ones. |
-| Manager       | Team leads: they manage all records of their teams and send mailings.        |
-| Administrator | The few people who run the CRM.                                              |
+| Role          | For                                                                                |
+| ------------- | ---------------------------------------------------------------------------------- |
+| Viewer        | People who only look things up. They change nothing.                               |
+| Member        | Most staff: they create records and work on their own and their teams' ones.       |
+| Manager       | Team leads: they manage all records of their teams and send mailings.              |
+| Administrator | Manage people, teams, general settings and all records.                            |
+| Superadmin    | All administrator rights plus integrations, updates, audit log and record history. |
+
+Only the server operator can [designate superadmins](staff-identity.md#designate-superadmins).
+An upgrade never promotes existing administrators.
 
 **Administration → Teams** groups people who work on the same records.
 Members of a team edit its records; **leads** manage them (sharing, owner,
@@ -89,7 +94,7 @@ with deals can be deactivated but not deleted. See
 
 ## Email accounts
 
-**Administration → Email accounts** holds the addresses the CRM sends from:
+For superadmins, **Administration → Email accounts** holds the addresses the CRM sends from:
 
 - the SMTP server of each account, with **Send test email**;
 - which account is the **default** for the organization or for a team;
@@ -156,7 +161,7 @@ your organization allows.
 **Administration → Audit log** lists changes to records and security events
 (sign-ins, failed sign-ins, role changes, sharing, API keys, exports,
 settings), with filters by category, action, person and date. Record pages
-show administrators a **History** tab built from the same entries. See
+show superadmins a **History** tab built from the same entries. See
 [Users and access](users-and-access.md#audit-log).
 
 By default entries are kept forever. The server's
@@ -173,7 +178,7 @@ secrets). Check it when emails don't go out or mailings don't start. See
 
 ## Updates
 
-Administrators see an update button in the header, next to the
+Superadmins see an update button in the header, next to the
 notifications. A dot on it means an update is available: click it for the
 changes and the release notes, and **Install now** to install it right away.
 Otherwise updates install by themselves, if the server is set up for it. See

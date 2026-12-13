@@ -10,7 +10,7 @@ import {
   type UpdateApiKey,
 } from "@crm/shared/api/api-keys";
 import { apiKeys, users } from "../../db/schema";
-import { requireAdminOrOperator, type AdminContext } from "../../core/context";
+import { requireSuperadminOrOperator, type AdminContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { fieldError, notFound } from "../../http/errors";
 import { apiKeyStatus, generateApiKey } from "../../auth/api-keys";
@@ -52,13 +52,13 @@ async function loadKey(ctx: AdminContext, id: string): Promise<ApiKey> {
 }
 
 export async function listApiKeys(ctx: AdminContext): Promise<ApiKeyList> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   return { items: await loadKeys(ctx) };
 }
 
 /** Creates a key and returns its token, the only time the token is available. */
 export async function createApiKey(ctx: AdminContext, input: CreateApiKey): Promise<CreatedApiKey> {
-  const admin = requireAdminOrOperator(ctx);
+  const admin = requireSuperadminOrOperator(ctx);
   const scopes = API_SCOPES.filter((scope) => input.scopes.includes(scope));
   if (input.role === "viewer" && scopes.some(isWriteScope)) {
     throw fieldError("scopes", "Viewer keys can only have read scopes");
@@ -106,7 +106,7 @@ export async function createApiKey(ctx: AdminContext, input: CreateApiKey): Prom
 }
 
 export async function updateApiKey(ctx: AdminContext, id: string, input: UpdateApiKey): Promise<ApiKey> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const [before] = await ctx.db.select().from(apiKeys).where(eq(apiKeys.id, id));
   if (!before) throw notFound("API key not found");
   const next: { name?: string; description?: string | null } = {};
@@ -130,7 +130,7 @@ export async function updateApiKey(ctx: AdminContext, id: string, input: UpdateA
 
 /** Revokes a key at once. Revoking a revoked key changes nothing. */
 export async function revokeApiKey(ctx: AdminContext, id: string): Promise<ApiKey> {
-  requireAdminOrOperator(ctx);
+  requireSuperadminOrOperator(ctx);
   const [before] = await ctx.db.select().from(apiKeys).where(eq(apiKeys.id, id));
   if (!before) throw notFound("API key not found");
   if (!before.revokedAt) {

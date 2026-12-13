@@ -53,6 +53,7 @@ function AddMemberDialog(props: { team: TeamDetail; open: boolean; onOpenChange:
   const [person, setPerson] = useState<string | null>(null);
   const [role, setRole] = useState<TeamRole>("member");
   const exclude = new Set(props.team.members.map((member) => member.userId));
+  const superadmin = useMe().user.role === "superadmin";
   const add = async () => {
     if (!person) return;
     try {
@@ -79,6 +80,7 @@ function AddMemberDialog(props: { team: TeamDetail; open: boolean; onOpenChange:
               <PersonPicker
                 id="member-person"
                 exclude={exclude}
+                excludeSuperadmins={!superadmin}
                 value={person}
                 onChange={(chosen) => setPerson(chosen?.id ?? null)}
                 placeholder={t("choosePerson")}
@@ -120,6 +122,7 @@ function Members(props: { team: TeamDetail }) {
   const t = useT(teamsMessages);
   const tr = useT(roleMessages);
   const { team } = props;
+  const superadmin = useMe().user.role === "superadmin";
   const setMember = useSetTeamMember(team.id);
   const removeMember = useRemoveTeamMember(team.id);
   const [adding, setAdding] = useState(false);
@@ -174,7 +177,11 @@ function Members(props: { team: TeamDetail }) {
                   <TableCell>
                     <Select
                       value={member.role}
-                      disabled={team.archived || setMember.isPending}
+                      disabled={
+                        team.archived ||
+                        setMember.isPending ||
+                        (!superadmin && member.userRole === "superadmin")
+                      }
                       onValueChange={(value) => void changeRole(member.userId, value as TeamRole)}
                     >
                       <SelectTrigger
@@ -198,6 +205,7 @@ function Members(props: { team: TeamDetail }) {
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`${t("removeMember")}: ${member.name}`}
+                      disabled={!superadmin && member.userRole === "superadmin"}
                       title={t("removeMember")}
                       onClick={() => setRemoving({ id: member.userId, name: member.name })}
                     >

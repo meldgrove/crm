@@ -14,7 +14,11 @@ ownership and sharing decide which records they can do it on.
 | Viewer        | Read the records they have access to. They change nothing.                                             |
 | Member        | Create records and edit their own records and their teams' records.                                    |
 | Manager       | Like a member, and manage every record of their teams (sharing, deleting); send and schedule mailings. |
-| Administrator | Everything: users, teams, settings, the audit log, the status page, and every record.                  |
+| Administrator | Manage people, teams, general settings and all records.                                                |
+| Superadmin    | All administrator rights plus integrations, updates, audit log and record history.                     |
+
+Only the server operator can [designate superadmins](staff-identity.md#designate-superadmins).
+An upgrade never promotes existing administrators.
 
 The CRM always keeps at least one active administrator: it refuses changes
 that would leave the organization without one. Administrators also cannot remove their own administrator
@@ -62,8 +66,8 @@ Choose **Continue with …**. Only a person with a reviewed account link
 can sign in. Deactivating someone in the CRM blocks access immediately.
 
 In group mode the signed directory claim determines roles and teams.
-Administration pages show the stored local assignments, which only apply
-in local mode or during password migration. An unavailable directory never
+Administration pages mark superadmins separately. Other displayed roles
+are local assignments, which only apply in local mode or during password migration. An unavailable directory never
 enables local permissions. See [Staff sign-in and migration](staff-identity.md).
 
 ## Two-factor authentication
@@ -127,6 +131,8 @@ Changes to teams, roles, ownership and sharing apply on the next request.
 
 ## Audit log
 
+Only superadmins can open this log.
+
 **Administration → Audit log** lists changes to records and security events, newest
 first. Filter by category, action, object type or ID, who acted, the person
 an event is about, and dates (in your time zone), then choose **Apply**.
@@ -160,7 +166,7 @@ dot (`user.`, `team.`, `sign_in.`).
 
 ### Record history
 
-Administrators also see a **History** tab on contacts, organizations and deals. It shows each change with readable field names, option
+Superadmins also see a **History** tab on contacts, organizations and deals. It shows each change with readable field names, option
 labels and the names of linked people, teams and records ("Unavailable
 record" when that record was deleted). Long texts are shortened. Internal
 columns are never shown. Values of custom fields that were removed since are
@@ -169,4 +175,4 @@ hidden. **Load older entries** shows the next 30 changes.
 The history comes from the audit log: when retention removes old entries
 (see [Administration](administration.md#audit-log-retention)), older changes
 disappear from it too. It contains earlier values of personal data, which is
-why only administrators can read it.
+why only superadmins can read it.

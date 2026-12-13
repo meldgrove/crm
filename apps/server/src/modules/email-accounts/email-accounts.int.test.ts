@@ -19,7 +19,7 @@ import type { ImapSession } from "../../email/inbound/imap";
 const smtp = { smtpHost: "localhost", smtpPort: 1025, smtpSecurity: "none" as const };
 
 async function adminCookie(email = uniqueAddress("admin")) {
-  const admin = await createUser({ role: "admin", email, password: "long-enough-password" });
+  const admin = await createUser({ role: "superadmin", email, password: "long-enough-password" });
   return { admin, cookie: await signIn(email, "long-enough-password") };
 }
 
@@ -79,7 +79,7 @@ describe("email accounts", () => {
     expect(audits.map((entry) => entry.action)).toContain("email_account.created");
   });
 
-  it("is for administrators only, never for API keys", async () => {
+  it("is for superadmins only, never for API keys", async () => {
     const member = await createUser({ email: "member@example.org", password: "long-enough-password" });
     const cookie = await signIn(member.email, "long-enough-password");
     expect((await request("GET", "/api/v1/email-accounts", { cookie })).status).toBe(403);
@@ -176,7 +176,7 @@ describe("email accounts", () => {
   });
 
   it("tests IMAP by opening the mailbox", async () => {
-    const admin = await createUser({ role: "admin" });
+    const admin = await createUser({ role: "superadmin" });
     const [account] = await getDb()
       .insert(emailAccounts)
       .values({

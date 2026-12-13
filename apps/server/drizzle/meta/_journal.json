@@ -85,6 +85,13 @@
       "when": 1797101713186,
       "tag": "0011_anonymous_activity_totals",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797150593982,
+      "tag": "0012_superadmins_and_app_connections",
+      "breakpoints": true
     }
   ]
 }

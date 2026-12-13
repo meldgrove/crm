@@ -1,4 +1,3 @@
-import { AppLinksCard } from "../switcher/switch-page";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Page, PageHeader } from "@meldgrove/ui/page";
@@ -57,7 +56,6 @@ function SecurityTab() {
         </>
       ) : null}
       <HubConnectionsCard />
-      <AppLinksCard />
       <Section title={t("sessions")} description={t("sessionsText")}>
         <SessionsSection />
       </Section>

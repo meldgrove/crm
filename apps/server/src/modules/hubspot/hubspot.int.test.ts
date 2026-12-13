@@ -109,7 +109,7 @@ describe("HubSpot import", () => {
   it("only lets signed-in admins inspect or start an import and checks the selected fields again", async () => {
     const password = "long-enough-password";
     const member = await createUser({ password });
-    const user = await createUser({ role: "admin", password });
+    const user = await createUser({ role: "superadmin", password });
     const cookie = await signIn(user.email, password);
     const memberCookie = await signIn(member.email, password);
     const key = await createApiKey({ role: "admin" });
@@ -145,7 +145,7 @@ describe("HubSpot import", () => {
 
   it("pages through companies, owners and links, keeps primary links and can safely replay jobs and runs", async () => {
     const db = getDb();
-    const admin = await createUser({ role: "admin" });
+    const admin = await createUser({ role: "superadmin" });
     const owner = await createUser({ email: "owner@example.org" });
     const ctx = contextFor(admin);
     const fetch = fixture(
@@ -201,7 +201,7 @@ describe("HubSpot import", () => {
 
   it("fills gaps only on clear matches and flags conflicts and invalid rows", async () => {
     const db = getDb();
-    const admin = await createUser({ role: "admin" });
+    const admin = await createUser({ role: "superadmin" });
     const ctx = contextFor(admin);
     const org = await createOrganization(ctx, { name: "Existing", website: "www.garden.example.org/about" });
     const original = await createContact(ctx, {
@@ -262,7 +262,7 @@ describe("HubSpot import", () => {
 
   it("leaves ambiguous domains alone, reports missing links and never resurrects a deleted match", async () => {
     const db = getDb();
-    const admin = await createUser({ role: "admin" });
+    const admin = await createUser({ role: "superadmin" });
     const ctx = contextFor(admin);
     const owner = await createUser({ email: "owner@example.org" });
     await db.update(users).set({ isActive: false }).where(eq(users.id, owner.id));
@@ -288,7 +288,7 @@ describe("HubSpot import", () => {
 
   it("discards credentials on stop, permission loss and terminal failures, and retries temporary failures", async () => {
     const db = getDb();
-    const admin = await createUser({ role: "admin" });
+    const admin = await createUser({ role: "superadmin" });
     const ctx = contextFor(admin);
     const fetch = fixture();
     const stopped = await startHubSpot(ctx, input);

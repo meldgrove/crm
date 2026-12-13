@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@meldgrove/ui/table";
-import { useFormatter } from "@/hooks/use-me";
+import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { downloadFullExport, importRunsQuery } from "./api";
@@ -123,6 +123,7 @@ function FullExport() {
 
 /** Admin → Import & export: the CSV import wizard, its history, and exports. */
 export function ImportExportPage() {
+  const superadmin = useHasRole("superadmin");
   const t = useT(importMessages);
   const [importing, setImporting] = useState(false);
   return (
@@ -150,7 +151,7 @@ export function ImportExportPage() {
           </section>
         </CardContent>
       </Card>
-      <HubSpotImport />
+      {superadmin && <HubSpotImport />}
       <Card>
         <CardHeader>
           <CardTitle>

@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => updater.close());
 
 async function adminCookie() {
-  const admin = await createUser({ role: "admin", password: PASSWORD });
+  const admin = await createUser({ role: "superadmin", password: PASSWORD });
   return signIn(admin.email, PASSWORD);
 }
 
@@ -47,7 +47,7 @@ describe("updates", () => {
     resetConfigForTests();
   });
 
-  it("shows administrators the update service's status and the CRM's version, asking with the token", async () => {
+  it("shows superadmins the update service's status and the CRM's version, asking with the token", async () => {
     process.env.APP_VERSION = "0.2.0";
     resetConfigForTests();
     const cookie = await adminCookie();
@@ -70,7 +70,9 @@ describe("updates", () => {
     ]);
   });
 
-  it("is for signed-in administrators only, never for API keys", async () => {
+  it("is for signed-in superadmins only, never for API keys", async () => {
+    const admin = await createUser({ role: "admin", password: PASSWORD });
+    const cookie = await signIn(admin.email, PASSWORD);
     const manager = await createUser({ role: "manager", password: PASSWORD });
     const managerCookie = await signIn(manager.email, PASSWORD);
     const { token } = await createApiKey({ role: "admin" });
@@ -82,6 +84,7 @@ describe("updates", () => {
     ] as const) {
       expect((await request(method, path, { body })).status).toBe(401);
       expect((await request(method, path, { cookie: managerCookie, body })).status).toBe(403);
+      expect((await request(method, path, { cookie, body })).status).toBe(403);
       expect((await request(method, path, { token, body })).status).toBe(403);
     }
     expect(updater.calls).toEqual([]);

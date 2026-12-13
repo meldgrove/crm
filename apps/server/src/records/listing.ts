@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, isNotNull, sql, type SQL } from "drizzle-orm";
 import type { RecordList, RecordListQuery, RecordRow } from "@crm/shared/api/records";
 import type { FilterState } from "@crm/shared/filters";
@@ -67,7 +68,7 @@ export function listInputFromQuery(query: Partial<RecordListQuery>): ListInput {
 
 /** SQL: the access level the principal holds on each row ('read' | 'write' | 'manage'). */
 export function accessLevelSql(principal: Principal, definition: RecordTypeDefinition): SQL {
-  if (principal.kind === "system" || principal.role === "admin") return sql`'manage'`;
+  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return sql`'manage'`;
   const { table } = definition;
   const columns = { id: table.id, ownerId: table.ownerId, teamId: table.teamId };
   return sql`(case when ${accessWhere(principal, definition.type, columns, "manage")} then 'manage' when ${accessWhere(principal, definition.type, columns, "write")} then 'write' else 'read' end)`;
@@ -109,7 +110,8 @@ function orderSql(set: FieldSet, env: SqlEnv, input: ListInput): SQL {
  */
 function baseWhere(ctx: ServiceContext, definition: RecordTypeDefinition, deleted: boolean): SQL {
   if (!deleted) return visibleWhere(ctx, definition.type, "read")!;
-  if (ctx.principal.role !== "admin") throw forbidden("Only administrators can list deleted records");
+  if (!roleAtLeast(ctx.principal.role, "admin"))
+    throw forbidden("Only administrators can list deleted records");
   const { table } = definition;
   return and(
     isNotNull(table.deletedAt),

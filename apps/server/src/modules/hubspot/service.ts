@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { hubSpotObjects, hubSpotPageSize, type HubSpotRun, type HubSpotStart } from "@crm/shared/api/hubspot";
 import { audit } from "../../core/audit";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { encryptSecret } from "../../core/crypto";
 import type { Db } from "../../db/client";
 import { hubSpotRuns as runs, hubSpotIssues as issues, users, type HubSpotRunRow } from "../../db/schema";
@@ -12,7 +12,7 @@ import { HubSpot } from "./client";
 import { extraKey } from "./mapping";
 
 export async function inspectHubSpot(ctx: ServiceContext, token: string) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   return new HubSpot(token).catalog();
 }
 
@@ -22,7 +22,7 @@ function present(row: HubSpotRunRow): HubSpotRun {
 }
 
 export async function latestRun(ctx: ServiceContext, page: number) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   const [row] = await ctx.db.select().from(runs).orderBy(desc(runs.started)).limit(1);
   if (!row) return null;
   const report = present(row);
@@ -40,7 +40,7 @@ export async function latestRun(ctx: ServiceContext, page: number) {
 }
 
 export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
-  const admin = requireAdmin(ctx);
+  const admin = requireSuperadmin(ctx);
   const api = new HubSpot(input.token);
   const catalog = await api.catalog();
   if (input.hubId !== catalog.hubId) throw fieldError("token", "Connect to the same HubSpot account again.");
@@ -106,7 +106,7 @@ export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
 }
 
 export async function stopHubSpot(ctx: ServiceContext, id: string) {
-  requireAdmin(ctx);
+  requireSuperadmin(ctx);
   return ctx.db.transaction(async (tx) => {
     const [row] = await tx
       .update(runs)

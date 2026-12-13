@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, count, desc, eq, exists, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
   EmailDetail,
@@ -43,7 +44,7 @@ import { usableSenderAccount } from "../email-accounts/service";
 // ---------------------------------------------------------------- access
 
 function isEverything(ctx: ServiceContext) {
-  return ctx.principal.kind === "system" || ctx.principal.role === "admin";
+  return ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
 }
 
 /** SQL condition on `emails`: the principal may see the message. */

@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, desc, eq, sql, type SQL } from "drizzle-orm";
 import type {
   OrganizationContact,
@@ -80,7 +81,7 @@ export async function listOrganizationContacts(
   requireScope(ctx, "contacts:read");
   // Administrators also see the links of a deleted organization (they stay until it is restored).
   const organization = await loadOrganizationRow(ctx.db, organizationId, {
-    includeDeleted: ctx.principal.role === "admin",
+    includeDeleted: roleAtLeast(ctx.principal.role, "admin"),
   });
   if (!organization.deletedAt) await requireAccess(ctx, "organization", organizationId, "read");
   const page = query.page ?? 1;

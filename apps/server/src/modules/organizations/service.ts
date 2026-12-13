@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { grantCreatorAccess } from "../../access/records";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type {
@@ -174,7 +175,9 @@ export async function loadOrganizationRow(
 /** `GET /organizations/{id}`. Administrators can also read deleted organizations. */
 export async function getOrganization(ctx: ServiceContext, id: string): Promise<Organization> {
   requireScope(ctx, READ_SCOPE);
-  const row = await loadOrganizationRow(ctx.db, id, { includeDeleted: ctx.principal.role === "admin" });
+  const row = await loadOrganizationRow(ctx.db, id, {
+    includeDeleted: roleAtLeast(ctx.principal.role, "admin"),
+  });
   const level = row.deletedAt ? "manage" : await requireAccess(ctx, "organization", id, "read");
   return presentOrganization(ctx.db, ctx.principal, row, level);
 }

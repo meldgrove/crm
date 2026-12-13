@@ -5,7 +5,7 @@ import { USER_STATUSES } from "@crm/shared/api/users";
 import { AUDIT_CATEGORIES } from "@crm/shared/api/audit";
 import { appRoute } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
-import { requireAdminPage } from "./guard";
+import { requireAdminPage, requireSuperadminPage } from "./guard";
 import { UsersPage } from "./pages/users-page";
 import { TeamsPage } from "./pages/teams-page";
 import { TeamPage } from "./pages/team-page";
@@ -63,7 +63,7 @@ const settingsRoute = createRoute({
 const auditLogRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/audit-log",
-  beforeLoad: requireAdminPage,
+  beforeLoad: requireSuperadminPage,
   validateSearch: z.object({
     category: z.enum(AUDIT_CATEGORIES).optional().catch(undefined),
     action: short,

@@ -35,16 +35,29 @@ const mapping = z.strictObject({
     }),
   ]),
   bootstrap: z
-    .strictObject({ name: z.string().trim().min(1).max(100), email: z.email().toLowerCase(), subject })
+    .strictObject({
+      name: z.string().trim().min(1).max(100),
+      email: z.email().toLowerCase(),
+      subject,
+      superadmin: z.boolean().optional(),
+    })
     .optional(),
-  links: z.array(z.strictObject({ userId: id, subject })),
+  links: z.array(z.strictObject({ userId: id, subject, superadmin: z.boolean().optional() })),
   unassigned: z.array(id).default([]),
 });
 type Mapping = z.infer<typeof mapping>;
 
 async function inventory(tx: Tx) {
   const people = await tx
-    .select({ id: users.id, role: users.role, active: users.isActive })
+    .select({
+      id: users.id,
+      role: users.role,
+      active: users.isActive,
+      localSuperadmin: sql<boolean>`exists (
+        select 1 from staff_links l join staff_policies p on p.id = l.revision
+        where p.active and l.user_id = "users"."id" and l.superadmin
+      )`,
+    })
     .from(users)
     .orderBy(users.id);
   const [counts] = (
@@ -79,8 +92,13 @@ async function validate(tx: Tx, input: Mapping, people: Awaited<ReturnType<typeo
     )
   )
     throw conflict("Map at least one active administrator.");
+  if (links.some((link) => link.superadmin && byId.get(link.userId)?.role !== "admin"))
+    throw conflict("Only an existing administrator can be designated as a local superadmin.");
   if (policy.mode === "groups") {
-    if (!policy.roles.some((rule) => rule.role === "admin")) throw conflict("Map an administrator group.");
+    if (bootstrap?.superadmin || links.some((link) => link.superadmin))
+      throw conflict("Use a dedicated superadmin group in groups mode.");
+    if (!policy.roles.some((rule) => rule.role === "admin" || rule.role === "superadmin"))
+      throw conflict("Map an administrator group.");
     const available = await tx.select({ id: teams.id }).from(teams).where(isNull(teams.archivedAt));
     if (policy.teams.some((rule) => !available.some((team) => team.id === rule.teamId)))
       throw conflict("A team does not exist or is archived.");
@@ -170,6 +188,8 @@ export async function staffCommand(args: string[], io: CliIo) {
           review,
           mode: input.policy.mode,
           linked: input.links.length + (input.bootstrap ? 1 : 0),
+          localSuperadmins:
+            input.links.filter((link) => link.superadmin).length + (input.bootstrap?.superadmin ? 1 : 0),
           unassigned: input.unassigned,
           counts,
         };
@@ -183,12 +203,12 @@ export async function staffCommand(args: string[], io: CliIo) {
       next = created!;
       const links = [...input.links];
       if (input.bootstrap) {
-        const { name, email, subject } = input.bootstrap;
+        const { name, email, subject, superadmin } = input.bootstrap;
         const [user] = await tx
           .insert(users)
           .values({ name, email, role: "admin" })
           .returning({ id: users.id });
-        links.push({ userId: user!.id, subject });
+        links.push({ userId: user!.id, subject, superadmin });
       }
       await tx.insert(staffLinks).values(links.map((link) => ({ ...link, revision: created!.id })));
     }

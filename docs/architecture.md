@@ -123,13 +123,13 @@ assignments. Sessions and personal Hub grants recheck access on each use.
 Services receive a `ServiceContext` (`core/context.ts`): the database, the
 principal and request metadata for the audit log. Helpers check the role
 (`requireRole`), an API key's scope (`requireScope`), and that the caller
-is a signed-in person (`requireUser`, `requireAdmin`) for account and
+is a signed-in person (`requireUser`, `requireAdmin`, `requireSuperadmin`) for account and
 administration endpoints that API keys must never use.
 
 The **operator command** (`cli.ts`, `src/cli/`) calls the services of the
 settings pages as an `OperatorPrincipal`: an object only the command can
 create (a symbol, so no request can carry one) and only services with
-`requireAdminOrOperator` accept. It is no `Principal`: record services never
+`requireAdminOrOperator` or `requireSuperadminOrOperator` accept. It is no `Principal`: record services never
 see it.
 
 ## The access rule

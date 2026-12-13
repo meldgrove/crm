@@ -8,7 +8,7 @@ waiting-room visit alone does not count.
 ## Connect a source
 
 Run the database migrations and keep the CRM worker running. Under
-**Administration → Attendance**, signed-in administrators can connect one
+**Administration → Attendance**, signed-in superadmins can connect one
 Event installation and one Zoom account. Both are off by default. Keep the
 dedicated credentials in the password manager. CRM encrypts them with
 `ENCRYPTION_KEY`. Replacing a credential keeps the installation and its
@@ -125,8 +125,9 @@ versions and approvals as `GET /api/v1/attendance/settings`. Apply a single
 action as JSON on standard input with `cli settings apply attendance` or
 send it to `PUT /api/v1/attendance/settings`. Omit saved secrets to retain
 them. The CRM OpenAPI document describes all actions, including approval,
-disconnect, discovery and retry. The private matching operations require a
-signed-in administrator and are separate from configuration.
+disconnect, discovery and retry. Normal administrators see occurrences
+without source settings. They can approve occurrences and review matches.
+Only superadmins and the operator can configure, discover or retry sources.
 
 ```json
 {

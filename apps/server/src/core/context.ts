@@ -36,7 +36,7 @@ export function requireUser(ctx: ServiceContext): UserPrincipal {
 /** Signed-in administrator (never an API key). */
 export function requireAdmin(ctx: ServiceContext): UserPrincipal {
   const user = requireUser(ctx);
-  if (user.role !== "admin") throw forbidden();
+  if (!roleAtLeast(user.role, "admin")) throw forbidden();
   return user;
 }
 
@@ -46,4 +46,18 @@ export function requireAdminOrOperator({
   ...ctx
 }: AdminContext): UserPrincipal | OperatorPrincipal {
   return isOperator(principal) ? principal : requireAdmin({ ...ctx, principal });
+}
+
+/** Integration credentials, updates and audit data are reserved for superadmins. */
+export function requireSuperadmin(ctx: ServiceContext): UserPrincipal {
+  const user = requireUser(ctx);
+  if (user.role !== "superadmin") throw forbidden();
+  return user;
+}
+
+export function requireSuperadminOrOperator({
+  principal,
+  ...ctx
+}: AdminContext): UserPrincipal | OperatorPrincipal {
+  return isOperator(principal) ? principal : requireSuperadmin({ ...ctx, principal });
 }

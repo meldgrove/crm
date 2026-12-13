@@ -4,7 +4,7 @@ import { expect, test } from "./fixtures";
 
 test.use({ storageState: ADMIN_STATE });
 
-test("an administrator sets up an SMTP account and sends a test email", async ({ page }) => {
+test("a superadmin sets up an SMTP account and sends a test email", async ({ page }) => {
   const name = `Outbox ${Date.now().toString(36)}`;
   await page.goto("/admin/email-accounts");
   await expect(page.getByRole("heading", { name: "Email accounts", level: 1 })).toBeVisible();
@@ -35,7 +35,7 @@ test("an administrator sets up an SMTP account and sends a test email", async ({
   expect(mail.text).toContain(name);
 });
 
-test("an administrator sets the system email and sends a test email", async ({ page, problems }) => {
+test("a superadmin sets the system email and sends a test email", async ({ page, problems }) => {
   problems.allow(/\/api\/v1\/system-email$/, 422);
   await page.goto("/admin/email-accounts");
   const card = page.locator('[data-slot="card"]').filter({ hasText: "System email" });

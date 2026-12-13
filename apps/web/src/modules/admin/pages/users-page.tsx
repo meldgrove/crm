@@ -42,11 +42,17 @@ function UserRow(props: { user: User; isSelf: boolean; onOpen: () => void }) {
   const tr = useT(roleMessages);
   const format = useFormatter();
   const { user } = props;
-  const oidc = useMe().security.oidc;
+  const me = useMe();
+  const oidc = me.security.oidc;
+  const readOnly = user.role === "superadmin" && me.user.role !== "superadmin";
   return (
-    <TableRow className="cursor-pointer" onClick={props.onOpen}>
+    <TableRow
+      className={readOnly ? undefined : "cursor-pointer"}
+      onClick={readOnly ? undefined : props.onOpen}
+    >
       <TableCell className="max-w-64 whitespace-normal">
         <button
+          disabled={readOnly}
           type="button"
           className="text-left font-medium underline-offset-4 hover:underline focus-visible:underline"
           onClick={(event) => {

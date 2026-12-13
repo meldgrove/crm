@@ -61,7 +61,7 @@ const zoom = {
   webhookSecret: "webhook-secret",
   meetingIds: [meetingId],
 } as const;
-const admin = async () => contextFor(await createUser({ role: "admin" }));
+const admin = async () => contextFor(await createUser({ role: "superadmin" }));
 type Ctx = Awaited<ReturnType<typeof admin>>;
 const approve = (
   ctx: Ctx,
@@ -384,7 +384,7 @@ it("drains all Event pages, advances the cursor transactionally and purges expir
 });
 
 it("serves the private review page over REST without releasing credentials or accepting unsafe origins", async () => {
-  const user = await createUser({ role: "admin", password: "sample password" });
+  const user = await createUser({ role: "superadmin", password: "sample password" });
   const cookie = await signIn(user.email, "sample password");
   const path = "/api/v1/attendance/settings";
   const docs = await request("GET", "/api/v1/openapi.json");
@@ -403,6 +403,13 @@ it("serves the private review page over REST without releasing credentials or ac
   const response = await connectApi("https://event.example.org");
   expect(response.status).toBe(200);
   expect(JSON.stringify(response.body)).not.toContain("fixture");
+  const regular = await createUser({ role: "admin", password: "sample password" });
+  const regularCookie = await signIn(regular.email, "sample password");
+  expect((await request("GET", path, { cookie: regularCookie })).body.sources).toEqual([]);
+  expect(
+    (await request("PUT", path, { cookie: regularCookie, body: { action: "disconnect", provider: "event" } }))
+      .status,
+  ).toBe(403);
   await eventPage([event]);
   const o = (await settings(contextFor(user))).occurrences[0]!;
   const inbox = await request("GET", "/api/v1/attendance/review?occurrenceId=" + o.id, { cookie });

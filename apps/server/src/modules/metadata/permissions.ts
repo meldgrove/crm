@@ -20,6 +20,7 @@ const ROLE_LABELS: Record<string, string> = {
   member: "Member",
   manager: "Manager",
   admin: "Administrator",
+  superadmin: "Superadmin",
 };
 
 function entityOf(entityType: string) {

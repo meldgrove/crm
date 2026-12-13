@@ -4,14 +4,18 @@ A short tour of the CRM for staff: signing in, finding your way around,
 working with lists and records, the timeline and sharing. The guides linked
 at the end cover each area in depth.
 
-What you can do depends on your **role**, which an administrator chooses:
+What you can do depends on your **role**.
 
 | Role          | Can                                                                                |
 | ------------- | ---------------------------------------------------------------------------------- |
 | Viewer        | Read the records they have access to. Change nothing.                              |
 | Member        | Create records, and edit their own records and their teams' records.               |
 | Manager       | Like a member, and manage every record of their teams; send and schedule mailings. |
-| Administrator | Everything, including people, teams, settings and the audit log.                   |
+| Administrator | Manage people, teams, general settings and all records.                            |
+| Superadmin    | All administrator rights plus integrations, updates, audit log and record history. |
+
+Only the server operator can [designate superadmins](staff-identity.md#designate-superadmins).
+An upgrade never promotes existing administrators.
 
 ## Signing in
 
@@ -151,7 +155,7 @@ has a page with:
   change can't be edited. Custom **properties** appear in their groups;
 - related records, for example a contact's organizations, deals,
   and form submissions;
-- the **timeline** (see below), and for administrators the **History** of
+- the **timeline** (see below), and for superadmins the **History** of
   every change.
 
 The bottom of the details says who created the record and who changed it

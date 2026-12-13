@@ -97,10 +97,21 @@ describe("AppLayout", () => {
     renderAt("/admin/users", meWith("admin"));
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).getByText("Administration")).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: "Suppressions" })).toBeInTheDocument();
+    for (const name of ["Webhooks", "Audit log", "API keys", "Email accounts"])
+      expect(within(nav).queryByRole("link", { name })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Users" })).toHaveAttribute("aria-current", "page");
     expect(
       within(screen.getByRole("navigation", { name: "Breadcrumbs" })).getByText("Users"),
     ).toBeInTheDocument();
+  });
+
+  it("shows operational settings alongside user management for superadmins", async () => {
+    stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
+    renderAt("/admin/users", meWith("superadmin"));
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    for (const name of ["Users", "Webhooks", "Audit log", "API keys", "Email accounts"])
+      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
   });
 
   it("finds records with the search and opens them", async () => {

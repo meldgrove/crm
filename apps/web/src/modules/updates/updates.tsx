@@ -8,13 +8,13 @@ import { apiUrl, sessionEnded } from "@/lib/api";
 const DEPLOYMENT_GUIDE = "https://github.com/meldgrove/crm/blob/main/docs/deployment.md#automatic-updates";
 
 /**
- * Admins: the update status that the header button and Admin → Settings
+ * Superadmins: the update status that the header button and Admin → Settings
  * share (polling, installing, following the restart). Everyone else gets 404
  * from the routes, so nothing asks for them.
  */
 export function AdminUpdates({ children }: { children: ReactNode }) {
   const me = useMe();
-  if (!useHasRole("admin")) return children;
+  if (!useHasRole("superadmin")) return children;
   return (
     <UpdatesProvider
       appName="Meldgrove CRM"
@@ -36,7 +36,7 @@ export function AdminUpdates({ children }: { children: ReactNode }) {
   );
 }
 
-/** The update icon in the header: admins only. */
+/** The update icon in the header: superadmins only. */
 export function AdminUpdateButton() {
-  return useHasRole("admin") ? <UpdateButton /> : null;
+  return useHasRole("superadmin") ? <UpdateButton /> : null;
 }

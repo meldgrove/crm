@@ -3,6 +3,24 @@ import { ADMIN_STATE, adminApi, expect, invitePerson, signIn, test, unique } fro
 test.describe("administration of people", () => {
   test.use({ storageState: ADMIN_STATE });
 
+  test("an ordinary admin can manage people without managing integrations or superadmins", async ({
+    page,
+    newSession,
+  }) => {
+    const { page: admin } = await newSession();
+    await invitePerson(page, admin, { name: unique("Alex Admin"), role: "Administrator" });
+    await admin.goto("/admin/users");
+    await expect(admin.getByRole("button", { name: "Invite person" })).toBeVisible();
+    await expect(admin.getByRole("button", { name: "Avery Admin" })).toBeDisabled();
+    const nav = admin.getByRole("navigation", { name: "Main" });
+    for (const name of ["Webhooks", "Audit log", "API keys", "Email accounts"]) {
+      await expect(nav.getByRole("link", { name })).toHaveCount(0);
+    }
+    await nav.getByRole("link", { name: "Suppressions" }).click();
+    await expect(admin.getByRole("heading", { name: "Suppressions", level: 1 })).toBeVisible();
+    await expect(admin.getByRole("tab", { name: "Accounts" })).toHaveCount(0);
+  });
+
   test("invited members and viewers sign in with the role they were given", async ({
     page,
     browser,

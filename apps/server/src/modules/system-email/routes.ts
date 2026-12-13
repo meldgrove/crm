@@ -5,7 +5,7 @@ import { authenticated, createRouter, errors, json, jsonBody } from "../../http/
 import { ctx } from "../../http/context";
 import { getSystemEmail, testSystemEmail, updateSystemEmail } from "./service";
 
-/** REST routes of the system email, mounted under /api/v1. Administrators only. */
+/** REST routes of the system email, mounted under /api/v1. Superadmins only. */
 const router = createRouter();
 const tags = ["Email accounts"];
 

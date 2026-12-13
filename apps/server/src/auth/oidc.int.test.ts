@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { createApp } from "../http/app";
@@ -22,6 +22,7 @@ import {
 import { resetConfigForTests } from "../config";
 import { createApiKey, createTeam, createUser, request, resetDatabase, signIn } from "../test/helpers";
 import { runCli } from "../cli/main";
+import { switchAccess, switchIdentity } from "../switch-access";
 import { staffAccess } from "./staff";
 import { principalForApiKey } from "./api-keys";
 import { issueTokens, lookupAccess } from "../modules/hub/service";
@@ -214,6 +215,170 @@ describe("staff identity", () => {
       ).status,
     ).toBe(403);
     expect(await db.select().from(staffLinks)).toHaveLength(1);
+  });
+
+  it("limits the local superadmin flag to bootstrap or an existing admin in local mode", async () => {
+    const db = getDb();
+    await db.delete(staffPolicies);
+    const bootstrap = { name: "First", email: "first@example.org", subject: "subject-1", superadmin: true };
+    const input = { policy: local(), bootstrap, links: [] };
+    expect(await cli(["plan"], input)).toMatchObject({ localSuperadmins: 1 });
+    await apply(input);
+    const cookie = await login(true);
+    const me = await request("GET", "/api/v1/me", { cookie });
+    expect(me.body.user.role).toBe("superadmin");
+    const [member] = await db
+      .insert(users)
+      .values({ name: "Member", email: "member@example.org", role: "member" })
+      .returning({ id: users.id });
+    const links = [
+      { userId: me.body.user.id, subject: bootstrap.subject },
+      { userId: member!.id, subject: "member-2", superadmin: true },
+    ];
+    await cli(["plan"], { policy: local(), links }, 1);
+    const policy = {
+      ...local(),
+      mode: "groups",
+      claim: "groups",
+      roles: [{ group: "admins", role: "admin" }],
+      teams: [],
+    };
+    await cli(["plan"], { policy, links: [{ ...links[0], superadmin: true }], unassigned: [member!.id] }, 1);
+  });
+
+  it("audits a Hub connection offer without saving the code or treating the app name as a UUID", async () => {
+    const admin = await createUser({ role: "admin" });
+    await apply({ policy: local(), links: [{ userId: admin.id, subject: "subject-1", superadmin: true }] });
+    const cookie = await login(true);
+    const origin = "https://crm.example.org";
+    vi.stubEnv("APP_URL", origin);
+    resetConfigForTests();
+    try {
+      const offer = await request("POST", "/api/v1/switcher", {
+        cookie,
+        headers: { origin },
+        body: { action: "offer" },
+      });
+      expect(offer.status, JSON.stringify(offer.body)).toBe(200);
+      expect(offer.body.code).toHaveLength(43);
+      const entries = await getDb().select().from(auditLog).where(eq(auditLog.action, "switcher.offer"));
+      expect(entries).toMatchObject([{ entityId: null, changes: { app: "hub" } }]);
+      expect(JSON.stringify(entries)).not.toContain(offer.body.code);
+    } finally {
+      vi.unstubAllEnvs();
+      resetConfigForTests();
+    }
+  });
+
+  it("requires an explicit local designation for a superadmin and checks destination admission without sessions", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "admin" });
+    const other = await createUser({ role: "admin" });
+    const links = [
+      { userId: admin.id, subject: "subject-1" },
+      { userId: other.id, subject: "subject-2", superadmin: true },
+    ];
+    await apply({ policy: local(), links });
+    expect(await cli(["status"])).toMatchObject({
+      people: expect.arrayContaining([
+        expect.objectContaining({ id: admin.id, localSuperadmin: false }),
+        expect.objectContaining({ id: other.id, localSuperadmin: true }),
+      ]),
+    });
+    const identity = { issuer, subject: "subject-1" };
+    expect(await switchIdentity(admin.id)).toEqual(identity);
+    expect(await switchAccess(identity)).toBe("user");
+    expect(await switchAccess({ ...identity, issuer: issuer + "/old" })).toBeNull();
+    expect(await switchAccess({ issuer, subject: "subject-2" })).toBe("superadmin");
+    let cookie = await login(true);
+    expect((await request("GET", "/api/v1/users?role=superadmin", { cookie })).body.items).toMatchObject([
+      { id: other.id, role: "superadmin" },
+    ]);
+    for (const path of [
+      "audit",
+      "api-keys",
+      "webhooks",
+      "updates",
+      "system-email",
+      "email-accounts",
+      "switcher/settings",
+    ])
+      expect((await request("GET", "/api/v1/" + path, { cookie })).status, path).toBe(403);
+    const change = (id: string, body: unknown) => request("PATCH", "/api/v1/users/" + id, { cookie, body });
+    expect((await change(admin.id, { role: "superadmin" })).status).toBe(403);
+    expect((await change(other.id, { isActive: false })).status).toBe(403);
+    const team = await createTeam();
+    const membership = "/api/v1/teams/" + team.id + "/members/" + other.id;
+    expect((await request("PUT", membership, { cookie, body: { role: "lead" } })).status).toBe(403);
+    expect((await request("POST", "/api/v1/users/" + other.id + "/revoke-sessions", { cookie })).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await request("POST", "/api/v1/users", {
+          cookie,
+          body: { name: "No", email: "no@example.org", role: "superadmin" },
+        })
+      ).status,
+    ).toBe(403);
+    claims = { sub: "subject-2" };
+    cookie = await login(true);
+    expect((await request("GET", "/api/v1/me", { cookie })).body.user.role).toBe("superadmin");
+    expect((await request("GET", "/api/v1/audit", { cookie })).status).toBe(200);
+    expect((await request("PUT", membership, { cookie, body: { role: "lead" } })).status).toBe(200);
+    expect((await change(other.id, { role: "admin" })).status).toBe(403);
+    expect((await change(admin.id, { isActive: false })).status).toBe(200);
+    expect(await switchAccess(identity)).toBeNull();
+    expect(await switchIdentity(admin.id)).toBeNull();
+    await db.update(users).set({ isActive: true }).where(eq(users.id, admin.id));
+    await apply({ policy: local(), links: links.map(({ userId, subject }) => ({ userId, subject })) });
+    expect(await switchAccess({ issuer, subject: "subject-2" })).toBe("user");
+    expect((await request("GET", "/api/v1/me", { cookie })).status).toBe(401);
+  });
+
+  it("requires fresh verified group claims to list CRM and grant superadmin rights", async () => {
+    const admin = await createUser({ role: "admin" });
+    const other = await createUser({ role: "admin" });
+    const identity = { issuer, subject: "subject-1" };
+    await apply({
+      policy: {
+        ...local(),
+        mode: "groups",
+        claim: "groups",
+        roles: [
+          { group: "owners", role: "superadmin" },
+          { group: "admins", role: "admin" },
+        ],
+        teams: [],
+      },
+      links: [
+        { userId: admin.id, subject: identity.subject },
+        { userId: other.id, subject: "subject-2" },
+      ],
+    });
+    expect(await switchAccess(identity)).toBeNull();
+    claims = { groups: ["owners", "admins"] };
+    const cookie = await login(true);
+    expect((await request("GET", "/api/v1/me", { cookie })).body.user.role).toBe("superadmin");
+    await getDb().delete(sessions);
+    expect(await switchAccess(identity)).toBe("superadmin");
+    await getDb()
+      .update(staffLinks)
+      .set({ validUntil: new Date(1) });
+    expect(await switchAccess(identity)).toBeNull();
+    claims = { groups: [] };
+    await login(false);
+    expect(await switchAccess(identity)).toBeNull();
+    expect(await staffAccess(getDb(), admin.id)).toBeNull();
+    claims = { sub: "subject-2", groups: ["admins"] };
+    const otherCookie = await login(true);
+    const edit = () =>
+      request("PATCH", "/api/v1/users/" + admin.id, { cookie: otherCookie, body: { name: "Changed" } });
+    expect((await edit()).status).toBe(403);
+    claims = { groups: ["admins"] };
+    await login(true);
+    expect((await edit()).status).toBe(200);
+    expect(await switchAccess(identity)).toBe("user");
   });
 
   it("rejects invalid signatures, issuer, audience, nonce, stale tokens and browser replay", async () => {

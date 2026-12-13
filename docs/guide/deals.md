@@ -112,7 +112,7 @@ there.
 - **Stage history**: every stage the deal entered, who moved it, when, and
   how long it stayed.
 - **Timeline**: notes, calls, emails and an entry for every stage change.
-- **History**: every change, for administrators.
+- **History**: every change, for superadmins.
 
 Contact and organization pages show a **Deals** section with the deals
 linked to them that you can see, open ones first.

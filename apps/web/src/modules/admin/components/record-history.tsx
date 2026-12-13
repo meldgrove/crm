@@ -160,14 +160,14 @@ function HistoryList(props: { entityType: RecordType; entityId: string }) {
 }
 
 /**
- * The change history of a record from the audit log (administrators only):
+ * The change history of a record from the audit log (superadmins only):
  * field labels, before and after values in the person's formats, and
  * "Load older entries" paging.
  */
 export function RecordHistory(props: { entityType: RecordType; entityId: string }) {
   const t = useT(historyMessages);
-  const isAdmin = useHasRole("admin");
-  if (!isAdmin) return null;
+  const superadmin = useHasRole("superadmin");
+  if (!superadmin) return null;
   return (
     <Card>
       <CardHeader>

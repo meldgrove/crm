@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { mockApi, renderInApp } from "../activities/test-helpers";
+import { mockApi, renderInApp, testMe } from "../activities/test-helpers";
 import { AttendancePage } from "./page";
 
 afterEach(() => {
@@ -63,7 +63,8 @@ it("warns before removing a meeting and omits retained secrets", async () => {
     "GET /attendance/settings": () => configured,
     "PUT /attendance/settings": () => configured,
   });
-  renderInApp(<AttendancePage />);
+  const { queryClient } = renderInApp(<AttendancePage />);
+  queryClient.setQueryData(["me"], { ...testMe, user: { ...testMe.user, role: "superadmin" } });
   const field = await screen.findByLabelText("Meeting IDs, separated by commas");
   expect(screen.getByText(/Incomplete. Check credentials/)).toBeInTheDocument();
   fireEvent.change(field, { target: { value: "" } });

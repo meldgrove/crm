@@ -11,7 +11,7 @@ import { createApiKey, createUser, request, resetDatabase, signIn } from "../../
 const password = "long-enough-password";
 
 async function adminCookie() {
-  const admin = await createUser({ role: "admin", password });
+  const admin = await createUser({ role: "superadmin", password });
   return signIn(admin.email, password);
 }
 
@@ -273,7 +273,7 @@ describe("webhooks", () => {
     expect(jobs.rows[0]!.count).toBe(3);
   });
 
-  it("is for administrators only, never for API keys", async () => {
+  it("is for superadmins only, never for API keys", async () => {
     const { webhook } = (await create({})).body;
     const member = await createUser({ role: "manager", password });
     const memberCookie = await signIn(member.email, password);

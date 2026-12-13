@@ -17,7 +17,7 @@ import {
   teams,
   users,
 } from "../../db/schema";
-import { requireAdmin, type ServiceContext } from "../../core/context";
+import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { getSettings } from "../../core/settings";
 import { badRequest } from "../../http/errors";
 import { iso } from "../users/service";
@@ -315,7 +315,7 @@ export async function getRecordHistory(
   entityId: string,
   query: { cursor?: string; limit?: number },
 ): Promise<HistoryPage> {
-  const admin = requireAdmin(ctx);
+  const admin = requireSuperadmin(ctx);
   const limit = query.limit ?? 30;
   const cursor = query.cursor ? decodeCursor(query.cursor) : null;
   const org = await getSettings(ctx.db);

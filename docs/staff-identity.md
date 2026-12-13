@@ -59,13 +59,45 @@ offline. Bootstrap works only on an empty installation.
 
 - In `groups` mode the configured claim must be an array of strings.
   The highest matching role wins, from viewer through member and manager to
-  admin. Only explicitly mapped teams count. For example, after creating
+  admin and superadmin. Only explicitly mapped teams count. For example, after creating
   a team, add `{"group":"crm-leads","role":"lead","teamId":"<team UUID>"}`
   to `teams`. A lead also has member access. Archived teams grant nothing.
 - If the provider cannot supply usable groups, change `mode` to `local` and
   remove `claim`, `roles` and `teams`. OIDC is still required. Use only the
   roles and team memberships explicitly assigned in CRM. Review those
   assignments before switching modes. Never switch modes to bypass an outage.
+
+## Designate superadmins
+
+An upgrade keeps existing administrators at the same role. Superadmins
+can do everything an administrator can. Only superadmins can manage Hub
+switching, software updates, email integrations, API keys, webhooks,
+HubSpot imports and attendance sources, or read the audit log and record
+history. Normal administrators can still manage records, users, teams,
+organisation settings, suppressions and attendance reviews.
+
+The server operator designates superadmins in the reviewed mapping.
+An invitation or the user editor cannot grant or remove this role.
+Ordinary administrators cannot edit superadmin accounts. An expired or
+revoked group assignment grants no access. The last verified superadmin
+role still protects the account from ordinary administrators until a
+successful sign-in establishes a different role or the mapping is replaced.
+
+- In `groups` mode, add a dedicated mapping such as
+  `{"group":"crm-superadmins","role":"superadmin"}` to `policy.roles`.
+  Verify the signed group claim. An existing admin group alone grants
+  admin access.
+- In `local` mode, set `"superadmin": true` on `bootstrap` for the first
+  account or on an existing admin's entry in `links`. Keep that designation
+  in each subsequent mapping that should grant access. Omitting it on the
+  next apply removes it. A rollback restores the previous mapping.
+  Check `localSuperadmin` in `cli staff status` for current assignments and
+  `localSuperadmins` in the plan for the new count. Group assignments depend
+  on verified sign-ins and are separate from these local assignments.
+
+Sign in again after applying the policy. Verify the role in the user menu.
+To recover access if no superadmin remains, review and apply a corrected
+mapping on the server.
 
 ## Review and apply
 

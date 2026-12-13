@@ -15,7 +15,7 @@ import type { AppEnv } from "../../http/env";
 const password = "long-enough-password";
 
 async function signedInAdmin() {
-  const admin = await createUser({ role: "admin", password, name: "Ada Admin" });
+  const admin = await createUser({ role: "superadmin", password, name: "Ada Admin" });
   return { admin, cookie: await signIn(admin.email, password) };
 }
 
@@ -147,7 +147,7 @@ describe("API keys", () => {
     expect(dated.body.apiKey.expiresAt).toBe(chosen);
   });
 
-  it("is for administrators only, never for API keys", async () => {
+  it("is for superadmins only, never for API keys", async () => {
     const member = await createUser({ role: "member", password });
     const memberCookie = await signIn(member.email, password);
     expect((await request("GET", "/api/v1/api-keys", { cookie: memberCookie })).status).toBe(403);
@@ -174,7 +174,7 @@ describe("API keys", () => {
 
   it("keeps keys working when their creator is deactivated, and flags them", async () => {
     const { cookie } = await signedInAdmin();
-    const creator = await createUser({ role: "admin", password });
+    const creator = await createUser({ role: "superadmin", password });
     const creatorCookie = await signIn(creator.email, password);
     const created = await request("POST", "/api/v1/api-keys", {
       cookie: creatorCookie,

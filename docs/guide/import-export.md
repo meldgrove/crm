@@ -1,7 +1,7 @@
 # Import and export
 
-Administrators can import from HubSpot or CSV files and download CRM data
-as one JSON file in **Administration → Import & export**.
+Administrators can import CSV files and download CRM data as one JSON file
+in **Administration → Import & export**. HubSpot imports require a superadmin.
 
 ## Importing from HubSpot
 

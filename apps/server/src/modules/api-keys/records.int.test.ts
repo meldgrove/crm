@@ -82,7 +82,7 @@ describe("webhooks for API writes", () => {
   });
 
   it("delivers contact.created for a contact created with an API key", async () => {
-    const admin = await createUser({ role: "admin", password: "long-enough-password" });
+    const admin = await createUser({ role: "superadmin", password: "long-enough-password" });
     const cookie = await signIn(admin.email, "long-enough-password");
     const created = await request("POST", "/api/v1/webhooks", {
       cookie,

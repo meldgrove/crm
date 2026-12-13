@@ -19,7 +19,7 @@ router.openapi(
     method: "get",
     path: "/audit",
     tags: ["Audit log"],
-    summary: "Audit log entries, newest first (administrators)",
+    summary: "Audit log entries, newest first (superadmins)",
     description:
       "Filter by category (`record`, `security`), action (exact, or a prefix ending in `.` such as `user.`), entity, actor, subject user and time.",
     security: authenticated,
@@ -34,7 +34,7 @@ router.openapi(
     method: "get",
     path: "/records/{entityType}/{id}/history",
     tags: ["Audit log"],
-    summary: "Change history of a record (administrators)",
+    summary: "Change history of a record (superadmins)",
     description:
       "Field changes with labels, option labels and resolved references. Retention may have removed older entries.",
     security: authenticated,

@@ -44,7 +44,8 @@ function principalUserId(ctx: ServiceContext): string | null {
 
 function canEdit(ctx: ServiceContext, row: Pick<ViewRow, "ownerId">): boolean {
   return (
-    ctx.principal.kind === "user" && (ctx.principal.role === "admin" || row.ownerId === ctx.principal.id)
+    ctx.principal.kind === "user" &&
+    (roleAtLeast(ctx.principal.role, "admin") || row.ownerId === ctx.principal.id)
   );
 }
 

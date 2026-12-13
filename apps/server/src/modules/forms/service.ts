@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   MAPPING_ISSUE_MESSAGES,
@@ -229,7 +230,7 @@ async function assertTeam(db: DbOrTx, ctx: ServiceContext, teamId: string | null
   const allowed =
     team &&
     (principal.kind === "system" ||
-      principal.role === "admin" ||
+      roleAtLeast(principal.role, "admin") ||
       principal.role === "manager" ||
       (principal.kind === "user" && principal.teamIds.includes(teamId)));
   if (!allowed) throw fieldError("teamId", "Choose one of your teams");
@@ -558,7 +559,7 @@ export async function duplicateForm(ctx: ServiceContext, id: string): Promise<Fo
     const principal = ctx.principal;
     const keepTeam =
       source.teamId !== null &&
-      (principal.role === "admin" ||
+      (roleAtLeast(principal.role, "admin") ||
         principal.role === "manager" ||
         (principal.kind === "user" && principal.teamIds.includes(source.teamId)));
     const title = `${source.title} (copy)`.slice(0, 200);

@@ -5,7 +5,7 @@ import { teamMembers, teams, users } from "../../db/schema";
 import { audit, diff } from "../../core/audit";
 import { requireAdmin, requireScope, type ServiceContext } from "../../core/context";
 import { conflict, fieldError, notFound } from "../../http/errors";
-import { auditMembership, iso } from "../users/service";
+import { auditMembership, iso, managedRole, requireManagedAccount } from "../users/service";
 
 const memberCount = sql<number>`(select count(*)::int from team_members tm join users u on u.id = tm.user_id where tm.team_id = ${sql.raw(`"teams"."id"`)} and u.is_active)`;
 
@@ -74,7 +74,7 @@ async function loadTeam(db: DbOrTx, id: string): Promise<TeamDetail> {
       name: users.name,
       email: users.email,
       role: teamMembers.role,
-      userRole: users.role,
+      userRole: managedRole,
       isActive: users.isActive,
       joinedAt: teamMembers.joinedAt,
     })
@@ -236,12 +236,8 @@ export async function setTeamMember(
   await ctx.db.transaction(async (tx) => {
     const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).for("update");
     if (!team) throw notFound();
+    const person = await requireManagedAccount(tx, ctx, userId);
     if (team.archivedAt) throw conflict("Unarchive the team before changing its members");
-    const [person] = await tx
-      .select({ id: users.id, name: users.name })
-      .from(users)
-      .where(eq(users.id, userId));
-    if (!person) throw notFound("This person doesn't exist");
     const [existing] = await tx
       .select({ role: teamMembers.role })
       .from(teamMembers)
@@ -271,16 +267,13 @@ export async function removeTeamMember(
   await ctx.db.transaction(async (tx) => {
     const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).for("update");
     if (!team) throw notFound();
+    const person = await requireManagedAccount(tx, ctx, userId);
     const removed = await tx
       .delete(teamMembers)
       .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId)))
       .returning({ role: teamMembers.role });
     if (removed.length === 0) throw notFound("This person isn't a member of the team");
-    const [person] = await tx
-      .select({ id: users.id, name: users.name })
-      .from(users)
-      .where(eq(users.id, userId));
-    await auditMembership(tx, ctx, "team.member_removed", team, person ?? { id: userId, name: "" }, {
+    await auditMembership(tx, ctx, "team.member_removed", team, person, {
       role: removed[0]!.role,
     });
   });

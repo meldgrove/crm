@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type {
   Order,
@@ -85,7 +86,7 @@ export async function listPipelines(ctx: ServiceContext): Promise<{ items: Pipel
     ctx.db,
     rows.map((row) => row.id),
   );
-  const isAdmin = ctx.principal.kind === "user" && ctx.principal.role === "admin";
+  const isAdmin = ctx.principal.kind === "user" && roleAtLeast(ctx.principal.role, "admin");
   const counts = isAdmin ? await dealCounts(ctx.db) : undefined;
   return {
     items: rows.map((row) =>

@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type {
   Mailing,
@@ -68,7 +69,7 @@ async function checkTeam(ctx: ServiceContext, teamId: string | null | undefined)
   const allowed =
     team &&
     (principal.kind === "system" ||
-      principal.role === "admin" ||
+      roleAtLeast(principal.role, "admin") ||
       principal.role === "manager" ||
       (principal.kind === "user" && principal.teamIds.includes(teamId)));
   if (!allowed) throw fieldError("teamId", "Choose one of your teams");
@@ -141,7 +142,7 @@ export async function listRecipients(
   requireScope(ctx, "mailings:read");
   requireScope(ctx, "contacts:read");
   await requireAccess(ctx, "mailing", id, "read");
-  const everything = ctx.principal.kind === "system" || ctx.principal.role === "admin";
+  const everything = ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
   const conditions: (SQL | undefined)[] = [eq(mailingRecipients.mailingId, id)];
   if (!everything) {
     conditions.push(
