@@ -1,7 +1,7 @@
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { Users } from "lucide-react";
+import { LayoutDashboard, Users } from "lucide-react";
 import { roleAtLeast, type Role } from "@crm/shared/roles";
 import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
 import { UIProvider } from "@meldgrove/ui/i18n";
@@ -79,7 +79,7 @@ function Frame() {
 
   return (
     <AppFrame
-      applications={applications}
+      applications={applications.map((app) => ({ ...app, icon: <LayoutDashboard /> }))}
       app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
       nav={nav}
       pathname={pathname}

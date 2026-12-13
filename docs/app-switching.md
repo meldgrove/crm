@@ -1,7 +1,12 @@
 # Switch between Hub and CRM
 
-The switcher adds a shortcut next to the home link. Each direction has
-its own approval. It works with contact lookup and AI access turned off.
+When an arrow appears beside the app name in the sidebar, select the
+icon or name to see available apps. The checked app goes home in the
+current tab. Another app opens in a new tab. Older versions have a
+separate switcher button beside the home link.
+
+Each direction has its own approval. Switching works with contact
+lookup and AI access turned off.
 
 ## Set up the pair
 
@@ -24,7 +29,7 @@ peer configured the sidebar keeps its usual home link.
 1. In Hub, open **My settings → Switch apps**. Choose **Link CRM**.
 2. Sign in to CRM if needed. Check the displayed account and Hub address.
    Choose **Allow access check** only for a request just started in Hub.
-   The browser returns to Hub. **Switch apps** now opens CRM.
+   The browser returns to Hub. CRM now appears in the app switcher.
 3. For the other direction, start in CRM under **Account settings →
    Security → Switch apps**. Choose **Link Hub** and review the request
    in Hub.
