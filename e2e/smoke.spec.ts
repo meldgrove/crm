@@ -12,6 +12,9 @@ test.describe("signed in", () => {
 
 test("the sign-in page signs people in", async ({ page }) => {
   await page.goto("/login");
+  await expect(page.getByText(ADMIN.organizationName)).toHaveText(
+    `Use your ${ADMIN.organizationName} account.`,
+  );
   await page.getByLabel("Email").fill(ADMIN.email);
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

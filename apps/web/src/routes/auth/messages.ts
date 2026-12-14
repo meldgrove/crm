@@ -4,6 +4,8 @@ export const authMessages = defineMessages({
   en: {
     tagline: "Keep in touch with the people and organizations you work with.",
     signIn: "Sign in",
+    signInTagline: "It was in Sam’s notes. Enjoy your vacation, Sam.",
+    signInAccount: "Use your {organization} account.",
     email: "Email",
     password: "Password",
     forgotPassword: "Forgot your password?",
@@ -46,6 +48,8 @@ export const authMessages = defineMessages({
   de: {
     tagline: "Bleib in Kontakt mit den Menschen und Organisationen, mit denen du arbeitest.",
     signIn: "Anmelden",
+    signInTagline: "Es stand in Sams Notizen. Schönen Urlaub, Sam.",
+    signInAccount: "Nutze dein Konto bei {organization}.",
     email: "E-Mail",
     password: "Passwort",
     forgotPassword: "Passwort vergessen?",
