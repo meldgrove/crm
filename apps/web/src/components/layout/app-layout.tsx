@@ -102,7 +102,7 @@ function Frame() {
   return (
     <AppFrame
       applications={applications}
-      app={{ name: "CRM", icon: <Users />, description: me.organization.name }}
+      app={{ name: "CRM", icon: <Users /> }}
       nav={nav}
       pathname={href}
       link={AppLink}

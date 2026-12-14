@@ -1,9 +1,10 @@
-import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, createHmac, randomBytes, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { getDb } from "../db/client";
+import { getDb, getPool } from "../db/client";
+import { switcher } from "../modules/switcher/service";
 import { createApp } from "../http/app";
 import {
   accounts,
@@ -369,6 +370,55 @@ describe("staff identity", () => {
     await apply({ policy: local(), links: links.map(({ userId, subject }) => ({ userId, subject })) });
     expect(await switchAccess({ issuer, subject: "subject-2" })).toBe("user");
     expect((await request("GET", "/api/v1/me", { cookie })).status).toBe(401);
+  });
+
+  it("lets a paired Hub recheck expired groups without restoring a CRM session or privileges", async () => {
+    const owner = await createUser({ role: "admin" });
+    const identity = { issuer, subject: "subject-1" };
+    await apply({
+      policy: {
+        ...local(),
+        mode: "groups",
+        claim: "groups",
+        roles: [{ group: "/owners", role: "superadmin" }],
+        teams: [],
+      },
+      links: [{ userId: owner.id, subject: identity.subject }],
+    });
+    claims = { groups: ["/owners"] };
+    const cookie = await login(true);
+    const hub = "https://hub.example.org";
+    const origin = "https://crm.example.org";
+    const random = () => randomBytes(32).toString("base64url");
+    const links = switcher(getPool(), { app: "crm", hub, origin, issuer, key: random() }, switchAccess);
+    const code = (await links.change(identity, { action: "offer" }))?.code;
+    const confirm = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ ok: true }));
+    const paired = await links.receive(hub, origin, {
+      action: "connect",
+      code,
+      identity,
+      until: Date.now() + 60000,
+      proof: random(),
+    });
+    confirm.mockRestore();
+    if (!paired?.token) throw new Error("Missing pairing");
+    const check = () => links.receive(hub, origin, { action: "check", token: paired.token, identity });
+    expect((await request("POST", "/api/auth/sign-out", { cookie, body: {} })).status).toBe(200);
+    expect(await check()).toEqual({ ok: true });
+    await getDb()
+      .update(staffLinks)
+      .set({ validUntil: new Date(1) });
+    const hash = createHmac("sha256", paired.token)
+      .update(JSON.stringify(["switcher-group", issuer, identity.subject, "/owners"]))
+      .digest("base64url");
+    expect(await check()).toEqual({ keycloakGroupHashes: [hash] });
+    expect(await switchAccess(identity)).toBeNull();
+    expect(await links.change(identity, { action: "disconnect" })).toBeNull();
+    expect((await request("GET", "/api/v1/me", { cookie })).status).toBe(401);
+    expect(await links.status()).toEqual([{ id: "hub", origin: hub, connected: true }]);
+    claims = { groups: [] };
+    await login(false);
+    expect(await check()).toEqual({ ok: false });
   });
 
   it("requires fresh verified group claims to list CRM and grant superadmin rights", async () => {

@@ -88,8 +88,7 @@ describe("AppLayout", () => {
     expect(parent).not.toHaveAttribute("aria-current");
     expect(within(crumbs).getByText("Ada Example")).toBeInTheDocument();
 
-    // The product, for the person's organization.
-    expect(screen.getByRole("link", { name: /^CRM/ })).toHaveTextContent("Example Garden Club");
+    expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
   });
 
