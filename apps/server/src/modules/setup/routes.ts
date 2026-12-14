@@ -6,6 +6,7 @@ import { getDb } from "../../db/client";
 import { auth } from "../../auth/auth";
 import { authConfig, createFirstAdmin } from "./service";
 import { rateLimit } from "../../http/rate-limit";
+import { trustedAuthHeaders } from "../../http/client-ip";
 
 const router = createRouter();
 
@@ -36,7 +37,7 @@ router.openapi(
     // Sign the new administrator in: copy the session cookie onto this response.
     const response = await auth().api.signInEmail({
       body: { email: input.email.toLowerCase(), password: input.password },
-      headers: c.req.raw.headers,
+      headers: trustedAuthHeaders(c),
       asResponse: true,
     });
     for (const cookie of response.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });

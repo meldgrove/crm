@@ -12,7 +12,6 @@ import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/query";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { useRefreshMe } from "./api";
 import { securityMessages } from "./messages";
 import { TwoFactorSetup } from "./components/two-factor-setup";
 
@@ -24,7 +23,6 @@ import { TwoFactorSetup } from "./components/two-factor-setup";
 export function TwoFactorRequirement() {
   const t = useT(securityMessages);
   const me = useMe();
-  const refreshMe = useRefreshMe();
   if (!me.security.twoFactorRequired) return null;
   const signOut = async () => {
     await authClient.signOut();
@@ -48,7 +46,11 @@ export function TwoFactorRequirement() {
           </DialogTitle>
           <DialogDescription>{t("requiredText")}</DialogDescription>
         </DialogHeader>
-        <TwoFactorSetup hasPassword={me.security.hasPassword} onDone={() => void refreshMe()} />
+        {/* Calls the server refused until now (pages behind the dialog) load again. */}
+        <TwoFactorSetup
+          hasPassword={me.security.hasPassword}
+          onDone={() => void queryClient.invalidateQueries()}
+        />
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => void signOut()}>
             <LogOut />

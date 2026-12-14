@@ -7,6 +7,7 @@ import { audit } from "../../core/audit";
 import { AppError, notFound } from "../../http/errors";
 import { cleanTagNames } from "../../records/tags";
 import { param } from "../../records/sql";
+import { requireAnyScope } from "../../records/scopes";
 
 /**
  * Tags: records store tag names in a `tags` array; the tags table holds each
@@ -45,6 +46,7 @@ async function selectTags(db: DbOrTx, where: SQL): Promise<Tag[]> {
 
 /** `GET /tags?q=`: tags whose name contains `q` (accents and case ignored). */
 export async function listTags(ctx: ServiceContext, q?: string): Promise<Tag[]> {
+  requireAnyScope(ctx, ["metadata:read", "contacts:read", "organizations:read", "deals:read"]);
   const term = q?.trim();
   if (!term) return selectTags(ctx.db, sql`true`);
   const escaped = term.replace(/[\\%_]/g, (match) => `\\${match}`);

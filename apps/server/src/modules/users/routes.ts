@@ -16,7 +16,7 @@ import {
 import { createRouter, errors, json, jsonBody, authenticated, conflictResponse } from "../../http/openapi";
 import { ctx } from "../../http/context";
 import { rateLimit } from "../../http/rate-limit";
-import { clientIp } from "../../http/client-ip";
+import { clientIp, trustedAuthHeaders } from "../../http/client-ip";
 import { getDb } from "../../db/client";
 import { auth } from "../../auth/auth";
 import {
@@ -169,7 +169,7 @@ router.openapi(
     // Sign the person in: copy the session cookie of the sign-in onto this response.
     const response = await auth().api.signInEmail({
       body: { email, password: c.req.valid("json").password },
-      headers: c.req.raw.headers,
+      headers: trustedAuthHeaders(c),
       asResponse: true,
     });
     for (const cookie of response.headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });

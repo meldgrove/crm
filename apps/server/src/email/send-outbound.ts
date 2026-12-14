@@ -59,6 +59,9 @@ async function logOutbound(
   });
 }
 
+/** Attempts to send one message before it fails, counted across rescheduled jobs. */
+const MAX_ATTEMPTS = 8;
+
 /**
  * Sends one queued message (task `email.send-outbound`). Within the account's
  * send rate; when the rate is used up the job is rescheduled, not failed.
@@ -70,6 +73,8 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
   const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
   // Refuse a stale, directly retried or partially restored calendar job.
   if (!message || message.status === "sent" || message.kind === "meeting_invitation") return;
+  // Given up already: a job rescheduled for the send rate starts its own attempt count.
+  if (message.status === "failed") return;
   const sender = await resolveSender(db, message.teamId, message.accountId);
   if (sender.account) {
     const slot = await reserveSendSlot(db, sender.account);
@@ -78,7 +83,11 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
         db,
         "email.send-outbound",
         { messageId },
-        { runAt: retryAt(slot.retryAfterSeconds), maxAttempts: 8, jobKey: `outbound:${messageId}` },
+        {
+          runAt: retryAt(slot.retryAfterSeconds),
+          maxAttempts: MAX_ATTEMPTS,
+          jobKey: `outbound:${messageId}`,
+        },
       );
       return;
     }
@@ -115,12 +124,13 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
           tx,
           "email.send-outbound",
           { messageId },
-          { runAt: unreadableRetryAt(), maxAttempts: 8, jobKey: `outbound:${messageId}` },
+          { runAt: unreadableRetryAt(), maxAttempts: MAX_ATTEMPTS, jobKey: `outbound:${messageId}` },
         );
       });
       return;
     }
-    const lastAttempt = helpers.job.attempts >= helpers.job.max_attempts;
+    const lastAttempt =
+      helpers.job.attempts >= helpers.job.max_attempts || message.attempts + 1 >= MAX_ATTEMPTS;
     const reason = mailErrorMessage(error, "Sending failed");
     await db.transaction(async (tx) => {
       const emailId =

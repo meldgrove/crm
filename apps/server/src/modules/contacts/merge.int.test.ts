@@ -9,7 +9,9 @@ import {
   customFieldDefinitions,
   dealContacts,
   deals,
+  emailSuppressions,
   fieldPermissions,
+  followUps,
   organizations,
   pipelineStages,
   pipelines,
@@ -20,7 +22,7 @@ import {
   webhookDeliveries,
   webhookSubscriptions,
 } from "../../db/schema";
-import { encryptSecret } from "../../core/crypto";
+import { addressHash, encryptSecret } from "../../core/crypto";
 import { refreshSearchText } from "../../core/search-text";
 import { createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
@@ -94,7 +96,13 @@ describe("contact merge", () => {
       .returning();
     const [deal] = await getDb()
       .insert(deals)
-      .values({ title: "Grant", currency: "EUR", pipelineId: pipeline!.id, stageId: stage!.id })
+      .values({
+        title: "Grant",
+        currency: "EUR",
+        pipelineId: pipeline!.id,
+        stageId: stage!.id,
+        ownerId: user.id,
+      })
       .returning();
     await getDb().insert(dealContacts).values({ dealId: deal!.id, contactId: source.id });
     const [segment] = await getDb().insert(segments).values({ name: "Static", type: "static" }).returning();
@@ -280,5 +288,123 @@ describe("contact duplicates", () => {
         item.duplicate.id,
       ]),
     ).not.toContain(rows[5]!.id);
+  });
+});
+
+describe("contact merge checks", () => {
+  beforeEach(resetDatabase);
+
+  const merge = (cookie: string, sourceId: string, targetId: string) =>
+    request("POST", "/api/v1/contacts/merge", { cookie, body: { sourceId, targetId } });
+
+  it("refuses the same contact written in other letter case", async () => {
+    const { user, cookie } = await session();
+    const [only] = await getDb().insert(contacts).values({ firstName: "Ida", ownerId: user.id }).returning();
+    expect((await merge(cookie, only!.id.toUpperCase(), only!.id)).status).toBe(422);
+    const [kept] = await getDb().select().from(contacts).where(eq(contacts.id, only!.id));
+    expect(kept!.deletedAt).toBeNull();
+  });
+
+  it("moves the source's follow-up, and asks to resolve one when both have one", async () => {
+    const { user, cookie } = await session();
+    const [target, source, other] = await getDb()
+      .insert(contacts)
+      .values([
+        { firstName: "Lea", ownerId: user.id },
+        { firstName: "Lea", ownerId: user.id },
+        { firstName: "Lea", ownerId: user.id },
+      ])
+      .returning();
+    const followUp = (entityId: string) => ({
+      entityType: "contact" as const,
+      entityId,
+      action: "Call back",
+      dueDate: "2026-12-18",
+      remind: true,
+    });
+    await getDb()
+      .insert(followUps)
+      .values([followUp(source!.id), followUp(other!.id), followUp(target!.id)]);
+    expect((await merge(cookie, other!.id, target!.id)).status).toBe(409);
+    await getDb().delete(followUps).where(eq(followUps.entityId, target!.id));
+
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(200);
+    const [moved] = await getDb().select().from(followUps).where(eq(followUps.entityId, target!.id));
+    expect(moved).toMatchObject({ action: "Call back" });
+  });
+
+  it("needs the checks of the links it moves: the organization field and write access on deals", async () => {
+    const { user, cookie } = await session();
+    const owner = await createUser();
+    const [target, source] = await getDb()
+      .insert(contacts)
+      .values([
+        { firstName: "Max", ownerId: user.id },
+        { firstName: "Max", ownerId: user.id },
+      ])
+      .returning();
+    const [organization] = await getDb()
+      .insert(organizations)
+      .values({ name: "Club", ownerId: user.id })
+      .returning();
+    await getDb()
+      .insert(contactOrganizations)
+      .values({ contactId: source!.id, organizationId: organization!.id });
+    // Only administrators may change the organizations of contacts.
+    await getDb().insert(fieldPermissions).values({
+      entityType: "contact",
+      fieldKey: "organizationId",
+      principalType: "role",
+      principalId: "admin",
+    });
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(403);
+    await getDb().delete(fieldPermissions);
+
+    // A deal of someone else that the person can't change.
+    const [pipeline] = await getDb().insert(pipelines).values({ name: "Main" }).returning();
+    const [stage] = await getDb()
+      .insert(pipelineStages)
+      .values({ pipelineId: pipeline!.id, name: "Open" })
+      .returning();
+    const [deal] = await getDb()
+      .insert(deals)
+      .values({
+        title: "Grant",
+        currency: "EUR",
+        pipelineId: pipeline!.id,
+        stageId: stage!.id,
+        ownerId: owner.id,
+      })
+      .returning();
+    await getDb().insert(dealContacts).values({ dealId: deal!.id, contactId: source!.id });
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(404);
+    const [kept] = await getDb().select().from(contacts).where(eq(contacts.id, source!.id));
+    expect(kept!.deletedAt).toBeNull();
+
+    // Linked to the target already: the link stays with the source, so no check.
+    await getDb().insert(dealContacts).values({ dealId: deal!.id, contactId: target!.id });
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(200);
+  });
+
+  it("takes the email status of an address it takes from the source", async () => {
+    const { user, cookie } = await session();
+    await getDb()
+      .insert(emailSuppressions)
+      .values({
+        addressHash: addressHash("gone@example.org"),
+        email: "gone@example.org",
+        reason: "bounced",
+        source: "test",
+      });
+    const [target, source] = await getDb()
+      .insert(contacts)
+      .values([
+        { firstName: "Ola", ownerId: user.id },
+        { firstName: "Ola", ownerId: user.id, email: "gone@example.org", emailStatus: "bounced" },
+      ])
+      .returning();
+    const merged = await merge(cookie, source!.id, target!.id);
+    expect(merged.status).toBe(200);
+    expect(merged.body).toMatchObject({ email: "gone@example.org", emailStatus: "bounced" });
   });
 });

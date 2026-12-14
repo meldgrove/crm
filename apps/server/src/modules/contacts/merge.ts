@@ -1,6 +1,6 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Contact, ContactMerge } from "@crm/shared/api/contacts";
-import { contacts } from "../../db/schema";
+import { contacts, dealContacts, deals, followUps } from "../../db/schema";
 import { actorOf, updatedByColumns } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
@@ -10,13 +10,14 @@ import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { roleAllows } from "../../access/rule";
-import { forbidden, validationError } from "../../http/errors";
+import { conflict, forbidden, validationError } from "../../http/errors";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
-import { ownerAndTeamProblems } from "../../records/lifecycle";
+import { ownerAndTeamProblems, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
 import { notifyOwnerChange } from "../../core/notify";
 import type { DbOrTx } from "../../db/client";
+import { emailStatusFor } from "../../email/suppression";
 import {
   assertEmailsFree,
   contactName,
@@ -85,6 +86,41 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
   await tx.execute(sql`update attendance_evidence set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update form_submissions set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update mailing_recipients set contact_id = ${target} where contact_id = ${source}`);
+  await tx.execute(
+    sql`update follow_ups set entity_id = ${target} where entity_type = 'contact' and entity_id = ${source}`,
+  );
+}
+
+/**
+ * The checks of the link endpoints for the organization and deal links that
+ * move to the target (links the target already has stay with the source).
+ */
+async function assertLinksMovable(tx: DbOrTx, ctx: ServiceContext, sourceId: string, targetId: string) {
+  const [organizationLink] = await tx
+    .execute<{ id: string }>(
+      sql`
+    select id from contact_organizations
+    where contact_id = ${sourceId}::uuid
+      and organization_id not in (select organization_id from contact_organizations where contact_id = ${targetId}::uuid)
+    limit 1`,
+    )
+    .then((result) => result.rows);
+  if (organizationLink) await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
+  const moving = await tx
+    .select({ id: deals.id, ownerId: deals.ownerId, teamId: deals.teamId, deletedAt: deals.deletedAt })
+    .from(dealContacts)
+    .innerJoin(deals, eq(deals.id, dealContacts.dealId))
+    .where(
+      and(
+        eq(dealContacts.contactId, sourceId),
+        sql`${dealContacts.dealId} not in (select deal_id from deal_contacts where contact_id = ${targetId}::uuid)`,
+      ),
+    )
+    .orderBy(deals.id);
+  if (!moving.length) return;
+  requireScope(ctx, "deals:write");
+  await assertFieldsWritable(tx, ctx.principal, "deal", ["contactIds"]);
+  for (const deal of moving) await requireAccessOnRow(ctx, tx, "deal", deal, "write");
 }
 
 /**
@@ -98,20 +134,22 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
 export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): Promise<Contact> {
   requireScope(ctx, "contacts:write");
   if (!roleAllows(ctx.principal.role, "write")) throw forbidden("Viewers can't change records");
-  if (input.sourceId === input.targetId)
-    throw validationError({ sourceId: ["Choose two different contacts"] });
+  // The database compares ids without case: the same contact must not be merged into itself.
+  const sourceId = input.sourceId.toLowerCase();
+  const targetId = input.targetId.toLowerCase();
+  if (sourceId === targetId) throw validationError({ sourceId: ["Choose two different contacts"] });
   const taken = new Set(input.takeFromSource ?? []);
   const actorNow = actorOf(ctx.principal);
   const row = await ctx.db.transaction(async (tx) => {
-    await requireAccess(ctx, "contact", input.sourceId, "manage", tx);
-    await requireAccess(ctx, "contact", input.targetId, "manage", tx);
+    await requireAccess(ctx, "contact", sourceId, "manage", tx);
+    await requireAccess(ctx, "contact", targetId, "manage", tx);
     await lockDefinitionsShared(tx, "contact");
     // Lock both rows in a fixed order.
-    const [firstId, secondId] = [input.sourceId, input.targetId].sort();
+    const [firstId, secondId] = [sourceId, targetId].sort();
     await loadContactRow(tx, firstId!, { forUpdate: true });
     await loadContactRow(tx, secondId!, { forUpdate: true });
-    const source = await loadContactRow(tx, input.sourceId);
-    const target = await loadContactRow(tx, input.targetId);
+    const source = await loadContactRow(tx, sourceId);
+    const target = await loadContactRow(tx, targetId);
     const definitions = await loadCustomDefinitions(tx, "contact");
 
     const unknown = [...taken].filter((key) => {
@@ -169,6 +207,13 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       if (!(key in customFields)) changes[`custom.${key}`] = [target.customFields[key] ?? null, null];
     }
     await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
+    await assertLinksMovable(tx, ctx, source.id, target.id);
+    // Saving a follow-up locks its contact (locked above), but does not bump the version.
+    const actions = await tx
+      .select({ entityId: followUps.entityId })
+      .from(followUps)
+      .where(and(eq(followUps.entityType, "contact"), inArray(followUps.entityId, [source.id, target.id])));
+    if (actions.length > 1) throw conflict("Resolve one of the two follow-ups before merging.");
 
     // Delete the source first: its addresses are free once it is inactive.
     await softDelete(tx, ctx, source.id, { mergedInto: target.id });
@@ -178,6 +223,9 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       .update(contacts)
       .set({
         ...(values as Partial<ContactRow>),
+        ...(changes.email
+          ? { emailStatus: await emailStatusFor(tx, primary), emailStatusChangedAt: new Date() }
+          : {}),
         version: target.version + 1,
         ...updatedByColumns(actorNow),
       })

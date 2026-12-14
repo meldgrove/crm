@@ -128,6 +128,9 @@ describe("unsubscribe pages", () => {
     expect(page.text).not.toContain("ada@example.org");
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(await isSuppressed(getDb(), "ada@example.org")).toBe(false);
+    // Only http(s) addresses reach the page.
+    await getDb().insert(settings).values({ key: "privacyPolicyUrl", value: "javascript:alert(1)" });
+    expect((await rawRequest("GET", path)).text).not.toContain("javascript:");
 
     const token = new URL(link.url).searchParams.get("token")!;
     const done = await rawRequest("POST", "/public/unsubscribe", {

@@ -115,7 +115,7 @@ describe("users and invitations", () => {
 
     const accepted = await request("POST", `/api/v1/invitations/${token}/accept`, {
       body: { name: "Grace E.", password: PASSWORD },
-      headers: { "user-agent": "vitest-browser" },
+      headers: { "user-agent": "vitest-browser", "x-crm-client-ip": "203.0.113.9" },
     });
     expect(accepted.status).toBe(200);
     expect(accepted.body).toEqual({ ok: true, twoFactorRedirect: false });
@@ -133,6 +133,11 @@ describe("users and invitations", () => {
     // Entries of one transaction share a timestamp.
     expect(actions.slice(0, 2).sort()).toEqual(["team.member_added", "user.invited"]);
     expect(actions.slice(2)).toEqual(["user.invitation_accepted", "sign_in"]);
+    // The client can't choose the IP address stored for its session and sign-in.
+    const signIns = await getDb().select().from(auditLog).where(eq(auditLog.action, "sign_in"));
+    expect(signIns.map((row) => row.ipAddress)).not.toContain("203.0.113.9");
+    const sessionRows = await getDb().select().from(sessions).where(eq(sessions.userId, person!.id));
+    expect(sessionRows.map((row) => row.ipAddress)).not.toContain("203.0.113.9");
 
     // The link works once.
     expect((await request("GET", `/api/v1/invitations/${token}`)).status).toBe(404);

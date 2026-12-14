@@ -4,7 +4,8 @@ import type { AppEnv } from "../../http/env";
 import { rateLimit } from "../../http/rate-limit";
 import { getDb } from "../../db/client";
 import { getSettings } from "../../core/settings";
-import { MessagePage, PublicLayout, type Brand } from "../../public/layout";
+import { MessagePage, PublicLayout } from "../../public/layout";
+import { loadBrand } from "../../public/brand";
 import { readUnsubscribeToken, unsubscribeWithToken } from "../../email/unsubscribe";
 
 /**
@@ -51,12 +52,8 @@ async function pageContext(c: Context<AppEnv>, requested: string | undefined) {
   const locale: Locale = isLocale(requested)
     ? requested
     : pickLocale(c.req.header("accept-language"), settings.defaultLocale);
-  const brand: Brand = {
-    organizationName: settings.organizationName,
-    brandColor: settings.brandColor,
-    logoUrl: settings.logoUrl,
-    privacyPolicyUrl: settings.privacyPolicyUrl,
-  };
+  // loadBrand keeps only http(s) links and a valid color.
+  const brand = await loadBrand(getDb());
   const t = (key: keyof (typeof TEXT)["en"]) => TEXT[locale][key].replace("{org}", settings.organizationName);
   // The token is in the URL: never cache the page. (Other sites only ever get
   // the origin as referrer: strict-origin-when-cross-origin, set for all pages.)

@@ -183,6 +183,14 @@ describe("webhook delivery", () => {
     expect(receiver.requests.filter((item) => item.method === "GET")).toHaveLength(0);
   });
 
+  it("stores a response body that contains NUL characters", async () => {
+    await createWebhook();
+    receiver.respond = () => ({ status: 200, body: "ok\u0000done" });
+    await emitEvent(getDb(), "contact.created", { id: "c-1" });
+    await runWorkerOnce();
+    expect(await onlyDelivery()).toMatchObject({ status: "succeeded", responseBody: "okdone" });
+  });
+
   it("keeps a receiver's answer without the path it quotes", async () => {
     const { webhook } = await createWebhook();
     await request("PATCH", `/api/v1/webhooks/${webhook.id}`, {

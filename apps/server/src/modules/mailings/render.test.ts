@@ -59,10 +59,16 @@ describe("mailing messages", () => {
     expect(tracked.html.match(/\/public\/t\/c\//g)).toHaveLength(2);
     expect(tracked.html).toContain('href="mailto:x@example.org"');
     expect(tracked.html).toContain("/public/t/o/");
-    expect(tracked.loggedHtml).not.toContain("/public/t/");
+    expect(tracked.logged.html).not.toContain("/public/t/");
     expect(tracked.headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     // The unsubscribe link of the footer is left alone and not counted.
-    expect(trackableLinks(tracked.loggedHtml)).toHaveLength(2);
+    expect(trackableLinks(tracked.logged.html)).toHaveLength(2);
+    // The email log shows everyone who reads the contact a link that does nothing.
+    const token = tracked.html.match(/\/public\/unsubscribe\?token=([^"&]+)/)?.[1];
+    expect(token).toBeTruthy();
+    expect(token).not.toBe("test");
+    expect(tracked.logged.html).toContain("/public/unsubscribe?token=test");
+    expect(tracked.logged.html + tracked.logged.text).not.toContain(token);
   });
 
   it("classifies SMTP failures", () => {

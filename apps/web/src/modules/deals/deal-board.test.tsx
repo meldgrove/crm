@@ -142,6 +142,32 @@ describe("DealBoardView", () => {
     );
   });
 
+  it("loads the board again after a refused move, so the next move sends the current version", async () => {
+    let loads = 0;
+    const calls = stubApi({
+      "GET /deals/board": () => board([card(ROOF, "New roof", { version: ++loads === 1 ? 3 : 5 })]),
+      [`POST /deals/${ROOF}/move`]: (call) =>
+        (call.body as { version: number }).version === 5
+          ? { ...card(ROOF, "New roof", { stageId: PROPOSAL, version: 6 }) }
+          : new Response(JSON.stringify({ error: { code: "conflict", message: "Changed." } }), {
+              status: 409,
+            }),
+    });
+    renderWithApp(<DealBoardView pipeline={pipeline} q="" filter="" />);
+    await screen.findByText("New roof");
+
+    await moveByMenu("New roof", "Proposal");
+    await waitFor(() => expect(loads).toBe(2));
+    await waitFor(() => expect(within(column("Research")).getByText("New roof")).toBeInTheDocument());
+    await moveByMenu("New roof", "Proposal");
+    await waitFor(() =>
+      expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([
+        { stageId: PROPOSAL, afterId: null, version: 3 },
+        { stageId: PROPOSAL, afterId: null, version: 5 },
+      ]),
+    );
+  });
+
   it("keeps a successful move and takes the new version from the server", async () => {
     const calls = stubApi({
       "GET /deals/board": () => board([card(ROOF, "New roof")]),

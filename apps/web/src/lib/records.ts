@@ -660,6 +660,14 @@ export function zonedInputToIso(local: string, timeZone: string): string | null 
 
 // ── CSV export ──────────────────────────────────────────────────────────
 
+/**
+ * A downloaded CSV file with a byte order mark, so spreadsheet programs open
+ * it as UTF-8 (`text()` already drops one the server may have sent).
+ */
+export function csvBlob(text: string): Blob {
+  return new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" });
+}
+
 /** Posts an export request and saves the CSV file the server returns. */
 export async function downloadExport(type: RecordType, body: unknown): Promise<void> {
   const response = await fetch(apiUrl(`/${RECORD_PATHS[type]}/export`), {
@@ -682,7 +690,7 @@ export async function downloadExport(type: RecordType, body: unknown): Promise<v
       error?.fields,
     );
   }
-  const blob = await response.blob();
+  const blob = csvBlob(await response.text());
   const disposition = response.headers.get("content-disposition") ?? "";
   const name =
     /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ??

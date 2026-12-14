@@ -154,7 +154,8 @@ every answer by question (removed questions last), the contact and the
 language the page was shown in.
 
 - **Delete submission** (needs manage access) removes the answers for good,
-  together with the timeline entry on the contact. The contact stays.
+  together with the timeline entry on the contact and its webhook deliveries.
+  The contact stays.
 - **Export CSV** downloads the search or filter shown: one column per
   question (removed questions marked), the submission time, the language, the
   contact's name, a link to the contact and the outcome. Cells that start like

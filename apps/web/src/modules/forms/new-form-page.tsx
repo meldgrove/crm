@@ -23,7 +23,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { useMe } from "@/hooks/use-me";
-import { useLocale, useT } from "@/i18n";
+import { translate, useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import { appRoute } from "@/routes/app";
@@ -79,7 +79,10 @@ function NewFormPage() {
     }
     setErrors({});
     try {
-      const form = await create.mutateAsync(newFormBody({ title, description, locale, contactMode }, t));
+      // Starter questions in the form's language, not the person's.
+      const form = await create.mutateAsync(
+        newFormBody({ title, description, locale, contactMode }, translate(messages, locale)),
+      );
       toast.success(t("created"));
       await navigate({ to: "/forms/$id", params: { id: form.id } });
     } catch (error) {

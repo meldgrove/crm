@@ -24,6 +24,21 @@ export function parseNumberInput(text: string): number | null {
   return Number(normalized);
 }
 
+/**
+ * Field errors (`customFields.<key>`) for custom numbers that don't parse.
+ * Sent, NaN becomes null and would clear the stored value.
+ */
+export function invalidNumberErrors(
+  customFields: Record<string, unknown>,
+  message: string,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(customFields)
+      .filter(([, value]) => typeof value === "number" && !Number.isFinite(value))
+      .map(([key]) => [`customFields.${key}`, message]),
+  );
+}
+
 /** A number as text; reports a number, null (empty) or NaN (invalid) while typing. */
 export function NumberInput({
   value,

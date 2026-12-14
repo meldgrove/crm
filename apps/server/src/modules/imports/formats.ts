@@ -111,7 +111,12 @@ export function parseCell(field: Pick<ImportField, "format" | "options">, cell: 
         return { ok: false, message: "Use a date as YYYY-MM-DD, for example 2026-03-31" };
       return { ok: true, value: cell };
     case "datetime": {
-      if (!DATETIME_WITH_OFFSET.test(cell) || Number.isNaN(Date.parse(cell))) {
+      // Date.parse moves an impossible day ("02-30") into the next month.
+      if (
+        !DATETIME_WITH_OFFSET.test(cell) ||
+        Number.isNaN(Date.parse(cell)) ||
+        !isCalendarDate(cell.slice(0, 10))
+      ) {
         return {
           ok: false,
           message: "Use a date and time with a time zone offset, for example 2026-03-31T18:00:00+02:00",

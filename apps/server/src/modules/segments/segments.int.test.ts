@@ -231,6 +231,26 @@ describe("segments", () => {
     expect((await listMembers(ctx, dynamic.id, page)).total).toBe(3);
   });
 
+  it("files a snapshot under the source's team only for its members", async () => {
+    const team = await createTeam();
+    const lead = await createUser({ teams: [{ id: team.id, role: "lead" }] });
+    const outsider = await createUser();
+    const source = await createSegment(contextFor(lead), {
+      name: "Team list",
+      type: "static",
+      teamId: team.id,
+    });
+    await getDb().insert(objectGrants).values({
+      entityType: "segment",
+      entityId: source.id,
+      principalType: "user",
+      principalId: outsider.id,
+      level: "read",
+    });
+    expect((await snapshotSegment(contextFor(lead), source.id, {})).team).toMatchObject({ id: team.id });
+    expect((await snapshotSegment(contextFor(outsider), source.id, {})).team).toBeNull();
+  });
+
   it("refreshes counts hourly and shows and protects usage", async () => {
     const admin = await createUser({ role: "admin" });
     const member = await createUser();

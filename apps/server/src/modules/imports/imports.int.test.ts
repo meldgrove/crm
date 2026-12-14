@@ -549,6 +549,17 @@ describe("imports API", () => {
       },
     });
     expect(commit.body).toMatchObject({ created: 2, duplicates: 1 });
+    // The response got lost and the wizard sends the batch again: nothing is saved twice.
+    const retried = await request("POST", "/api/v1/imports/contact/commit", {
+      cookie,
+      body: {
+        runId,
+        mapping: { Name: "lastName", Email: "email" },
+        rows: rows({ Name: "One" }, { Name: "Two", Email: "taken@example.org" }, { Name: "Three" }),
+      },
+    });
+    expect(retried.body).toMatchObject({ created: 2, duplicates: 1 });
+    expect(await getDb().select().from(contacts)).toHaveLength(3);
     const wrongType = await request("POST", "/api/v1/imports/organization/commit", {
       cookie,
       body: { runId, mapping: { Name: "name" }, rows: rows({ Name: "Org" }) },

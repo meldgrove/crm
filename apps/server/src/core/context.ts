@@ -20,11 +20,14 @@ export function requireRole(ctx: ServiceContext, role: Role) {
   if (!roleAtLeast(ctx.principal.role, role)) throw forbidden();
 }
 
-/** Throws 403 unless the principal may perform `scope`. People have every scope; API keys only granted ones. */
+/** Whether the principal may perform `scope`. People have every scope; API keys only granted ones. */
+export function hasScope(ctx: ServiceContext, scope: ApiScope): boolean {
+  return ctx.principal.kind !== "api_key" || ctx.principal.scopes.includes(scope);
+}
+
+/** Throws 403 unless the principal may perform `scope`. */
 export function requireScope(ctx: ServiceContext, scope: ApiScope) {
-  if (ctx.principal.kind === "api_key" && !ctx.principal.scopes.includes(scope)) {
-    throw forbidden(`This API key lacks the ${scope} scope`);
-  }
+  if (!hasScope(ctx, scope)) throw forbidden(`This API key lacks the ${scope} scope`);
 }
 
 /** For account and administration endpoints that API keys must never use. */

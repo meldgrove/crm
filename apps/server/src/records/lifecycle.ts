@@ -97,6 +97,26 @@ export async function levelOnRecord(
   });
 }
 
+/**
+ * `requireAccess` for a row that may be deleted: links to deleted records are
+ * kept for a restore, and a merge moves them too.
+ */
+export async function requireAccessOnRow(
+  ctx: ServiceContext,
+  db: DbOrTx,
+  type: RecordType,
+  row: Pick<LifecycleRow, "id" | "ownerId" | "teamId"> & { deletedAt: Date | null },
+  required: AccessLevel,
+): Promise<void> {
+  if (!row.deletedAt) {
+    await requireAccess(ctx, type, row.id, required, db);
+    return;
+  }
+  const level = await levelOnRecord(db, ctx.principal, type, row);
+  if (!level) throw notFound();
+  if (!levelAtLeast(level, required)) throw forbidden();
+}
+
 /** A new owner must be an active user, a new team one that is not archived. */
 export async function assertOwnerAndTeam(
   db: DbOrTx,
@@ -239,7 +259,8 @@ export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }
   if (tagAction && !definition.fields.some((field) => field.key === "tags")) {
     throw fieldError("action", `${capitalized(definition.noun.other)} have no tags`);
   }
-  const ids = [...new Set(input.ids)];
+  // The database returns ids in lowercase; z.uuid() also accepts uppercase.
+  const ids = [...new Set(input.ids.map((id) => id.toLowerCase()))];
   const needs: AccessLevel = tagAction ? "write" : "manage";
   const fieldKey =
     action.type === "set_owner"

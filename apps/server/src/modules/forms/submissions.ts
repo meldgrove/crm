@@ -16,7 +16,7 @@ import type {
 import { EXPORT_ROW_LIMIT } from "@crm/shared/api/records";
 import { roleAtLeast } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
-import { activities, contacts, formSubmissions, forms } from "../../db/schema";
+import { contacts, formSubmissions, forms } from "../../db/schema";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
@@ -25,6 +25,7 @@ import { seesContacts } from "../../access/contacts";
 import { forbidden, notFound, validationError } from "../../http/errors";
 import { config } from "../../config";
 import { contactName } from "../contacts/service";
+import { removeSubmissions } from "../privacy/service";
 import { activeFields, answerText, presentField } from "./fields";
 import { READ_SCOPE, WRITE_SCOPE, loadFormRow, type FormRow } from "./service";
 
@@ -131,27 +132,18 @@ export async function getSubmission(ctx: ServiceContext, id: string): Promise<Fo
 }
 
 /**
- * `DELETE /submissions/{id}`: removes the answers for good, and the timeline
- * entry that showed them on the contact. The audit entry keeps ids only.
+ * `DELETE /submissions/{id}`: removes the answers for good, with the timeline
+ * entry that showed them on the contact and the webhook deliveries that
+ * carry them.
+ * The audit entry keeps ids only.
  */
 export async function deleteSubmission(ctx: ServiceContext, id: string): Promise<void> {
   requireScope(ctx, WRITE_SCOPE);
   await ctx.db.transaction(async (tx) => {
     const { submission, form } = await loadSubmission(tx, id);
     await requireAccess(ctx, "form", form.id, "manage", tx);
-    await tx.delete(formSubmissions).where(eq(formSubmissions.id, id));
-    await tx
-      .update(activities)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(
-          eq(activities.type, "form_submission"),
-          eq(activities.relatedType, "form"),
-          eq(activities.relatedId, form.id),
-          sql`${activities.metadata}->>'submissionId' = ${id}`,
-          isNull(activities.deletedAt),
-        ),
-      );
+    // Also the timeline entry and the webhook deliveries, which repeat the answers.
+    await removeSubmissions(tx, [submission.id]);
     await audit(tx, ctx, {
       action: "delete",
       entityType: "form_submission",

@@ -156,7 +156,7 @@ async function recordSent(
   mailing: MailingRow,
   recipient: RecipientRow,
   sender: Sender,
-  message: { subject: string; text: string; loggedHtml: string; messageId: string },
+  message: { logged: { subject: string; text: string; html: string }; messageId: string },
 ) {
   const actor = actorOfMailing(mailing);
   await getDb().transaction(async (tx) => {
@@ -167,9 +167,9 @@ async function recordSent(
       messageId: message.messageId,
       from: { email: sender.fromEmail, name: sender.fromName },
       to: [{ email: recipient.email, name: recipient.mergeData["contact.name"] || null }],
-      subject: message.subject,
-      bodyText: message.text,
-      bodyHtml: message.loggedHtml,
+      subject: message.logged.subject,
+      bodyText: message.logged.text,
+      bodyHtml: message.logged.html,
       userId: mailing.sentByKind === "user" ? mailing.sentById : null,
       accountId: sender.account?.id ?? null,
       teamId: sender.account?.teamId ?? mailing.teamId,
@@ -185,7 +185,7 @@ async function recordSent(
         entityId: recipient.contactId,
         type: "mailing",
         title: mailing.name,
-        metadata: { mailingId: mailing.id, emailId, subject: message.subject, status: "sent" },
+        metadata: { mailingId: mailing.id, emailId, subject: message.logged.subject, status: "sent" },
         related: { type: "email", id: emailId },
         actor,
       });
@@ -446,7 +446,7 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
       await continueLater(remaining, nextRound, backoff(nextRound));
       return;
     }
-    await recordSent(mailing, recipient, sender, { ...message, messageId });
+    await recordSent(mailing, recipient, sender, { logged: message.logged, messageId });
     progressed = true;
   }
   await completeIfDone(mailingId);

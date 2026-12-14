@@ -168,10 +168,13 @@ export function useSaveEmailAccount() {
 }
 
 export function useDeleteEmailAccount() {
-  const invalidate = useInvalidate(emailKeys.accounts());
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/email-accounts/${id}`),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: emailKeys.accounts() });
+      void client.invalidateQueries({ queryKey: emailKeys.senders() });
+    },
   });
 }
 

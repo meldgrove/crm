@@ -185,7 +185,9 @@ export function normalizeFieldValue(
       if (
         typeof input !== "string" ||
         Number.isNaN(Date.parse(input)) ||
-        !/[zZ]|[+-]\d{2}:?\d{2}$/.test(input)
+        !/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(input) ||
+        // Date.parse moves an impossible day ("02-30") into the next month.
+        (/^\d{4}-\d{2}-\d{2}/.test(input) && !isCalendarDate(input.slice(0, 10)))
       ) {
         return { ok: false, message: "Enter a date and time with a time zone offset" };
       }

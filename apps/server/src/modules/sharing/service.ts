@@ -12,10 +12,11 @@ import type {
 import type { BulkResult } from "@crm/shared/api/records";
 import type { DbOrTx } from "../../db/client";
 import { apiKeys, objectGrants, teams, users } from "../../db/schema";
-import { requireScope, type ServiceContext } from "../../core/context";
+import { hasScope, requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { forbidden, notFound, validationError } from "../../http/errors";
 import { SHAREABLE_TABLES, filterAccessible, loadGrants, requireAccess } from "../../access/records";
+import { levelFor } from "../../access/rule";
 import { TYPE_SCOPES } from "../../records/scopes";
 import { param } from "../../records/sql";
 
@@ -110,23 +111,36 @@ async function presentGrants(db: DbOrTx, grants: StoredGrant[]): Promise<ShareGr
 export async function getSharing(ctx: ServiceContext, entityType: string, id: string): Promise<Sharing> {
   const type = shareableType(entityType);
   requireScope(ctx, TYPE_SCOPES[type].read);
-  const level = await requireAccess(ctx, type, id, "read");
+  await requireAccess(ctx, type, id, "read");
+  return presentSharing(ctx.db, ctx, type, id);
+}
+
+/** Owner, team and grants of a record, and whether the principal may change them now. */
+async function presentSharing(
+  db: DbOrTx,
+  ctx: ServiceContext,
+  type: ShareableType,
+  id: string,
+): Promise<Sharing> {
   const table = SHAREABLE_TABLES[type];
-  const [row] = await ctx.db
+  const [row] = await db
     .select({ ownerId: table.ownerId, teamId: table.teamId })
     .from(table)
     .where(eq(table.id, id));
   const [owner] = row?.ownerId
-    ? await ctx.db.select({ id: users.id, label: users.name }).from(users).where(eq(users.id, row.ownerId))
+    ? await db.select({ id: users.id, label: users.name }).from(users).where(eq(users.id, row.ownerId))
     : [];
   const [team] = row?.teamId
-    ? await ctx.db.select({ id: teams.id, label: teams.name }).from(teams).where(eq(teams.id, row.teamId))
+    ? await db.select({ id: teams.id, label: teams.name }).from(teams).where(eq(teams.id, row.teamId))
     : [];
+  const grants = await loadGrants(db, type, id);
+  const level = row ? levelFor(ctx.principal, { ...row, grants }) : null;
   return {
     owner: owner ?? null,
     team: team ?? null,
-    grants: await presentGrants(ctx.db, await loadGrants(ctx.db, type, id)),
-    canManage: levelAtLeast(level, "manage"),
+    grants: await presentGrants(db, grants),
+    // Changing the sharing also needs the type's write scope.
+    canManage: level !== null && levelAtLeast(level, "manage") && hasScope(ctx, TYPE_SCOPES[type].write),
   };
 }
 
@@ -231,7 +245,8 @@ export async function replaceSharing(
   const type = shareableType(entityType);
   requireScope(ctx, TYPE_SCOPES[type].write);
   const grants = input.grants.map(toStored);
-  await ctx.db.transaction(async (tx) => {
+  // Answered from the transaction: the change may remove the caller's own access.
+  return ctx.db.transaction(async (tx) => {
     await requireAccess(ctx, type, id, "manage", tx, true);
     const before = await loadGrants(tx, type, id);
     await checkGrants(tx, ctx, grants, before);
@@ -243,8 +258,8 @@ export async function replaceSharing(
       entityId: id,
       changes: { before: auditForm(before), after: auditForm(grants) },
     });
+    return presentSharing(tx, ctx, type, id);
   });
-  return getSharing(ctx, type, id);
 }
 
 /**
@@ -259,7 +274,7 @@ export async function bulkShare(
 ): Promise<BulkResult> {
   const type = shareableType(entityType);
   requireScope(ctx, TYPE_SCOPES[type].write);
-  const ids = [...new Set(input.ids)];
+  const ids = [...new Set(input.ids.map((id) => id.toLowerCase()))];
   const additions = input.grants.map(toStored);
   const manageable = await filterAccessible(ctx, type, ids, "manage");
   let updated = 0;
@@ -309,6 +324,7 @@ export async function listSharePrincipals(
   ctx: ServiceContext,
   query: { q?: string; types?: string },
 ): Promise<SharePrincipal[]> {
+  requireScope(ctx, "metadata:read");
   const requested = (query.types ?? "user,team")
     .split(",")
     .map((type) => type.trim())

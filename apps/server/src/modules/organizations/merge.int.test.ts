@@ -13,7 +13,10 @@ import {
   fieldPermissions,
   followUps,
   auditLog,
+  webhookDeliveries,
+  webhookSubscriptions,
 } from "../../db/schema";
+import { encryptSecret } from "../../core/crypto";
 import { createUser, request, resetDatabase, signIn } from "../../test/helpers";
 
 beforeEach(resetDatabase);
@@ -144,4 +147,63 @@ it("rejects stale previews, different sharing, hidden links and ancestor merges 
   await db.insert(organizations).values({ name: "Private branch", parentId: pair.sourceId });
   expect((await preview()).status).toBe(404);
   expect(await db.select().from(auditLog).where(eq(auditLog.action, "merge"))).toHaveLength(0);
+});
+
+it("merges an organization whose links include deleted records, and moves them without update events", async () => {
+  const { user, db, pair, preview, merge } = await setup();
+  const [pipeline] = await db.insert(pipelines).values({ name: "Main" }).returning();
+  const [stage] = await db
+    .insert(pipelineStages)
+    .values({ pipelineId: pipeline!.id, name: "Open" })
+    .returning();
+  const deletedAt = new Date();
+  const [contact] = await db
+    .insert(contacts)
+    .values({ firstName: "Gone", ownerId: user.id, deletedAt })
+    .returning();
+  const [child] = await db
+    .insert(organizations)
+    .values({ name: "Old branch", ownerId: user.id, parentId: pair.sourceId, deletedAt })
+    .returning();
+  const [deal] = await db
+    .insert(deals)
+    .values({
+      title: "Old grant",
+      currency: "EUR",
+      pipelineId: pipeline!.id,
+      stageId: stage!.id,
+      ownerId: user.id,
+      organizationId: pair.sourceId,
+      deletedAt,
+    })
+    .returning();
+  await db.insert(contactOrganizations).values({ contactId: contact!.id, organizationId: pair.sourceId });
+  await db.insert(webhookSubscriptions).values({
+    name: "All",
+    url: "https://hooks.example.org/in",
+    secretEncrypted: encryptSecret("s"),
+    topics: ["*"],
+  });
+
+  const review = await preview();
+  expect(review.status).toBe(200);
+  expect((await merge(review.body.revision)).status).toBe(200);
+  // Restoring them later finds the kept organization.
+  expect(
+    await db.select().from(contactOrganizations).where(eq(contactOrganizations.contactId, contact!.id)),
+  ).toMatchObject([{ organizationId: pair.targetId }]);
+  expect(await db.select().from(organizations).where(eq(organizations.id, child!.id))).toMatchObject([
+    { parentId: pair.targetId },
+  ]);
+  expect(await db.select().from(deals).where(eq(deals.id, deal!.id))).toMatchObject([
+    { organizationId: pair.targetId },
+  ]);
+  const sent = (await db.select().from(webhookDeliveries)).map(
+    (delivery) => (delivery.payload as { data: { id: string } }).data.id,
+  );
+  // The merge itself is announced; the deleted records are not.
+  expect(sent).toContain(pair.targetId);
+  expect(sent).not.toContain(contact!.id);
+  expect(sent).not.toContain(child!.id);
+  expect(sent).not.toContain(deal!.id);
 });

@@ -82,6 +82,8 @@ export function useBoardMove(key: QueryKey) {
     onError: (error, input, context) => {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
       toast.error(t("moveFailed", { title: input.card.title, message: errorMessage(error) }));
+      // The restored board may hold an outdated version (409): load it again for the next move.
+      void queryClient.invalidateQueries({ queryKey: key });
     },
     onSuccess: (deal: Deal) => {
       queryClient.setQueryData<DealBoard>(key, (board) => (board ? applyMovedDeal(board, deal) : board));

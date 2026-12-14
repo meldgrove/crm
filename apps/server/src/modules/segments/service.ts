@@ -160,17 +160,21 @@ export async function refreshMemberCount(
   return total;
 }
 
-async function checkTeam(ctx: ServiceContext, teamId: string | null | undefined) {
-  if (!teamId) return;
+/** Whether the principal may file a segment under the team. */
+async function teamAllowed(ctx: ServiceContext, teamId: string): Promise<boolean> {
   const [team] = await ctx.db.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId));
   const principal = ctx.principal;
-  const allowed =
-    team &&
+  return (
+    !!team &&
     (principal.kind === "system" ||
       roleAtLeast(principal.role, "admin") ||
       principal.role === "manager" ||
-      (principal.kind === "user" && principal.teamIds.includes(teamId)));
-  if (!allowed) throw fieldError("teamId", "Choose one of your teams");
+      (principal.kind === "user" && principal.teamIds.includes(teamId)))
+  );
+}
+
+async function checkTeam(ctx: ServiceContext, teamId: string | null | undefined) {
+  if (teamId && !(await teamAllowed(ctx, teamId))) throw fieldError("teamId", "Choose one of your teams");
 }
 
 /** Checks a submitted filter (422 on the `filters` field when a rule doesn't fit its field). */
@@ -534,6 +538,8 @@ export async function snapshotSegment(
   const source = await loadSegmentRow(ctx.db, id);
   const condition = await segmentCondition(ctx, source);
   const name = input.name ?? `${source.name} (${new Date().toISOString().slice(0, 10)})`.slice(0, 200);
+  // The copy stays with the team only where the principal may file segments.
+  const teamId = source.teamId && (await teamAllowed(ctx, source.teamId)) ? source.teamId : null;
   const newId = await ctx.db.transaction(async (tx) => {
     const [row] = await tx
       .insert(segments)
@@ -543,7 +549,7 @@ export async function snapshotSegment(
         type: "static",
         filters: null,
         ownerId: ctx.principal.kind === "user" ? ctx.principal.id : null,
-        teamId: source.teamId,
+        teamId,
       })
       .returning();
     await grantCreatorAccess(tx, ctx, "segment", row!.id);
