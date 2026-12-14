@@ -1,6 +1,6 @@
+import { appIcons } from "@/app-icons";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Users } from "lucide-react";
 import type { AuthConfig } from "@crm/shared/api/setup";
 import { SignInPage } from "@meldgrove/ui/sign-in-page";
 import { api } from "@/lib/api";
@@ -34,7 +34,7 @@ export function AuthLayout(props: {
   const t = useT(authMessages);
   return (
     <SignInPage
-      app={{ name: "CRM", icon: <Users /> }}
+      app={{ name: "CRM", icon: appIcons.crm }}
       tagline={t("tagline")}
       organization={props.organization}
       repositoryUrl={REPOSITORY_URL}

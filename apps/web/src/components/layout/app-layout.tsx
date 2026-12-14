@@ -1,7 +1,7 @@
+import { appIcons } from "@/app-icons";
 import { useApplications } from "@/hooks/use-switcher";
 import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { Users } from "lucide-react";
 import { roleAtLeast, type Role } from "@crm/shared/roles";
 import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
 import { UIProvider } from "@meldgrove/ui/i18n";
@@ -102,7 +102,7 @@ function Frame() {
   return (
     <AppFrame
       applications={applications}
-      app={{ name: "CRM", icon: <Users /> }}
+      app={{ name: "CRM", icon: appIcons.crm }}
       nav={nav}
       pathname={href}
       link={AppLink}
