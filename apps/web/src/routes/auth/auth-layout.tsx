@@ -18,16 +18,11 @@ export function useAuthConfig() {
   return useQuery(authConfigQuery).data;
 }
 
-/**
- * Signed-out pages (sign-in, two-factor, setup, password, invitation): the
- * Meldgrove sign-in layout, with what the CRM is for beside the form. The
- * root route provides the browser's language. `organization` adds "With the
- * account of …" when there is no description.
- */
+/** Signed-out pages share the Meldgrove layout and default CRM tagline. */
 export function AuthLayout(props: {
   title: ReactNode;
   description?: ReactNode;
-  organization?: string;
+  tagline?: string;
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -35,8 +30,7 @@ export function AuthLayout(props: {
   return (
     <SignInPage
       app={{ name: "CRM", icon: appIcons.crm }}
-      tagline={t("tagline")}
-      organization={props.organization}
+      tagline={props.tagline ?? t("tagline")}
       repositoryUrl={REPOSITORY_URL}
       title={props.title}
       description={props.description}

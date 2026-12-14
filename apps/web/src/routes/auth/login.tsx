@@ -25,6 +25,7 @@ export function safeRedirect(target: string | undefined): string {
 function LoginPage() {
   const t = useT(authMessages);
   const config = useAuthConfig();
+  const organization = config?.organizationName;
   const navigate = useNavigate();
   const { redirect: target, error: loginError } = loginRoute.useSearch();
   const [email, setEmail] = useState("");
@@ -72,7 +73,11 @@ function LoginPage() {
   };
 
   return (
-    <AuthLayout title={t("signIn")} organization={config?.organizationName}>
+    <AuthLayout
+      title={t("signIn")}
+      tagline={t("signInTagline")}
+      description={organization ? t("signInAccount", { organization }) : undefined}
+    >
       <FieldGroup>
         {config?.sso.enabled ? (
           <Button type="button" variant="outline" onClick={() => void sso()}>
