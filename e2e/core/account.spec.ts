@@ -13,8 +13,8 @@ async function pick(page: Page, label: string | RegExp, option: string | RegExp)
   await page.getByRole("option", { name: option }).click();
 }
 
-async function signOut(page: Page) {
-  await page.getByRole("button", { name: /@example\.org/ }).click();
+async function signOut(page: Page, name: string) {
+  await page.getByRole("button", { name }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
 }
@@ -108,7 +108,7 @@ test.describe("account settings", () => {
     await expect(me.getByText("Two-factor authentication is on")).toBeVisible();
 
     // The old password no longer works; the new one asks for a code.
-    await signOut(me);
+    await signOut(me, person.name);
     await signIn(me, person.email, person.password);
     await expect(me.getByText(/email or password/i)).toBeVisible();
     await signIn(me, person.email, newPassword);
