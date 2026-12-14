@@ -1,8 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32" color="#262626">
-  <style>@media (prefers-color-scheme: dark) { svg { color: #0A0A0A; } }</style>
-  <path fill="#737373" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
-  <path fill="#E9B184" transform="translate(2 2) scale(.875)" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
-  <g fill="currentColor" transform="scale(2)">
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32">
+  <path fill="#CD4B0C" d="M9.3 0H28.5A3.5 3.5 0 0 1 32 3.5V22.7A9.3 9.3 0 0 1 22.7 32H3.5A3.5 3.5 0 0 1 0 28.5V9.3A9.3 9.3 0 0 1 9.3 0Z"/>
+  <g fill="#FFFFFF" transform="scale(2)">
     <circle cx="6" cy="5.6" r="2.6"/>
     <circle cx="11.6" cy="6.1" r="2"/>
     <path d="M1.7 13Q1.9 9 6.1 9Q10 9 10.4 13ZM10 9.4Q14 8.2 14.5 12.5H11.5Q11.4 10.5 10 9.4Z"/>
