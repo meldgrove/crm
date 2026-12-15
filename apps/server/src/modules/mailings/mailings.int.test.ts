@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
+import type { FilterState } from "@crm/shared/filters";
 import { getDb } from "../../db/client";
 import {
   contactOrganizations,
@@ -21,6 +22,7 @@ import {
   uniqueAddress,
 } from "../../email/test-support";
 import { suppress } from "../../email/suppression";
+import { createSegment } from "../segments/service";
 import { resolveRecipients } from "./audience";
 import {
   audiencePreview,
@@ -153,7 +155,7 @@ describe("mailings", () => {
     expect((await getMailing(ctx, draft.id)).status).toBe("draft");
   });
 
-  it("counts the audience: recipients, suppressed, without address, unreadable, duplicates", async () => {
+  it("counts the audience: recipients, suppressed, without address, duplicates, but nothing hidden", async () => {
     const member = await createUser();
     const stranger = await createUser();
     const ids = [
@@ -174,9 +176,29 @@ describe("mailings", () => {
       recipients: 1,
       suppressed: 1,
       withoutEmail: 1,
-      unreadable: 1,
+      // One contact is hidden: neither a list, a segment nor a filter tells how many.
+      unreadable: 0,
       duplicates: 1,
     });
+    const filters: FilterState = {
+      connector: "and",
+      groups: [{ connector: "and", rules: [{ field: "email", operator: "equals", value: "d@example.org" }] }],
+    };
+    const segment = await createSegment(ctx, { name: "Guess", type: "dynamic", filters });
+    for (const audience of [
+      { kind: "filter" as const, filters },
+      { kind: "segment" as const, segmentId: segment.id },
+      { kind: "contacts" as const, contactIds: [ids[4]!] },
+    ]) {
+      expect(await audiencePreview(ctx, draft.id, { audience })).toEqual({
+        recipients: 0,
+        suppressed: 0,
+        withoutEmail: 0,
+        unreadable: 0,
+        duplicates: 0,
+        sample: [],
+      });
+    }
     expect(preview.sample.map((row) => [row.email, row.suppressed])).toEqual([
       ["a@example.org", null],
       ["b@example.org", "unsubscribed"],

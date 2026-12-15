@@ -126,6 +126,15 @@ export function useCancelMailing(id: string) {
   });
 }
 
+/** A mailing that failed before it started becomes a draft again. */
+export function useBackToDraft(id: string) {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: () => api.post<Mailing>(`/mailings/${id}/back-to-draft`),
+    onSuccess: invalidate,
+  });
+}
+
 export function useRetryFailed(id: string) {
   const invalidate = useInvalidate();
   return useMutation({

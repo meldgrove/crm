@@ -81,7 +81,7 @@ export const mailingMessages = defineMessages({
     counting: "Counting…",
     warnSuppressed: "{count} addresses opted out of mailings or bounced; they are skipped.",
     warnWithoutEmail: "{count} contacts have no email address.",
-    warnUnreadable: "{count} contacts are left out because you can't see them.",
+    unreadableHint: "Contacts you can't see are left out.",
     warnDuplicates:
       "{count} contacts share an address with another recipient; each address gets one message.",
     firstRecipients: "First recipients",
@@ -151,12 +151,14 @@ export const mailingMessages = defineMessages({
     cancelScheduleTitle: "Cancel the schedule of “{name}”?",
     cancelScheduleText: "The mailing goes back to draft, so you can change it.",
     cancelled: "Mailing cancelled",
+    backToDraft: "Change and send again",
     unscheduled: "Back to draft",
     deleteTitle: "Delete “{name}”?",
     deleteText: "The mailing and its report are removed. Sent messages stay in the email log.",
     deleted: "Mailing deleted",
     scheduledCard: "Scheduled",
     scheduledText: "Sends on {time}, scheduled by {name}.",
+    waitingTitle: "The mailing has not started yet",
     failedTitle: "The mailing failed",
     message: "Message",
     showMessage: "Show message",
@@ -259,7 +261,7 @@ export const mailingMessages = defineMessages({
     warnSuppressed:
       "{count} Adressen haben sich von Mailings abgemeldet oder sind unzustellbar; sie werden übersprungen.",
     warnWithoutEmail: "{count} Kontakte haben keine E-Mail-Adresse.",
-    warnUnreadable: "{count} Kontakte fehlen, weil du sie nicht sehen kannst.",
+    unreadableHint: "Kontakte, die du nicht sehen kannst, erhalten das Mailing nicht.",
     warnDuplicates:
       "{count} Kontakte teilen eine Adresse mit anderen Empfängern; jede Adresse erhält eine Nachricht.",
     firstRecipients: "Erste Empfänger",
@@ -332,6 +334,7 @@ export const mailingMessages = defineMessages({
     cancelScheduleTitle: "Planung von „{name}“ aufheben?",
     cancelScheduleText: "Das Mailing wird wieder ein Entwurf, den du ändern kannst.",
     cancelled: "Mailing abgebrochen",
+    backToDraft: "Ändern und erneut senden",
     unscheduled: "Wieder ein Entwurf",
     deleteTitle: "„{name}“ löschen?",
     deleteText:
@@ -339,6 +342,7 @@ export const mailingMessages = defineMessages({
     deleted: "Mailing gelöscht",
     scheduledCard: "Geplant",
     scheduledText: "Wird am {time} gesendet, geplant von {name}.",
+    waitingTitle: "Das Mailing wurde noch nicht gestartet",
     failedTitle: "Das Mailing ist fehlgeschlagen",
     message: "Nachricht",
     showMessage: "Nachricht anzeigen",

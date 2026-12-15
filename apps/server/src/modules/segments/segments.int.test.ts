@@ -114,7 +114,9 @@ describe("segments", () => {
     const changed = await updateSegment(ctx, segment.id, {
       filters: rule("addressCity", "equals", "shelbyville"),
     });
-    expect(changed.memberCount).toBe(1);
+    // Only Bob matches, whom the member can't read.
+    expect(changed.memberCount).toBe(0);
+    expect((await getSegment(contextFor(admin), segment.id)).memberCount).toBe(1);
     expect(await memberNames(admin, segment.id)).toEqual(["Bob South"]);
 
     await expect(addSegmentMembers(ctx, segment.id, { contactIds: [] as string[] })).rejects.toBeTruthy();
@@ -207,6 +209,82 @@ describe("segments", () => {
     expect(created.body).toMatchObject({ owner: null, access: "manage" });
     const listed = await request("GET", "/api/v1/segments?q=key", { token: writer });
     expect(listed.body.items.map((item: { name: string }) => item.name)).toEqual(["By key"]);
+  });
+
+  it("counts only the contacts a person can read, wherever a number is returned", async () => {
+    const member = await createUser();
+    const ctx = contextFor(member);
+    const admin = contextFor(await createUser({ role: "admin" }));
+    const mine = await insertContact({ email: "mine@example.org", ownerId: member.id });
+    const hidden = await insertContact({ email: "secret@example.org" });
+
+    // Changing the conditions must not tell whether a hidden contact matches.
+    const guess = (start: string) => rule("email", "starts_with", start);
+    const dynamic = await createSegment(ctx, { name: "Guess", type: "dynamic", filters: guess("s") });
+    expect(dynamic.memberCount).toBe(0);
+    expect((await updateSegment(ctx, dynamic.id, { filters: guess("se") })).memberCount).toBe(0);
+    expect((await updateSegment(ctx, dynamic.id, { name: "Renamed" })).memberCount).toBe(0);
+    expect((await updateSegment(ctx, dynamic.id, { filters: guess("m") })).memberCount).toBe(1);
+    await updateSegment(ctx, dynamic.id, { filters: rule("email", "contains", "@example.org") });
+
+    const shared = await createSegment(admin, { name: "Shared", type: "static", contactIds: [hidden.id] });
+    await getDb().insert(objectGrants).values({
+      entityType: "segment",
+      entityId: shared.id,
+      principalType: "user",
+      principalId: member.id,
+      level: "write",
+    });
+    const change = { contactIds: [mine.id] };
+    expect(await addSegmentMembers(ctx, shared.id, change)).toMatchObject({ changed: 1, memberCount: 1 });
+    expect((await getSegment(ctx, shared.id)).memberCount).toBe(1);
+    expect((await snapshotSegment(ctx, shared.id, { name: "Copy" })).memberCount).toBe(1);
+    const counts = async (principal: Parameters<typeof contextFor>[0]) =>
+      (await listSegments(contextFor(principal), page)).items.map((item) => [item.name, item.memberCount]);
+    expect(await counts(member)).toEqual([
+      ["Copy", 1],
+      ["Renamed", 1],
+      ["Shared", 1],
+    ]);
+    expect(await counts(admin.principal)).toEqual([
+      ["Copy", 1],
+      ["Renamed", 2],
+      ["Shared", 2],
+    ]);
+    expect(await removeSegmentMembers(ctx, shared.id, change)).toMatchObject({ changed: 1, memberCount: 0 });
+    // The stored total stays the one of all contacts.
+    const [stored] = await getDb().select().from(segments).where(eq(segments.id, shared.id));
+    expect(stored!.memberCount).toBe(1);
+    expect((await getSegment(admin, shared.id)).memberCount).toBe(1);
+
+    // A key that may not see contacts learns no number, whatever its role.
+    const key = await createApiKey({ role: "admin", scopes: ["segments:read", "segments:write"] });
+    const listed = await request("GET", "/api/v1/segments", { token: key.token });
+    expect(listed.body.items.map((item: { memberCount: number }) => item.memberCount)).toEqual([0, 0, 0]);
+    const created = await request("POST", "/api/v1/segments", {
+      token: key.token,
+      body: { name: "By key", type: "dynamic", filters: guess("s") },
+    });
+    expect(created.body.memberCount).toBe(0);
+  });
+
+  it("lists a segment whose conditions no longer work without a number of its own", async () => {
+    const member = await createUser();
+    const field = { entityType: "contact", key: "level", label: "Level", type: "number" };
+    await getDb()
+      .insert(customFieldDefinitions)
+      .values(field as typeof customFieldDefinitions.$inferInsert);
+    await insertContact({ customFields: { level: 7 }, ownerId: member.id });
+    const ctx = contextFor(member);
+    await createSegment(ctx, { name: "High", type: "dynamic", filters: rule("custom.level", "gt", 5) });
+    await createSegment(ctx, { name: "Low", type: "dynamic", filters: rule("firstName", "equals", "Ada") });
+    await getDb()
+      .update(customFieldDefinitions)
+      .set({ type: "text" } as Partial<typeof customFieldDefinitions.$inferInsert>);
+    expect((await listSegments(ctx, page)).items).toMatchObject([
+      { name: "High", memberCount: 0, countedAt: null },
+      { name: "Low", memberCount: 1, countedAt: expect.any(String) },
+    ]);
   });
 
   it("snapshots a dynamic segment into a static one", async () => {

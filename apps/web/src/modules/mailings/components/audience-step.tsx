@@ -56,7 +56,6 @@ function AudienceSummary(props: { complete: boolean; preview: UseQueryResult<Mai
     const warnings = [
       data.suppressed > 0 ? t("warnSuppressed", { count: format.number(data.suppressed) }) : null,
       data.withoutEmail > 0 ? t("warnWithoutEmail", { count: format.number(data.withoutEmail) }) : null,
-      data.unreadable > 0 ? t("warnUnreadable", { count: format.number(data.unreadable) }) : null,
       data.duplicates > 0 ? t("warnDuplicates", { count: format.number(data.duplicates) }) : null,
     ].filter((warning): warning is string => warning !== null);
     content = (
@@ -79,6 +78,7 @@ function AudienceSummary(props: { complete: boolean; preview: UseQueryResult<Mai
             </AlertDescription>
           </Alert>
         ) : null}
+        <p className="text-muted-foreground text-sm">{t("unreadableHint")}</p>
         {data.sample.length > 0 ? (
           <div className="flex flex-col gap-1">
             <h3 className="text-sm font-medium">{t("firstRecipients")}</h3>

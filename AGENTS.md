@@ -79,6 +79,9 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`addActivity`), webhook events (`emitEvent`), queued emails
   (`queueMessage`) and jobs (`enqueue`). Jobs and webhook deliveries are rows
   in the same database, so they exist exactly when the transaction commits.
+  Inside it, read through `tx` as well, never through `ctx.db`: that takes a
+  second connection, and under load the app stands still
+  (`db/pool.int.test.ts`).
 - Core records (contacts, organizations, deals) have
   `deleted_at` (soft delete: always filter it), `version` (edits send the
   version they started from; a mismatch is a 409), attribution columns

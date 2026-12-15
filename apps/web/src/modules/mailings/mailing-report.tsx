@@ -5,6 +5,7 @@ import {
   ChevronDown,
   MousePointerClick,
   MailOpen,
+  Pencil,
   RotateCcw,
   Share2,
   Trash2,
@@ -34,7 +35,13 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
-import { useCancelMailing, useDeleteMailing, useMailingRecipients, useRetryFailed } from "./api";
+import {
+  useBackToDraft,
+  useCancelMailing,
+  useDeleteMailing,
+  useMailingRecipients,
+  useRetryFailed,
+} from "./api";
 import { MailingStatusBadge, RecipientStatusBadge } from "./components/status-badge";
 import { mailingMessages } from "./messages";
 
@@ -179,6 +186,7 @@ export function MailingReport(props: { mailing: Mailing; search: ReportSearch })
   const canWrite = levelAtLeast(mailing.access, "write");
   const cancel = useCancelMailing(mailing.id);
   const retry = useRetryFailed(mailing.id);
+  const reopen = useBackToDraft(mailing.id);
   const remove = useDeleteMailing();
   const [dialog, setDialog] = useState<"cancel" | "delete" | "share" | null>(null);
   const { counts } = mailing;
@@ -196,6 +204,15 @@ export function MailingReport(props: { mailing: Mailing; search: ReportSearch })
       const result = await retry.mutateAsync();
       if (result.requeued > 0) toast.success(t("retried", { count: result.requeued }));
       else toast.info(t("retryNone"));
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
+  const runReopen = async () => {
+    try {
+      await reopen.mutateAsync();
+      toast.success(t("unscheduled"));
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -246,6 +263,17 @@ export function MailingReport(props: { mailing: Mailing; search: ReportSearch })
                 {t("retryFailed")}
               </Button>
             ) : null}
+            {isManager && canWrite && mailing.status === "failed" && !mailing.startedAt ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={reopen.isPending}
+                onClick={() => void runReopen()}
+              >
+                <Pencil />
+                {t("backToDraft")}
+              </Button>
+            ) : null}
             {isManager && canWrite && (mailing.status === "sending" || mailing.status === "scheduled") ? (
               <Button variant="outline" size="sm" onClick={() => setDialog("cancel")}>
                 <Ban />
@@ -275,6 +303,14 @@ export function MailingReport(props: { mailing: Mailing; search: ReportSearch })
         <Alert variant="destructive">
           <TriangleAlert />
           <AlertTitle>{t("failedTitle")}</AlertTitle>
+          <AlertDescription>{mailing.lastError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {mailing.status === "scheduled" && mailing.lastError ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertTitle>{t("waitingTitle")}</AlertTitle>
           <AlertDescription>{mailing.lastError}</AlertDescription>
         </Alert>
       ) : null}

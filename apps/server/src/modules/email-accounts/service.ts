@@ -9,7 +9,7 @@ import type {
   SenderAccount,
 } from "@crm/shared/api/email-accounts";
 import type { DbOrTx } from "../../db/client";
-import { emailAccounts, teams } from "../../db/schema";
+import { emailAccounts, mailings, teams } from "../../db/schema";
 import {
   requireSuperadminOrOperator,
   requireRole,
@@ -18,7 +18,7 @@ import {
 } from "../../core/context";
 import { audit } from "../../core/audit";
 import { encryptSecret, randomToken, safeEqual, sha256 } from "../../core/crypto";
-import { fieldError, notFound } from "../../http/errors";
+import { conflict, fieldError, notFound } from "../../http/errors";
 import { config } from "../../config";
 import { accountSender, type EmailAccount } from "../../email/transport";
 import { sendTestMessage, testRecipient, type TestRecipient } from "../../email/test-message";
@@ -250,10 +250,24 @@ export async function updateAccount(
   return getAccount(ctx, id);
 }
 
+/** Refused while a scheduled or sending mailing uses the account: it must not change its sender. */
 export async function deleteAccount(ctx: AdminContext, id: string): Promise<void> {
   requireSuperadminOrOperator(ctx);
   await ctx.db.transaction(async (tx) => {
     const row = await loadRow(tx, id);
+    // Locked, so none of them starts before the account is gone.
+    const users = await tx
+      .select({ status: mailings.status })
+      .from(mailings)
+      .where(eq(mailings.accountId, id))
+      .orderBy(asc(mailings.id))
+      .for("update");
+    const open = users.filter(({ status }) => status === "scheduled" || status === "sending").length;
+    if (open > 0) {
+      throw conflict(
+        `${open === 1 ? "A scheduled or sending mailing uses" : `${open} scheduled or sending mailings use`} this account. Cancel ${open === 1 ? "it" : "them"} first, or switch the account off.`,
+      );
+    }
     await tx.delete(emailAccounts).where(eq(emailAccounts.id, id));
     await audit(tx, ctx, {
       action: "email_account.deleted",

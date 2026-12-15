@@ -25,9 +25,9 @@ import {
 import { clearTransportCache } from "../../email/transport";
 import { applyDeliveryEvents } from "../../email/delivery-events";
 import { encryptSecret } from "../../core/crypto";
-import { cancelMailing, retryFailed } from "./service";
+import { cancelMailing, deleteMailing, retryFailed } from "./service";
 import { startMailing } from "./start";
-import { clickToken, readTrackingToken } from "./render";
+import { clickToken, openToken, readTrackingToken } from "./render";
 import { fakeSmtp, type FakeSmtp } from "./test-support";
 
 const recipientsOf = (mailingId: string) =>
@@ -211,6 +211,37 @@ describe("mailing delivery", () => {
     const response = await rawRequest("GET", `/public/t/c/${clickToken(recipient!.id, 0)}`);
     expect(response.headers.get("location")).toBe("https://example.org/plain");
     expect((await mailingRow(mailingId)).clickedCount).toBe(0);
+  });
+
+  it("keeps the links of a deleted mailing working, without recording opens and clicks", async () => {
+    await insertAccount();
+    const manager = await createUser({ role: "manager" });
+    const contact = await insertContact({
+      ownerId: manager.id,
+      firstName: "Del",
+      email: uniqueAddress("deleted"),
+    });
+    const { mailingId } = await launch(manager, [contact.id], {
+      bodyHtml: '<p><a href="https://example.org/a">A</a></p>',
+      trackOpens: true,
+      trackClicks: true,
+    });
+    await runJobs(["mailings.deliver"]);
+    await deleteMailing(contextFor(manager), mailingId);
+    const [recipient] = await recipientsOf(mailingId);
+    const click = await rawRequest("GET", `/public/t/c/${clickToken(recipient!.id, 0)}`);
+    expect(click.status).toBe(302);
+    expect(click.headers.get("location")).toBe("https://example.org/a");
+    expect((await rawRequest("GET", `/public/t/o/${openToken(recipient!.id)}`)).status).toBe(200);
+    // Only the mailing's own links, as before.
+    expect((await rawRequest("GET", `/public/t/c/${clickToken(recipient!.id, 1)}`)).status).toBe(404);
+    expect(
+      (await rawRequest("GET", `/public/t/c/${clickToken(recipient!.id, 0).slice(0, -2)}xx`)).status,
+    ).toBe(404);
+    expect(await mailingRow(mailingId)).toMatchObject({ openedCount: 0, clickedCount: 0 });
+    expect(await recipientsOf(mailingId)).toMatchObject([{ openedAt: null, clickedAt: null }]);
+    const [email] = await getDb().select().from(emails).where(eq(emails.id, recipient!.emailId!));
+    expect(email).toMatchObject({ openedAt: null, clickedAt: null });
   });
 
   it("waits for the account's send rate instead of failing", async () => {

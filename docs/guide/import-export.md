@@ -34,7 +34,7 @@ in HubSpot when you are done.
 - Contacts also include salutation, mobile, job title, LinkedIn URL, birthday
   (YYYY-MM-DD) and additional emails. New contacts show HubSpot as the source.
   The CRM carries over reported global opt-outs and hard bounces for the
-  HubSpot primary email. Check subscription preferences before sending
+  HubSpot primary email, also when the contact itself needs review. Check subscription preferences before sending
   mailings. The import does not transfer subscription lists or consent history.
 - Companies also include industry, type, employee count, description and logo URL.
   A domain fills in for a missing website.

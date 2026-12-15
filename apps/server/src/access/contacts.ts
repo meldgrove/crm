@@ -1,3 +1,4 @@
+import { roleAtLeast } from "@crm/shared/roles";
 import { and, isNull, sql, type SQL } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import { contacts } from "../db/schema";
@@ -15,6 +16,11 @@ import { accessWhere } from "./rule";
  */
 export function seesContacts(principal: Principal): boolean {
   return principal.kind !== "api_key" || principal.scopes.includes("contacts:read");
+}
+
+/** Whether the principal can read every contact, so a number of all contacts tells it nothing new. */
+export function seesEveryContact(principal: Principal): boolean {
+  return seesContacts(principal) && (principal.kind === "system" || roleAtLeast(principal.role, "admin"));
 }
 
 /** SQL on `contacts`: an active contact the principal can read and see (`seesContacts`). */

@@ -88,7 +88,7 @@ export const mailingSummarySchema = z
     startedAt: z.iso.datetime().nullable(),
     completedAt: z.iso.datetime().nullable(),
     counts: mailingCountsSchema,
-    /** Why a mailing failed to start or was stopped. */
+    /** Why a mailing failed to start, was stopped, or is due and still waits to start. */
     lastError: z.string().nullable(),
     owner: refSchema.nullable(),
     team: refSchema.nullable(),
@@ -154,7 +154,10 @@ export const mailingAudiencePreviewSchema = z
     suppressed: z.number().int(),
     /** Contacts without a primary email address. */
     withoutEmail: z.number().int(),
-    /** Contacts in the audience that you can't read (they are left out). */
+    /**
+     * Always 0, kept for compatibility. Contacts you can't read are left out;
+     * their number is not given.
+     */
     unreadable: z.number().int(),
     /** Contacts that share an address with another recipient (the address gets one message). */
     duplicates: z.number().int(),

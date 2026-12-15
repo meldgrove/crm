@@ -55,7 +55,7 @@ export const segmentMessages = defineMessages({
     unfinishedConditions: "The segment has conditions that are not complete. Complete or remove them.",
     filterProblemTitle: "These conditions no longer work",
     filterProblemText: "Fix the conditions to use the segment again.",
-    totalNote: "{count} contacts in total, counted {time}. The list shows the ones you can read.",
+    totalNote: "{count} contacts you can read, counted {time}.",
 
     membersTitle: "Contacts",
     membersCount: "{count} contacts you can read",
@@ -149,7 +149,7 @@ export const segmentMessages = defineMessages({
       "Das Segment hat Bedingungen, die nicht vollständig sind. Vervollständige oder entferne sie.",
     filterProblemTitle: "Diese Bedingungen funktionieren nicht mehr",
     filterProblemText: "Korrigiere die Bedingungen, um das Segment wieder zu verwenden.",
-    totalNote: "Insgesamt {count} Kontakte, gezählt {time}. Die Liste zeigt die, die du sehen kannst.",
+    totalNote: "{count} Kontakte, die du sehen kannst, gezählt {time}.",
 
     membersTitle: "Kontakte",
     membersCount: "{count} Kontakte, die du sehen kannst",
