@@ -27,6 +27,7 @@ import { Textarea } from "@meldgrove/ui/textarea";
 import { SwitcherSettings } from "@/components/switching";
 import { useMe, useFormatter } from "@/hooks/use-me";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
 import { settingsMessages } from "../messages";
@@ -350,7 +351,7 @@ export function SettingsPage() {
       <PageHeader title={t("title")} description={t("description")} />
       {settings.isPending ? (
         <LoadingState />
-      ) : settings.isError ? (
+      ) : loadFailed(settings) ? (
         <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
       ) : (
         <SettingsForm

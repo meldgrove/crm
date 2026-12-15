@@ -95,7 +95,7 @@ function DealPage() {
     toast.success(t("deleted", { name: record.title }), {
       action: isAdmin ? { label: t("undo"), onClick: () => void restore() } : undefined,
     });
-    await navigate({ to: "/deals", search: { pipelineId: record.pipelineId } });
+    await navigate({ to: "/deals", search: { pipelineId: record.pipelineId }, ignoreBlocker: true });
   };
 
   return (

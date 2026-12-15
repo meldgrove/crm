@@ -142,7 +142,11 @@ describe("MailingEditor", () => {
     await user.click(screen.getByRole("button", { name: /Next/ }));
     await waitFor(() => expect(onStep).toHaveBeenCalledWith("audience"));
     expect(writes(calls).map((call) => [call.method, call.path, call.body])).toEqual([
-      ["PATCH", `/mailings/${ID}`, { subject: "Spring is here" }],
+      [
+        "PATCH",
+        `/mailings/${ID}`,
+        { subject: "Spring is here", expectedUpdatedAt: "2026-11-01T10:00:00.000Z" },
+      ],
     ]);
   });
 
@@ -180,7 +184,10 @@ describe("MailingEditor", () => {
     await user.click(screen.getByRole("button", { name: /Next/ }));
     await waitFor(() => expect(onStep).toHaveBeenCalledWith("review"));
     const patch = calls.find((call) => call.method === "PATCH");
-    expect(patch?.body).toEqual({ audience: { kind: "segment", segmentId: VOLUNTEERS } });
+    expect(patch?.body).toEqual({
+      audience: { kind: "segment", segmentId: VOLUNTEERS },
+      expectedUpdatedAt: "2026-11-01T10:00:00.000Z",
+    });
   });
 
   it("shows why an audience can't be used", async () => {

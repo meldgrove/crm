@@ -5,18 +5,21 @@ import { Check, ChevronLeft, ChevronRight, Save, Share2, Trash2 } from "lucide-r
 import { toast } from "sonner";
 import type { Mailing, MailingAudiencePreview, MailingPatch } from "@crm/shared/api/mailings";
 import { Page, PageHeader } from "@meldgrove/ui/page";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent } from "@meldgrove/ui/card";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useDebounced, useFieldCatalog } from "@/components/records/hooks";
+import { isVersionConflict, RecordConflict } from "@/components/records/record-draft";
 import { ShareDialog } from "@/components/records/share-dialog";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { cn } from "@meldgrove/ui/utils";
 import { mailingKeys, useAudiencePreview, useCreateMailing, useDeleteMailing, useUpdateMailing } from "./api";
-import { audienceFromDraft, draftFromAudience, type AudienceDraft } from "./audience-draft";
+import { audienceFromDraft, countedAudience, draftFromAudience, type AudienceDraft } from "./audience-draft";
 import { AudienceStep } from "./components/audience-step";
 import { ContentStep, contentErrors, type ContentDraft, type FieldErrors } from "./components/content-step";
 import { ReviewStep } from "./components/review-step";
@@ -38,8 +41,23 @@ function contentFrom(mailing: Mailing | undefined): ContentDraft {
   };
 }
 
+/**
+ * What is being edited, and the saved version it started from. Changes are
+ * found by comparing with `base`, not with the mailing as it is now: otherwise
+ * text that a colleague saved meanwhile would look like an edit and be undone.
+ */
+type Draft = { base: Mailing | undefined; content: ContentDraft; audience: AudienceDraft };
+
+function draftOf(mailing: Mailing | undefined): Draft {
+  return {
+    base: mailing,
+    content: contentFrom(mailing),
+    audience: draftFromAudience(mailing?.audience ?? null),
+  };
+}
+
 /** The changed fields of the content step, for a PATCH. */
-function contentPatch(draft: ContentDraft, mailing: Mailing): MailingPatch {
+function contentPatch(draft: ContentDraft, mailing: Mailing | undefined): MailingPatch {
   const saved = contentFrom(mailing);
   const patch: MailingPatch = {};
   if (draft.name.trim() !== saved.name) patch.name = draft.name.trim();
@@ -111,7 +129,9 @@ function StepNav(props: {
  * Writes a draft in three steps: Content (subject, body, template, sender,
  * tracking), Audience (who receives it, with live counts) and Review
  * (preview, test copy, send now or schedule). The draft is created when the
- * first step is done and saved whenever a step is left forward.
+ * first step is done and saved whenever a step is left forward. Without
+ * edits the page follows what others save; with edits it keeps them and
+ * offers the newer draft.
  */
 export function MailingEditor(props: {
   mailing?: Mailing;
@@ -127,8 +147,9 @@ export function MailingEditor(props: {
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("contact");
   const fields = useMemo(() => catalog.data?.fields ?? [], [catalog.data]);
-  const [content, setContent] = useState<ContentDraft>(() => contentFrom(mailing));
-  const [audience, setAudience] = useState<AudienceDraft>(() => draftFromAudience(mailing?.audience ?? null));
+  const [draft, setDraft] = useState(() => draftOf(mailing));
+  const [rejected, setRejected] = useState(false);
+  const { base, content, audience } = draft;
   const [errors, setErrors] = useState<FieldErrors>({});
   const [audienceError, setAudienceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,14 +157,54 @@ export function MailingEditor(props: {
   const update = useUpdateMailing(mailing?.id ?? "");
   const step: MailingStep = mailing ? props.step : "content";
   const apiAudience = useMemo(() => audienceFromDraft(audience, fields), [audience, fields]);
-  const debouncedAudience = useDebounced(apiAudience, 400);
+  const counted = useMemo(() => countedAudience(audience, fields), [audience, fields]);
+  const debouncedAudience = useDebounced(counted, 400);
+
+  // The latest saved version this page knows; a slow answer may still bring an older one.
+  const saved = base && mailing && base.updatedAt > mailing.updatedAt ? base : mailing;
   const preview = useAudiencePreview(
     mailing?.id ?? "",
-    debouncedAudience,
+    step === "review" ? (saved?.audience ?? null) : debouncedAudience,
     Boolean(mailing) && step !== "content",
   );
 
+  const baseAudience = draftFromAudience(base?.audience ?? null);
+  const audienceChanged =
+    JSON.stringify(apiAudience ?? audience) !==
+    JSON.stringify(audienceFromDraft(baseAudience, fields) ?? baseAudience);
+  const audienceIncomplete = audienceChanged && audience.kind !== null && !apiAudience;
+  const patch = contentPatch(content, base);
+  const contentChanged = Object.keys(patch).length > 0;
+  if (audienceChanged && apiAudience) patch.audience = apiAudience;
+  const edited = contentChanged || audienceChanged;
+
+  useUnsavedChanges(edited);
+
+  const newer = saved !== undefined && base !== undefined && saved.updatedAt > base.updatedAt;
+  if (newer && !edited && !rejected) setDraft(draftOf(saved));
+  const conflict = !busy && (rejected || (newer && edited));
+
+  const loadNewer = async () => {
+    if (!mailing) return;
+    setDraft(
+      draftOf(
+        await queryClient.fetchQuery({
+          queryKey: mailingKeys.detail(mailing.id),
+          queryFn: () => api.get<Mailing>(`/mailings/${mailing.id}`),
+          staleTime: 0,
+        }),
+      ),
+    );
+    setRejected(false);
+    setErrors({});
+    setAudienceError(null);
+  };
+
   const fail = (error: unknown) => {
+    if (isVersionConflict(error)) {
+      setRejected(true);
+      return;
+    }
     if (error instanceof ApiError && error.fields) {
       setErrors(error.fields);
       if (error.fields.audience) setAudienceError(error.fields.audience.join(" "));
@@ -151,53 +212,66 @@ export function MailingEditor(props: {
     toast.error(errorMessage(error));
   };
 
-  /** Saves the content step; false when something is missing or the server refused it. */
-  const saveContent = async (): Promise<boolean> => {
-    const problems = contentErrors(content, t);
-    setErrors(problems);
-    if (Object.keys(problems).length > 0) return false;
+  /**
+   * Saves every change of both steps. An incomplete audience can't be saved;
+   * the answer says so, as nobody may take it for saved.
+   */
+  const save = async (): Promise<"saved" | "incomplete" | "failed"> => {
+    if (step === "content" || contentChanged) {
+      const problems = contentErrors(content, t);
+      setErrors(problems);
+      const [problem] = Object.values(problems);
+      if (problem) {
+        if (step !== "content") toast.error(problem.join(" "));
+        return "failed";
+      }
+    }
     try {
-      if (!mailing) {
+      if (!base) {
         const created = await create.mutateAsync({ ...content, name: content.name.trim() });
         toast.success(t("draftCreated"));
-        void navigate({ to: "/mailings/$id", params: { id: created.id }, search: { step: "audience" } });
-        return false;
+        void navigate({
+          to: "/mailings/$id",
+          params: { id: created.id },
+          search: { step: "audience" },
+          ignoreBlocker: true,
+        });
+        return "failed";
       }
-      const patch = contentPatch(content, mailing);
-      if (Object.keys(patch).length > 0) await update.mutateAsync(patch);
-      return true;
+      if (Object.keys(patch).length > 0) {
+        const result = await update.mutateAsync({ ...patch, expectedUpdatedAt: base.updatedAt });
+        // Keep what was typed or chosen while the request ran.
+        setDraft((current) => ({
+          base: result,
+          content: current.content === content ? contentFrom(result) : current.content,
+          audience: current.audience,
+        }));
+      }
+      return audienceIncomplete ? "incomplete" : "saved";
     } catch (error) {
       fail(error);
-      return false;
+      return "failed";
     }
   };
 
-  /** Saves the audience after checking it has recipients. */
-  const saveAudience = async (requireRecipients: boolean): Promise<boolean> => {
+  /** Whether the audience is complete and has recipients; says what is missing. */
+  const checkAudience = async (): Promise<boolean> => {
     if (!mailing) return false;
     setAudienceError(null);
     if (!apiAudience) {
-      if (requireRecipients) setAudienceError(t("audienceRequired"));
-      return !requireRecipients;
+      setAudienceError(audience.kind ? t(`incomplete_${audience.kind}`) : t("audienceRequired"));
+      return false;
     }
     try {
-      if (requireRecipients) {
-        const counts = await queryClient.fetchQuery({
-          queryKey: mailingKeys.audience(mailing.id, apiAudience),
-          queryFn: () =>
-            api.post<MailingAudiencePreview>(`/mailings/${mailing.id}/audience-preview`, {
-              audience: apiAudience,
-            }),
-        });
-        if (counts.recipients === 0) {
-          setAudienceError(t("recipientsNone"));
-          return false;
-        }
-      }
-      if (JSON.stringify(apiAudience) !== JSON.stringify(mailing.audience)) {
-        await update.mutateAsync({ audience: apiAudience });
-      }
-      return true;
+      const counts = await queryClient.fetchQuery({
+        queryKey: mailingKeys.audience(mailing.id, apiAudience),
+        queryFn: () =>
+          api.post<MailingAudiencePreview>(`/mailings/${mailing.id}/audience-preview`, {
+            audience: apiAudience,
+          }),
+      });
+      if (counts.recipients === 0) setAudienceError(t("recipientsNone"));
+      return counts.recipients > 0;
     } catch (error) {
       fail(error);
       return false;
@@ -215,17 +289,22 @@ export function MailingEditor(props: {
 
   const next = () =>
     run(async () => {
-      if (step === "content" && (await saveContent())) props.onStep("audience");
-      if (step === "audience" && (await saveAudience(true))) props.onStep("review");
+      if (step === "content" && (await save()) !== "failed") props.onStep("audience");
+      if (step === "audience" && (await checkAudience()) && (await save()) === "saved") {
+        props.onStep("review");
+      }
     });
   const saveDraft = () =>
     run(async () => {
-      const saved = step === "content" ? await saveContent() : await saveAudience(false);
-      if (saved) toast.success(t("draftSaved"));
+      const result = await save();
+      if (result === "saved") toast.success(t("draftSaved"));
+      if (result === "incomplete") toast.warning(t("audienceNotSaved"));
     });
   const back = () =>
     run(async () => {
-      if (step === "audience") await saveAudience(false);
+      if (step === "audience" && !conflict && (await save()) === "incomplete") {
+        toast.warning(t("audienceNotSaved"));
+      }
       props.onStep(step === "review" ? "audience" : "content");
     });
 
@@ -267,7 +346,11 @@ export function MailingEditor(props: {
       {step === "content" ? (
         <Card>
           <CardContent>
-            <ContentStep value={content} onChange={setContent} errors={errors} />
+            <ContentStep
+              value={content}
+              onChange={(value) => setDraft((current) => ({ ...current, content: value }))}
+              errors={errors}
+            />
           </CardContent>
         </Card>
       ) : null}
@@ -277,27 +360,34 @@ export function MailingEditor(props: {
             <AudienceStep
               value={audience}
               onChange={(value) => {
-                setAudience(value);
+                setDraft((current) => ({ ...current, audience: value }));
                 setAudienceError(null);
               }}
               fields={fields}
-              complete={apiAudience !== null}
+              complete={counted !== null}
               preview={preview}
               error={audienceError}
             />
           </CardContent>
         </Card>
       ) : null}
-      {step === "review" && mailing ? (
+      {step === "review" && mailing && saved ? (
         <ReviewStep
-          mailing={mailing}
-          audience={preview.data}
+          mailing={saved}
+          audience={preview}
+          onStale={() => queryClient.invalidateQueries({ queryKey: mailingKeys.detail(mailing.id) })}
           onSent={() => {
             void queryClient.invalidateQueries({ queryKey: mailingKeys.detail(mailing.id) });
             void navigate({ to: "/mailings/$id", params: { id: mailing.id }, search: {} });
           }}
         />
       ) : null}
+      {step === "review" && edited ? (
+        <Alert>
+          <AlertDescription>{t("unsavedInReview")}</AlertDescription>
+        </Alert>
+      ) : null}
+      {conflict ? <RecordConflict onReload={loadNewer} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           {step !== "content" ? (
@@ -309,13 +399,18 @@ export function MailingEditor(props: {
         </div>
         <div className="flex flex-wrap gap-2">
           {step !== "review" && mailing ? (
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void saveDraft()}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || conflict}
+              onClick={() => void saveDraft()}
+            >
               <Save />
               {t("saveDraft")}
             </Button>
           ) : null}
           {step !== "review" ? (
-            <Button type="button" disabled={busy} onClick={() => void next()}>
+            <Button type="button" disabled={busy || conflict} onClick={() => void next()}>
               {busy ? <Spinner /> : null}
               {t("next")}
               <ChevronRight />
@@ -343,7 +438,7 @@ export function MailingEditor(props: {
               try {
                 await remove.mutateAsync(mailing.id);
                 toast.success(t("deleted"));
-                void navigate({ to: "/mailings" });
+                void navigate({ to: "/mailings", ignoreBlocker: true });
               } catch (error) {
                 toast.error(errorMessage(error));
                 throw error;

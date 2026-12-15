@@ -15,7 +15,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
+import {
+  DateInput,
+  FieldInput,
+  NumberInput,
+  customFieldPatch,
+  customFieldErrors,
+  dateErrors,
+} from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -25,7 +32,7 @@ import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
+import { loadFailed, recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { dealKeys, dealQuery, pipelinesQuery } from "./api";
 import { dealMessages } from "./messages";
@@ -36,9 +43,9 @@ export type DealFormValues = {
   description: string;
   pipelineId: string;
   stageId: string;
-  amount: string;
+  amount: number | null;
   currency: string;
-  probability: string;
+  probability: number | null;
   expectedCloseDate: string;
   closedAt: string;
   organization: Ref | null;
@@ -64,10 +71,9 @@ export function dealFormValues(
     description: deal?.description ?? "",
     pipelineId: deal?.pipelineId ?? defaults.pipelineId ?? "",
     stageId: deal?.stageId ?? defaults.stageId ?? "",
-    amount: deal?.amount === null || deal?.amount === undefined ? "" : String(deal.amount),
+    amount: deal?.amount ?? null,
     currency: deal?.currency ?? defaults.currency,
-    probability:
-      deal?.probability === null || deal?.probability === undefined ? "" : String(deal.probability),
+    probability: deal?.probability ?? null,
     expectedCloseDate: deal?.expectedCloseDate ?? "",
     closedAt: deal?.closedAt ?? "",
     organization: deal?.organization ?? null,
@@ -90,10 +96,11 @@ export function validateDeal(
   const errors: Errors = {};
   if (!values.title.trim()) errors.title = t("titleRequired");
   if (!values.pipelineId || !values.stageId) errors.stageId = t("stageRequired");
-  const amount = values.amount.trim();
-  if (amount && (!Number.isFinite(Number(amount)) || Number(amount) < 0)) errors.amount = t("invalidAmount");
-  const probability = values.probability.trim();
-  if (probability && !/^(100|[1-9]?\d)$/.test(probability)) errors.probability = t("invalidProbability");
+  const { amount, probability } = values;
+  if (Number.isNaN(amount)) errors.amount = t("unclearAmount");
+  else if (amount !== null && amount < 0) errors.amount = t("invalidAmount");
+  if (probability !== null && !(Number.isInteger(probability) && probability >= 0 && probability <= 100))
+    errors.probability = t("invalidProbability");
   if (!/^[A-Za-z]{3}$/.test(values.currency.trim())) errors.currency = t("invalidCurrency");
   return errors;
 }
@@ -111,8 +118,6 @@ export function dealBody(
   const set = (key: string, value: unknown, before: unknown) => {
     if (initial ? !sameValue(value, before) : !isEmptyValue(value)) body[key] = value;
   };
-  const amount = (text: string) => (text.trim() ? Number(text.trim()) : null);
-  const probability = (text: string) => (text.trim() ? Number(text.trim()) : null);
   set("title", values.title.trim(), initial?.title.trim());
   set(
     "description",
@@ -121,9 +126,9 @@ export function dealBody(
   );
   set("pipelineId", values.pipelineId, initial?.pipelineId);
   set("stageId", values.stageId, initial?.stageId);
-  set("amount", amount(values.amount), initial ? amount(initial.amount) : undefined);
+  set("amount", values.amount, initial?.amount);
   set("currency", values.currency.trim().toUpperCase(), initial?.currency);
-  set("probability", probability(values.probability), initial ? probability(initial.probability) : undefined);
+  set("probability", values.probability, initial?.probability);
   set(
     "expectedCloseDate",
     values.expectedCloseDate || null,
@@ -170,7 +175,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 type Prefill = { pipelineId?: string; stageId?: string; organizationId?: string; contactId?: string };
 
-function DealForm({
+export function DealForm({
   deal,
   pipelines,
   prefill,
@@ -193,7 +198,18 @@ function DealForm({
     pipelines.find((pipeline) => pipeline.isActive);
   const startStage =
     startPipeline?.stages.find((stage) => stage.id === prefill?.stageId)?.id ?? firstOpenStage(startPipeline);
-  const { initial, values, setValues, version, errors, setErrors, conflict, reject, reload } = useRecordDraft(
+  const {
+    initial,
+    values,
+    setValues,
+    prefill: fillIn,
+    version,
+    errors,
+    setErrors,
+    conflict,
+    reject,
+    reload,
+  } = useRecordDraft(
     deal,
     (source) =>
       dealFormValues(source, {
@@ -222,14 +238,14 @@ function DealForm({
     const id = prefill?.organizationId;
     const label = id ? organizationLabels.data?.[id] : undefined;
     if (id && label)
-      setValues((current) => (current.organization ? current : { ...current, organization: { id, label } }));
-  }, [prefill?.organizationId, organizationLabels.data, setValues]);
+      fillIn((current) => (current.organization ? current : { ...current, organization: { id, label } }));
+  }, [prefill?.organizationId, organizationLabels.data, fillIn]);
   useEffect(() => {
     const id = prefill?.contactId;
     const label = id ? contactLabels.data?.[id] : undefined;
     if (id && label)
-      setValues((current) => (current.contact ? current : { ...current, contact: { id, label } }));
-  }, [prefill?.contactId, contactLabels.data, setValues]);
+      fillIn((current) => (current.contact ? current : { ...current, contact: { id, label } }));
+  }, [prefill?.contactId, contactLabels.data, fillIn]);
 
   const pipeline = pipelines.find((candidate) => candidate.id === values.pipelineId);
   const stage = pipeline?.stages.find((candidate) => candidate.id === values.stageId);
@@ -259,7 +275,13 @@ function DealForm({
     if (conflict || pending) return;
     const local = {
       ...validateDeal(values, t),
-      ...customFieldErrors(values.customFields, fields, tr),
+      ...dateErrors(
+        values,
+        initial,
+        closedStage ? (["expectedCloseDate", "closedAt"] as const) : (["expectedCloseDate"] as const),
+        tr,
+      ),
+      ...customFieldErrors(values.customFields, fields, tr, initial?.customFields),
     };
     if (Object.keys(local).length) {
       setErrors(local);
@@ -274,12 +296,12 @@ function DealForm({
         if (Object.keys(body).length) await api.patch(`/deals/${deal.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: dealKeys.all });
-        await navigate({ to: "/deals/$id", params: { id: deal.id } });
+        await navigate({ to: "/deals/$id", params: { id: deal.id }, ignoreBlocker: true });
       } else {
         const created = await api.post<Deal>("/deals", dealBody(values, { closedStage }));
         toast.success(t("created"));
         void queryClient.invalidateQueries({ queryKey: dealKeys.all });
-        await navigate({ to: "/deals/$id", params: { id: created.id } });
+        await navigate({ to: "/deals/$id", params: { id: created.id }, ignoreBlocker: true });
       }
     } catch (failure) {
       if (isVersionConflict(failure)) reject();
@@ -414,15 +436,11 @@ function DealForm({
       <Section title={t("moneySection")}>
         <Field data-invalid={!!errors.amount}>
           <FieldLabel htmlFor="deal-amount">{t("amount")}</FieldLabel>
-          <Input
+          <NumberInput
             {...control("amount")}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="0.01"
             value={values.amount}
             disabled={!writable("amount")}
-            onChange={(event) => set("amount", event.target.value)}
+            onChange={(amount) => set("amount", amount)}
           />
           {error("amount")}
         </Field>
@@ -441,13 +459,9 @@ function DealForm({
         </Field>
         <Field data-invalid={!!errors.probability}>
           <FieldLabel htmlFor="deal-probability">{t("probability")}</FieldLabel>
-          <Input
+          <NumberInput
             id="deal-probability"
-            type="number"
             inputMode="numeric"
-            min={0}
-            max={100}
-            step={1}
             value={values.probability}
             placeholder={
               stage?.probability !== null && stage?.probability !== undefined ? String(stage.probability) : ""
@@ -455,33 +469,31 @@ function DealForm({
             disabled={!writable("probability")}
             aria-invalid={errors.probability ? true : undefined}
             aria-describedby={errors.probability ? "deal-probability-error" : "deal-probability-hint"}
-            onChange={(event) => set("probability", event.target.value)}
+            onChange={(probability) => set("probability", probability)}
           />
           <FieldDescription id="deal-probability-hint">{probabilityHint}</FieldDescription>
           {error("probability")}
         </Field>
         <Field data-invalid={!!errors.expectedCloseDate}>
           <FieldLabel htmlFor="deal-expectedCloseDate">{t("expectedCloseDate")}</FieldLabel>
-          <Input
+          <DateInput
             {...control("expectedCloseDate")}
-            type="date"
             value={values.expectedCloseDate}
             disabled={!writable("expectedCloseDate")}
-            onChange={(event) => set("expectedCloseDate", event.target.value)}
+            onChange={(date) => set("expectedCloseDate", date)}
           />
           {error("expectedCloseDate")}
         </Field>
         {closedStage ? (
           <Field data-invalid={!!errors.closedAt}>
             <FieldLabel htmlFor="deal-closedAt">{t("closedAt")}</FieldLabel>
-            <Input
+            <DateInput
               id="deal-closedAt"
-              type="date"
               value={values.closedAt}
               disabled={!writable("closedAt")}
               aria-invalid={errors.closedAt ? true : undefined}
               aria-describedby={errors.closedAt ? "deal-closedAt-error" : "deal-closedAt-hint"}
-              onChange={(event) => set("closedAt", event.target.value)}
+              onChange={(date) => set("closedAt", date)}
             />
             <FieldDescription id="deal-closedAt-hint">{t("closedAtHint")}</FieldDescription>
             {error("closedAt")}
@@ -601,7 +613,7 @@ function NewDealPage() {
   const pipelines = useQuery(pipelinesQuery);
   if (!isMember) return <NotAllowed back="/deals" />;
   if (pipelines.isPending) return <LoadingState />;
-  if (pipelines.isError)
+  if (loadFailed(pipelines))
     return <ErrorState error={pipelines.error} onRetry={() => void pipelines.refetch()} />;
   if (!pipelines.data.some((pipeline) => pipeline.isActive)) {
     return (

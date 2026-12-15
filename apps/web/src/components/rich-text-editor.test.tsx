@@ -45,6 +45,72 @@ function Controlled(props: { initial: string; onChange?: (html: string) => void;
   );
 }
 
+const SCHEDULE =
+  "<p>Opening hours</p><table><tbody><tr><td>Mo</td><td>10:00</td></tr></tbody></table>" +
+  '<p><img src="https://example.org/logo.png" alt="Logo" /> Use <code>GARDEN</code></p>';
+
+describe("content the editor cannot keep", () => {
+  const preview = () => screen.getByTitle("Message").getAttribute("srcdoc");
+
+  it("stays as it is in a preview, and is only removed after a warning that names it", async () => {
+    const onChange = vi.fn();
+    render(<Controlled initial={SCHEDULE} onChange={onChange} />);
+    const user = userEvent.setup();
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(preview()).toContain(SCHEDULE);
+    expect(screen.getByText(/can't keep: tables, images, code/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit anyway" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(/removes tables, images, code/);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(preview()).toContain(SCHEDULE);
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Edit anyway" }));
+    await user.click(await screen.findByRole("button", { name: "Remove and edit" }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(box).toHaveTextContent("Opening hours");
+    await waitFor(() => expect(box).toHaveFocus());
+    // What the box shows is what is saved, also without another change.
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0]).not.toMatch(/<(table|td|img|code)/);
+    await user.click(screen.getByRole("button", { name: "Bulleted list" }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("<ul>"));
+  });
+
+  it("appears when a template with a table is chosen, and the editor returns with plain text", async () => {
+    function Choose() {
+      const [value, setValue] = useState("<p>Hello</p>");
+      return (
+        <LocaleContext.Provider value="en">
+          <RichTextEditor value={value} onChange={setValue} aria-label="Message" />
+          <button onClick={() => setValue(SCHEDULE)}>schedule</button>
+          <button onClick={() => setValue("<p>Plain</p>")}>plain</button>
+        </LocaleContext.Provider>
+      );
+    }
+    render(<Choose />);
+    const user = userEvent.setup();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveTextContent("Hello");
+    await user.click(screen.getByText("schedule"));
+    expect(preview()).toContain(SCHEDULE);
+    expect(screen.queryByRole("textbox", { name: "Message" })).not.toBeInTheDocument();
+    await user.click(screen.getByText("plain"));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveTextContent("Plain"));
+  });
+
+  it("is not suspected in text the editor wrote itself", () => {
+    const own =
+      '<h2>Title</h2><p>One<br><strong>two</strong> <em>a</em> <u>b</u> <s>c</s> <a href="https://example.org">d</a></p>' +
+      '<ol start="3"><li><p>x</p></li></ol><ul><li><p>y</p></li></ul><blockquote><p>z</p></blockquote><hr><p>1 &lt; 2</p>';
+    render(<Controlled initial={own} />);
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit anyway" })).not.toBeInTheDocument();
+  });
+});
+
 describe("RichTextEditor", () => {
   it("shows the value in an accessible text box with a formatting toolbar", () => {
     render(<Controlled initial="<p>Hello <strong>world</strong></p>" />);

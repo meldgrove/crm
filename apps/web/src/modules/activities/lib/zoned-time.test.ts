@@ -16,6 +16,7 @@ describe("zoned wall times", () => {
     expect(toZonedInput(new Date("2026-07-15T13:30:00Z"), "America/New_York")).toBe("2026-07-15T09:30");
     expect(toZonedInput(new Date("2026-03-01T00:15:00Z"), "UTC")).toBe("2026-03-01T00:15");
     expect(fromZonedInput("not a date", "UTC")).toBeNull();
+    expect(fromZonedInput("0026-07-15T09:30", "UTC")).toBeNull();
   });
 
   it("finds the calendar day in the zone", () => {

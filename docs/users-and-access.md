@@ -121,6 +121,11 @@ and are renewed while people use the CRM.
 - Changing the password can sign out the other browsers (checked by
   default). Resetting a forgotten password signs out everywhere.
 
+When a session ends while someone has unsaved text on the page, the page
+stays and asks them to sign in again in a new tab. If somebody else signs in
+there, or the person chooses **Leave without saving**, the page is cleared.
+Unsaved text is never stored in the browser.
+
 ## Personal Hub connections
 
 With [Hub connections](hub.md) enabled, each person can approve contact lookup

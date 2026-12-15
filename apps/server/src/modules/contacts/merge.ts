@@ -198,7 +198,13 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       const fill = !isArchived && isEmpty(target.customFields[key]) && !isEmpty(fromSource);
       if (fill || taken.has(`custom.${key}`)) selected[key] = fromSource ?? null;
     }
-    const custom = applyCustomValues(definitions, selected, target.customFields, "update");
+    const custom = applyCustomValues(
+      definitions,
+      selected,
+      target.customFields,
+      "update",
+      source.customFields,
+    );
     const changes = { ...diff(target, values), ...custom.changes };
     values.customFields = custom.values;
     await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));

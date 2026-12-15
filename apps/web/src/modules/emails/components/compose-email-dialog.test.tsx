@@ -136,7 +136,73 @@ describe("ComposeEmailDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Write email" });
     const user = userEvent.setup();
     await user.type(within(dialog).getByLabelText("To"), "not an address{Enter}");
-    expect(within(dialog).getByText("Enter a valid email address")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Enter a valid email address")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("sends only with the Send button, not with Enter in a field", async () => {
+    const calls = stubApi({
+      ...baseRoutes(),
+      "POST /emails/send": () => ({
+        id: "00000000-0000-4000-8000-0000000000f1",
+        status: "queued",
+        recipients: [],
+      }),
+    });
+    const onSent = vi.fn();
+    renderWithApp(
+      <ComposeEmailDialog
+        open
+        onOpenChange={() => undefined}
+        onSent={onSent}
+        options={{ subject: "Draft", bodyHtml: "<p>Hello</p>" }}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Write email" });
+    const user = userEvent.setup();
+    const sent = () => calls.filter((call) => call.path === "/emails/send").length;
+    await user.type(within(dialog).getByLabelText("To"), "grace@example.net{Enter}{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove grace@example.net" })).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Subject"), "{Enter}");
+    expect(sent()).toBe(0);
+
+    within(dialog).getByRole("button", { name: "Send" }).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(sent()).toBe(1);
+  });
+
+  it("takes only a suggestion that belongs to the text now typed", async () => {
+    const people = [
+      { contactId: CONTACT, name: "Anna Alt", email: "anna@example.org" },
+      { contactId: "00000000-0000-4000-8000-0000000000c2", name: "Annemarie", email: "am@example.org" },
+    ];
+    stubApi({
+      ...baseRoutes(),
+      "GET /emails/recipients": ({ url }) => ({
+        items: people
+          .filter((person) => person.name.toLowerCase().includes(url.searchParams.get("q") ?? ""))
+          .map((person) => ({ ...person, emailStatus: "active", suppressed: null })),
+        address: null,
+      }),
+    });
+    renderWithApp(<ComposeEmailDialog open onOpenChange={() => undefined} />);
+    const dialog = await screen.findByRole("dialog", { name: "Write email" });
+    const user = userEvent.setup();
+    const to = within(dialog).getByLabelText("To");
+    await user.type(to, "ann");
+    expect(await within(dialog).findByRole("option", { name: /Anna Alt/ })).toBeInTheDocument();
+
+    await user.type(to, "emarie{Enter}");
+    expect(within(dialog).queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: /Anna Alt/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Enter a valid email address")).not.toBeInTheDocument();
+
+    await within(dialog).findByRole("option", { name: /Annemarie/ });
+    await user.type(to, "{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove Annemarie" })).toBeInTheDocument();
+
+    await user.type(to, "grace@example.net{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove grace@example.net" })).toBeInTheDocument();
   });
 });

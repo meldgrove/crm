@@ -17,6 +17,7 @@ import type { FieldDescriptor, FieldKind, RecordListQuery } from "@crm/shared/ap
 import type { SavedView } from "@crm/shared/api/views";
 import type { SearchType } from "@crm/shared/api/search";
 import { isCalendarDate } from "@crm/shared/custom-fields";
+import { hasFullYear } from "@crm/shared/dates";
 import { ApiError, apiUrl } from "@/lib/api";
 
 /**
@@ -27,9 +28,24 @@ import { ApiError, apiUrl } from "@/lib/api";
 
 // ── Query keys ──────────────────────────────────────────────────────────
 
-/** Keep a cached editor mounted on a transient refetch failure, but honor lost access. */
+/**
+ * Keep a cached editor mounted on a transient refetch failure, but honor lost
+ * access. An ended session (401) is handled for the whole app, see `lib/unsaved.ts`.
+ */
 export function recordUnavailable(error: unknown) {
-  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+  return error instanceof ApiError && [403, 404].includes(error.status);
+}
+
+/**
+ * Whether an error page has to replace the content: nothing was loaded yet, or
+ * the record is gone or no longer readable. A failed background read (a
+ * restart, no network after waking up) keeps the content, as an editor with
+ * unsaved text may be open in it.
+ */
+export function loadFailed<Query extends { data: unknown; error: unknown }>(
+  query: Query,
+): query is Query & { data: undefined } {
+  return query.data === undefined || recordUnavailable(query.error);
 }
 
 /** Query keys of record data. Lists and details start with the module path (`contacts`). */
@@ -277,13 +293,15 @@ function filledScalar(value: unknown): value is string | number {
   return typeof value === "string" && value.trim() !== "";
 }
 
+/** Inputs report numbers; text comes from saved filters and links, written as the API expects it. */
 function asNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string" && value.trim() !== "") {
-    const number = Number(value.trim().replace(/^(-?\d+),(\d+)$/, "$1.$2"));
-    return Number.isFinite(number) ? number : undefined;
-  }
-  return undefined;
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) ? number : undefined;
+}
+
+/** A whole date; a two-digit year ("0026") is still being typed. */
+function isEnteredDate(value: unknown): value is string {
+  return typeof value === "string" && isCalendarDate(value) && hasFullYear(value);
 }
 
 function stringsOf(value: unknown): string[] {
@@ -332,14 +350,12 @@ export function completeRule(rule: FilterRule, kind: FieldKind): FilterRule | nu
       return from === undefined || to === undefined ? null : { field, operator, value: [from, to] };
     }
     case "date": {
-      return typeof value === "string" && isCalendarDate(value) ? { field, operator, value } : null;
+      return isEnteredDate(value) ? { field, operator, value } : null;
     }
     case "date_range": {
       if (!Array.isArray(value) || value.length !== 2) return null;
       const [from, to] = value;
-      return typeof from === "string" && typeof to === "string" && isCalendarDate(from) && isCalendarDate(to)
-        ? { field, operator, value: [from, to] }
-        : null;
+      return isEnteredDate(from) && isEnteredDate(to) ? { field, operator, value: [from, to] } : null;
     }
     case "actor": {
       const parsed = actorFilterValueSchema.safeParse(value);
@@ -373,6 +389,18 @@ export function cleanFilter(
     if (rules.length) groups.push({ connector: group.connector, rules });
   }
   return { connector: state.connector, groups };
+}
+
+/**
+ * Whether `cleanFilter` would drop a rule. Fine for a list, whose filter only
+ * narrows the view; where a filter decides who belongs to a segment or gets a
+ * mailing, a dropped rule would let in more people than the screen says.
+ */
+export function hasUnfinishedRule(
+  state: FilterState,
+  fields: Pick<FieldDescriptor, "key" | "kind">[],
+): boolean {
+  return ruleCount(cleanFilter(state, fields)) < ruleCount(state);
 }
 
 export { EMPTY_FILTER, ruleCount };
@@ -638,7 +666,7 @@ export function isoToZonedInput(iso: string | null | undefined, timeZone: string
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const p = zonedParts(date, timeZone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+  return `${String(p.year).padStart(4, "0")}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /**

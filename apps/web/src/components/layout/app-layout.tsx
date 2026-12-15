@@ -11,6 +11,8 @@ import { authClient } from "@/lib/auth-client";
 import { submitLogout, verifyIdentity } from "@/lib/iam";
 import { toast } from "sonner";
 import { queryClient } from "@/lib/query";
+import { mayLeave } from "@/lib/unsaved";
+import { UnsavedGuard } from "@/components/unsaved-guard";
 import { LocaleContext, useT } from "@/i18n";
 import { breadcrumbsFor, NAVIGATION, navMessages, recordOf, type NavKey } from "@/app/navigation";
 import { useRecordName } from "@/app/record-names";
@@ -93,6 +95,7 @@ function Frame() {
   }, [tAccount]);
 
   const signOut = async () => {
+    if (!(await mayLeave())) return;
     const result = await authClient.signOut({ disableRedirect: true });
     queryClient.clear();
     if (result.data?.url) submitLogout(result.data.url);
@@ -124,6 +127,7 @@ function Frame() {
     >
       <Outlet />
       <TwoFactorRequirement />
+      <UnsavedGuard />
     </AppFrame>
   );
 }

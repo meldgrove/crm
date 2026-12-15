@@ -22,6 +22,7 @@ import { useT } from "@/i18n";
 import {
   EMPTY_FILTER,
   cleanFilter,
+  completeRule,
   newRule,
   operatorsForKind,
   ruleCount,
@@ -29,7 +30,7 @@ import {
   withOperator,
 } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
-import { NumberInput } from "./field-input";
+import { DateInput, NumberInput } from "./field-input";
 import { MultiOptionSelect, SingleOptionSelect } from "./option-select";
 import { Chips, PrincipalMultiPicker, RecordMultiPicker } from "./pickers";
 import { TagInput } from "./tag-input";
@@ -222,55 +223,57 @@ function RuleValue({
     case "days":
       return (
         <div className="flex items-center gap-2">
-          <NumberInput
-            aria-label={label}
-            className="w-24"
-            value={numberOf(rule.value)}
-            onChange={(value) => set(value ?? "")}
-          />
+          <div className="w-24">
+            <NumberInput
+              aria-label={label}
+              value={numberOf(rule.value)}
+              onChange={(value) => set(value ?? "")}
+            />
+          </div>
           <span className="text-muted-foreground text-sm">{t("days")}</span>
         </div>
       );
     case "number_range":
       return (
-        <div className="flex items-center gap-2">
-          <NumberInput
-            aria-label={t("from")}
-            placeholder={t("from")}
-            value={numberOf(pair[0])}
-            onChange={(value) => set([value ?? "", pair[1]])}
-          />
-          <NumberInput
-            aria-label={t("to")}
-            placeholder={t("to")}
-            value={numberOf(pair[1])}
-            onChange={(value) => set([pair[0], value ?? ""])}
-          />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <NumberInput
+              aria-label={t("from")}
+              placeholder={t("from")}
+              value={numberOf(pair[0])}
+              onChange={(value) => set([value ?? "", pair[1]])}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <NumberInput
+              aria-label={t("to")}
+              placeholder={t("to")}
+              value={numberOf(pair[1])}
+              onChange={(value) => set([pair[0], value ?? ""])}
+            />
+          </div>
         </div>
       );
     case "date":
       return (
-        <Input
-          type="date"
+        <DateInput
           aria-label={label}
           value={typeof rule.value === "string" ? rule.value : ""}
-          onChange={(event) => set(event.target.value)}
+          onChange={set}
         />
       );
     case "date_range":
       return (
         <div className="flex items-center gap-2">
-          <Input
-            type="date"
+          <DateInput
             aria-label={t("from")}
             value={String(pair[0] ?? "")}
-            onChange={(event) => set([event.target.value, pair[1]])}
+            onChange={(from) => set([from, pair[1]])}
           />
-          <Input
-            type="date"
+          <DateInput
             aria-label={t("to")}
             value={String(pair[1] ?? "")}
-            onChange={(event) => set([pair[0], event.target.value])}
+            onChange={(to) => set([pair[0], to])}
           />
         </div>
       );
@@ -330,12 +333,14 @@ function RuleRow({
   rule,
   index,
   fields,
+  markUnfinished,
   onChange,
   onRemove,
 }: {
   rule: FilterRule;
   index: number;
   fields: FieldDescriptor[];
+  markUnfinished?: boolean;
   onChange: (rule: FilterRule) => void;
   onRemove: () => void;
 }) {
@@ -344,6 +349,7 @@ function RuleRow({
   const core = fields.filter((candidate) => candidate.source === "core");
   const custom = fields.filter((candidate) => candidate.source === "custom");
   const operators = field ? operatorsForKind(field.kind) : [];
+  const unfinished = markUnfinished && field && !completeRule(rule, field.kind);
   const operatorList = operators.includes(rule.operator) ? operators : [rule.operator, ...operators];
 
   return (
@@ -401,6 +407,9 @@ function RuleRow({
           </Select>
           <div className="min-w-0 flex-1 sm:min-w-48">
             <RuleValue field={field} rule={rule} onChange={onChange} />
+            {unfinished ? (
+              <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">{t("unfinishedCondition")}</p>
+            ) : null}
           </div>
         </>
       ) : (
@@ -426,6 +435,8 @@ export type FilterBuilderProps = {
   /** The draft: may hold incomplete rules (see `cleanFilter`). */
   value: FilterState;
   onChange: (value: FilterState) => void;
+  /** Marks incomplete rules, where they must not be left out without a word. */
+  markUnfinished?: boolean;
 };
 
 /**
@@ -433,7 +444,7 @@ export type FilterBuilderProps = {
  * the groups joined with And/Or. Operators and value inputs follow the field
  * kind (relative dates, option pickers with archived options, people, records).
  */
-export function FilterBuilder({ fields, value, onChange }: FilterBuilderProps) {
+export function FilterBuilder({ fields, value, onChange, markUnfinished }: FilterBuilderProps) {
   const t = useT(recordMessages);
   const usable = filterableFields(fields);
   const first = usable[0];
@@ -491,6 +502,7 @@ export function FilterBuilder({ fields, value, onChange }: FilterBuilderProps) {
                 index={ruleIndex}
                 rule={rule}
                 fields={usable}
+                markUnfinished={markUnfinished}
                 onChange={(next) =>
                   setGroup(groupIndex, {
                     ...group,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDaySchema } from "../dates";
 import { recordMetaSchema, refSchema } from "./records";
 
 const optionalText = (max = 500) => z.string().trim().max(max).nullable().optional();
@@ -63,7 +64,7 @@ const contactFields = {
   website: optionalText(2000),
   linkedinUrl: optionalText(2000),
   avatarUrl: optionalText(2000),
-  birthday: z.iso.date().nullable().optional(),
+  birthday: calendarDaySchema.nullable().optional(),
   notes: optionalText(20_000),
   source: optionalText(200),
   tags: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
@@ -95,8 +96,8 @@ export const contactOrganizationInputSchema = z.object({
   organizationId: z.uuid(),
   role: optionalText(200),
   isPrimary: z.boolean().optional(),
-  startDate: z.iso.date().nullable().optional(),
-  endDate: z.iso.date().nullable().optional(),
+  startDate: calendarDaySchema.nullable().optional(),
+  endDate: calendarDaySchema.nullable().optional(),
 });
 
 export const contactOrganizationPatchSchema = contactOrganizationInputSchema

@@ -32,6 +32,7 @@ import { ShareDialog } from "@/components/records/share-dialog";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { useDeleteForm, useForm, useFormAction } from "./api";
 import { messages } from "./messages";
@@ -81,7 +82,7 @@ function FormHeader({ form, canWrite }: { form: Form; canWrite: boolean }) {
       throw error;
     }
     toast.success(t("deleted"));
-    await navigate({ to: "/forms" });
+    await navigate({ to: "/forms", ignoreBlocker: true });
   };
 
   return (
@@ -212,7 +213,7 @@ function FormPage() {
       </Page>
     );
   }
-  if (form.isError) {
+  if (loadFailed(form)) {
     return (
       <Page>
         <ErrorState error={form.error} onRetry={() => void form.refetch()} />
@@ -246,12 +247,12 @@ function FormPage() {
             <TabsTrigger value="share">{t("tab_share")}</TabsTrigger>
           </TabsList>
         </div>
-        {/* Build and Settings stay mounted, so unsaved edits survive switching tabs. */}
+        {/* Build and Settings stay mounted, so unsaved edits survive switching tabs; not to another form. */}
         <TabsContent value="build" forceMount hidden={tab !== "build"} className="mt-4">
-          <BuildTab form={data} canWrite={canWrite} />
+          <BuildTab key={data.id} form={data} canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="settings" forceMount hidden={tab !== "settings"} className="mt-4">
-          <SettingsTab form={data} canWrite={canWrite} />
+          <SettingsTab key={data.id} form={data} canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="submissions" className="mt-4">
           <SubmissionsTab

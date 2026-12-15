@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OrganizationContact, OrganizationContactList } from "@crm/shared/api/organizations";
 import { renderWithApp, stubApi } from "@/components/records/test-utils";
@@ -186,8 +186,6 @@ describe("OrganizationContacts", () => {
     expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({
       role: "Chair",
       isPrimary: true,
-      startDate: null,
-      endDate: null,
     });
     const ada = (await screen.findByText("Chair")).closest("li")!;
     expect(within(ada).getByText("Primary organization")).toBeInTheDocument();
@@ -199,6 +197,27 @@ describe("OrganizationContacts", () => {
     await user.click(within(confirm).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByRole("link", { name: "Ben Example" })).not.toBeInTheDocument());
     expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+  });
+
+  it("refuses a two-digit year but saves the role of a link that holds one", async () => {
+    const ada = link(ADA, "Ada Example", { startDate: "0024-03-01" });
+    const calls = stubApi({
+      [`GET /organizations/${ORG}/contacts`]: () => list([ada]),
+      [`PATCH /organizations/${ORG}/contacts/${ada.linkId}`]: () => ada,
+    });
+    const patches = () => calls.filter((call) => call.method === "PATCH").map((call) => call.body);
+    renderWithApp(<OrganizationContacts organizationId={ORG} canWrite />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit link to Ada Example" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    fireEvent.change(dialog.getByLabelText("End"), { target: { value: "0026-12-31" } });
+    await userEvent.type(dialog.getByLabelText("Role"), "Chair");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByText("Enter the year with four digits")).toBeInTheDocument();
+    expect(patches()).toEqual([]);
+
+    fireEvent.change(dialog.getByLabelText("End"), { target: { value: "" } });
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patches()).toEqual([{ role: "Chair", isPrimary: false }]));
   });
 });
 

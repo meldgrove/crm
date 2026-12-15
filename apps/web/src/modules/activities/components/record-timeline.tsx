@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
+import { loadFailed } from "@/lib/records";
 import { messages } from "../messages";
 import { useTimeline } from "../api";
 import { zonedDay } from "../lib/zoned-time";
@@ -72,7 +73,10 @@ export function RecordTimeline(props: RecordTimelineProps) {
       <h2 id={headingId} className="sr-only">
         {t("timeline")}
       </h2>
-      {canWrite ? <ActivityComposer entityType={entityType} entityId={entityId} /> : null}
+      {/* The page stays mounted when only the record changes: a note belongs to one record. */}
+      {canWrite ? (
+        <ActivityComposer key={`${entityType}:${entityId}`} entityType={entityType} entityId={entityId} />
+      ) : null}
       {canWrite && entityType === "contact" ? <MeetingComposer key={entityId} contactId={entityId} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +111,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
 
       {query.isPending ? (
         <LoadingState />
-      ) : query.isError ? (
+      ) : loadFailed(query) ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : groups.length === 0 ? (
         <EmptyState

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { ApiError } from "@/lib/api";
 import { InlineField } from "./inline-field";
-import { field, renderWithApp } from "./test-utils";
+import { field, renderWithApp, unfinishedDate } from "./test-utils";
 
 const email = field({ key: "email", kind: "email", label: "Email" });
+const birthday = field({ key: "birthday", kind: "date", label: "Birthday" });
 
 afterEach(() => cleanup());
 
@@ -235,5 +236,57 @@ describe("InlineField", () => {
     );
     expect(await screen.findByLabelText("You can't edit Email")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit Email/ })).not.toBeInTheDocument();
+  });
+
+  it("saves an amount as the person writes it and keeps the editor for an unclear one", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderWithApp(
+      <Editable
+        descriptor={field({ key: "amount", kind: "currency", label: "Amount" })}
+        initial={null}
+        onSave={onSave}
+      />,
+      { preferences: { numberFormat: "1.234,56" } },
+    );
+    await user.click(await screen.findByRole("button", { name: /^Edit Amount/ }));
+    const input = screen.getByRole("textbox", { name: "Edit Amount" });
+    await user.type(input, "12,500.00{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number in your number format");
+    expect(onSave).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.type(input, "12.500{Enter}");
+    expect(onSave).toHaveBeenCalledWith(12500);
+  });
+
+  it("never reads an unfinished date as cleared", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderWithApp(<Editable descriptor={birthday} initial="1985-05-01" onSave={onSave} />);
+    await user.click(await screen.findByRole("button", { name: /^Edit Birthday/ }));
+    const input = screen.getByLabelText<HTMLInputElement>("Edit Birthday");
+    // The browser empties the value while a part of the date is missing.
+    unfinishedDate(input);
+    fireEvent.blur(input);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Complete the date or clear it");
+    expect(onSave).not.toHaveBeenCalled();
+
+    unfinishedDate(input, false);
+    fireEvent.blur(input);
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(null));
+  });
+
+  it("refuses a two-digit year, but lets go of an old one that was not changed", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderWithApp(<Editable descriptor={birthday} initial="0085-05-01" onSave={onSave} />);
+    await user.click(await screen.findByRole("button", { name: /^Edit Birthday/ }));
+    fireEvent.blur(screen.getByLabelText("Edit Birthday"));
+    await user.click(await screen.findByRole("button", { name: /^Edit Birthday/ }));
+    const input = screen.getByLabelText("Edit Birthday");
+    fireEvent.change(input, { target: { value: "0086-05-01" } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter the year with four digits");
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

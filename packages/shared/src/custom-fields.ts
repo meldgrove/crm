@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasFullYear, YEAR_MESSAGE } from "./dates";
 import { CUSTOM_FIELD_ENTITIES } from "./entities";
 
 /** Custom field types. Form questions have their own list. */
@@ -107,8 +108,9 @@ export function isCalendarDate(value: string): boolean {
 
 /**
  * Validates and normalizes one value for a definition. Returns the value to
- * store (`null` clears it) or an error message. Archived options the record
- * already held may be kept (`previous`), but not newly chosen.
+ * store (`null` clears it) or an error message. Archived options and dates
+ * with a short year that the record already held may be kept (`previous`),
+ * but not newly entered.
  */
 export function normalizeFieldValue(
   definition: Pick<CustomFieldDefinition, "type" | "options" | "validation" | "isRequired" | "label">,
@@ -179,6 +181,7 @@ export function normalizeFieldValue(
       if (typeof input !== "string" || !isCalendarDate(input)) {
         return { ok: false, message: "Enter a date as YYYY-MM-DD" };
       }
+      if (!hasFullYear(input) && input !== previous) return { ok: false, message: YEAR_MESSAGE };
       return { ok: true, value: input };
     }
     case "datetime": {
@@ -191,7 +194,9 @@ export function normalizeFieldValue(
       ) {
         return { ok: false, message: "Enter a date and time with a time zone offset" };
       }
-      return { ok: true, value: new Date(input).toISOString() };
+      const value = new Date(input).toISOString();
+      if (!hasFullYear(value) && value !== previous) return { ok: false, message: YEAR_MESSAGE };
+      return { ok: true, value };
     }
     case "boolean": {
       if (typeof input === "boolean") return { ok: true, value: input };

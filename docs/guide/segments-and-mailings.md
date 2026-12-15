@@ -21,7 +21,9 @@ Open **Segments → New segment** and choose a type:
 
 Conditions use the same filter builder as the contact list: groups of
 conditions joined with **And** or **Or**. While you edit, the segment shows how
-many contacts you can read match, and the first few names.
+many contacts you can read match, and the first few names. A condition without
+a value is marked; the segment can be saved once it is complete or removed. A
+dynamic segment without any condition holds all contacts.
 
 On a segment's page:
 
@@ -63,7 +65,10 @@ or higher write mailings; sending and scheduling needs the **manager** role.
   account of the mailing's team, otherwise the organization's.
 - **Subject** and **Message**, with **merge fields** from the insert menu
   (see [Merge fields](../email.md#merge-fields)): `{{contact.firstName}}`,
-  `{{organization.name}}`, `{{sender.name}}` and so on.
+  `{{organization.name}}`, `{{sender.name}}` and so on. A text written through
+  the API can have tables, images or code, which the editor can't keep. It is
+  shown as a preview and stays as it is; **Edit anyway** names what is removed
+  before you go on. Templates and emails work the same way.
 - **Tracking** (both off by default):
   - **Count opens** adds an invisible image. Many mail programs block images,
     so the number of opens is a lower bound.
@@ -71,6 +76,11 @@ or higher write mailings; sending and scheduling needs the **manager** role.
     on to their address.
 
 **Next** saves the draft. Until it is sent, a draft can be changed freely.
+
+Several people can work on a shared draft, one after the other. An open page
+takes over what others save as long as nothing is edited on it. If somebody
+else saves while you edit, your text stays on the page and can't overwrite
+the newer draft: **Reload** loads the newer draft and discards your changes.
 
 ### 2. Audience
 
@@ -90,7 +100,9 @@ left out; how many is not shown. It warns about:
 - contacts **without an email address**;
 - contacts that **share an address**: the address gets one message.
 
-You can't continue without at least one recipient.
+You can't continue without at least one recipient. An audience that is not
+complete, for example **Segment** without a chosen segment or a condition
+without a value, is not saved; the app says so.
 
 ### 3. Review
 
@@ -101,7 +113,9 @@ You can't continue without at least one recipient.
   and its unsubscribe link does nothing.
 - **Send now** or **Schedule** (managers): a scheduled mailing starts within a
   minute of its time. Who receives it is decided then, not when you schedule
-  it. **Cancel schedule** turns it back into a draft.
+  it. **Cancel schedule** turns it back into a draft. If somebody changed the
+  mailing after this page showed it, nothing is sent: check the newer version
+  and send it then.
 
 A scheduled mailing starts with the rights of the person who scheduled it, so
 the CRM checks these rights again when it is due:

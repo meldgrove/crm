@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Locale } from "@crm/shared/locales";
+import { numberText, parseNumber, PUBLIC_NUMBER_FORMAT } from "@crm/shared/numbers";
 import { publicT, type PublicT } from "./i18n";
 import type { Brand } from "./layout";
 import { HONEYPOT_FIELD } from "./intake";
@@ -82,7 +83,8 @@ const emailSchema = z.email();
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const LINE_BREAKS = /[\r\n\t]+/g;
-const NUMBER = /^-?\d{1,15}(?:[.,]\d{1,10})?$/;
+/** One sign before three digits, the last one a zero that a decimal number does not need. */
+const TWO_READINGS = /^[-−]?[1-9]\d{0,2}[.,]\d{2}0$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PHONE = /^\+?[0-9 ()./-]+$/;
 
@@ -114,6 +116,7 @@ function maxLengthOf(field: PublicFieldDescriptor): number {
 function parseField(
   field: PublicFieldDescriptor,
   raw: string[],
+  locale: Locale,
   t: PublicT,
 ): { value: PublicFieldValue; submitted: PublicFieldValue; error?: string } {
   const options = field.options ?? [];
@@ -165,13 +168,29 @@ function parseField(
         : { value: null, submitted: text, error: t("errorPhone") };
     }
     case "number": {
-      if (!NUMBER.test(text)) return { value: null, submitted: text, error: t("errorNumber") };
-      const number = Number(text.replace(",", "."));
+      const format = PUBLIC_NUMBER_FORMAT[locale];
+      const number = parseNumber(text, format);
+      // Beyond 15 digits a number would not be stored as it was typed.
+      if (number === null || Number.isNaN(number) || Math.abs(number) >= 1e15) {
+        return { value: null, submitted: text, error: t("errorNumber") };
+      }
+      // "1.500" on an English page: 1.5 as it is written there, 1500 to many. The page can't show how
+      // it reads a number, so it asks; the shorter way to write it is clear.
+      if (TWO_READINGS.test(text) && Math.abs(number) < 1000) {
+        const large = numberText(Math.round(number * 1000), format);
+        return {
+          value: null,
+          submitted: text,
+          error: t("errorNumberUnclear", { large, small: numberText(number, format) }),
+        };
+      }
       if (field.min !== undefined && number < field.min) {
-        return { value: null, submitted: text, error: t("errorNumberMin", { min: field.min }) };
+        const min = numberText(field.min, format);
+        return { value: null, submitted: text, error: t("errorNumberMin", { min }) };
       }
       if (field.max !== undefined && number > field.max) {
-        return { value: null, submitted: text, error: t("errorNumberMax", { max: field.max }) };
+        const max = numberText(field.max, format);
+        return { value: null, submitted: text, error: t("errorNumberMax", { max }) };
       }
       return { value: number, submitted: text };
     }
@@ -191,8 +210,9 @@ function parseField(
 
 /**
  * Reads and validates the descriptors' values from a form body: required
- * fields, email and phone format, number ranges, dates, option membership,
- * length limits and checked consent. Unknown names in the body are ignored.
+ * fields, email and phone format, numbers as the page language writes them,
+ * number ranges, dates, option membership, length limits and checked consent.
+ * Unknown names in the body are ignored.
  */
 export function parsePublicFields(
   descriptors: readonly PublicFieldDescriptor[],
@@ -204,7 +224,7 @@ export function parsePublicFields(
   const submitted: PublicFieldValues = {};
   const errors: Record<string, string> = {};
   for (const field of descriptors) {
-    const result = parseField(field, readAll(input, field.name), t);
+    const result = parseField(field, readAll(input, field.name), locale, t);
     values[field.name] = result.value;
     submitted[field.name] = result.submitted;
     if (result.error) errors[field.name] = result.error;
@@ -236,11 +256,12 @@ function isOn(value: PublicFieldValue | undefined): boolean {
   return false;
 }
 
+// Numbers use a text field: a number field of the browser turns "1.500" into 1.5
+// and changes while scrolling.
 const INPUT_TYPES: Partial<Record<PublicFieldType, string>> = {
   text: "text",
   email: "email",
   phone: "tel",
-  number: "number",
   date: "date",
 };
 const AUTOCOMPLETE: Partial<Record<PublicFieldType, string>> = { email: "email", phone: "tel" };
@@ -392,12 +413,13 @@ export function PublicField(props: {
         type={INPUT_TYPES[field.type] ?? "text"}
         id={id}
         name={field.name}
-        value={textOf(props.value)}
+        value={
+          typeof props.value === "number"
+            ? numberText(props.value, PUBLIC_NUMBER_FORMAT[props.locale])
+            : textOf(props.value)
+        }
         required={field.required}
-        maxlength={field.type === "number" || field.type === "date" ? undefined : maxLengthOf(field)}
-        min={field.type === "number" ? field.min : undefined}
-        max={field.type === "number" ? field.max : undefined}
-        step={field.type === "number" ? "any" : undefined}
+        maxlength={field.type === "date" ? undefined : maxLengthOf(field)}
         inputmode={field.type === "number" ? "decimal" : undefined}
         autocomplete={field.autocomplete ?? AUTOCOMPLETE[field.type]}
         aria-invalid={invalid}

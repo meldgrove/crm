@@ -44,6 +44,7 @@ import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { useDeleteTemplate, usePreview, useSaveTemplate, useTemplateCategories, useTemplates } from "../api";
 import { messages } from "../messages";
 import { EmailFrame } from "../components/email-frame";
@@ -74,6 +75,13 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
   const [tab, setTab] = useState("write");
   const [previewFor, setPreviewFor] = useState<Recipient[]>([]);
   const [preview, setPreview] = useState<EmailPreview | null>(null);
+  useUnsavedChanges(
+    name !== (editing?.name ?? "") ||
+      category !== (editing?.category ?? "") ||
+      teamId !== (editing?.team?.id ?? "none") ||
+      subject !== (editing?.subject ?? "") ||
+      bodyHtml !== (editing?.bodyHtml ?? ""),
+  );
   const contactId = previewFor.find((recipient) => recipient.contactId)?.contactId ?? null;
 
   const loadPreview = async () => {

@@ -7,6 +7,7 @@ import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { RecordPicker } from "@/components/records/pickers";
 import type { Ref } from "@/lib/records";
 import { ApiError } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { useT } from "@/i18n";
 import { messages } from "./messages";
 import { useDecision, useQueue, useReopen } from "./api";
@@ -89,7 +90,7 @@ export function Review({ occurrenceId }: { occurrenceId: string }) {
   const [after, setAfter] = useState<string>();
   const query = useQueue(occurrenceId, after);
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (loadFailed(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   return (
     <div className="grid min-w-0 gap-3">
       <h3 className="font-medium">{t("privateReview")}</h3>

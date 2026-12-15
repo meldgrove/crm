@@ -239,6 +239,7 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
       Object.fromEntries(Object.entries(source.customFields).filter(([key]) => take.has("custom." + key))),
       target.customFields,
       "update",
+      source.customFields,
     );
     const values = {
       ...Object.fromEntries(

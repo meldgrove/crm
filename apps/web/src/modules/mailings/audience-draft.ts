@@ -1,7 +1,7 @@
 import type { MailingAudienceInput, MailingAudienceKind } from "@crm/shared/api/mailings";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { EMPTY_FILTER, ruleCount, type FilterState } from "@crm/shared/filters";
-import { cleanFilter } from "@/lib/records";
+import { cleanFilter, hasUnfinishedRule } from "@/lib/records";
 
 /**
  * The audience while it is being edited: every kind keeps its own input, so
@@ -25,6 +25,15 @@ export function draftFromAudience(audience: MailingAudienceInput | null): Audien
 }
 
 export function audienceFromDraft(
+  draft: AudienceDraft,
+  fields: Pick<FieldDescriptor, "key" | "kind">[],
+): MailingAudienceInput | null {
+  if (draft.kind === "filter" && hasUnfinishedRule(draft.filters, fields)) return null;
+  return countedAudience(draft, fields);
+}
+
+/** The audience for the live count, which leaves out conditions that are not complete yet. */
+export function countedAudience(
   draft: AudienceDraft,
   fields: Pick<FieldDescriptor, "key" | "kind">[],
 ): MailingAudienceInput | null {

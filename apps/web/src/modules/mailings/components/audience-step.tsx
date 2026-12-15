@@ -181,6 +181,7 @@ export function AudienceStep(props: {
               fields={props.fields}
               value={value.filters}
               onChange={(next) => set("filters", next)}
+              markUnfinished
             />
           </FieldSet>
         ) : null}

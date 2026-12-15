@@ -8,15 +8,19 @@ import { Input } from "@meldgrove/ui/input";
 import { Switch } from "@meldgrove/ui/switch";
 import { Field, FieldLabel, FieldError } from "@meldgrove/ui/field";
 import { ErrorState } from "@meldgrove/ui/states";
+import { DateInput, dateErrorKey } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { messages } from "./messages";
 
 type Props = FollowUpRecord & { canWrite: boolean; owner: string | null };
 
 export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props) {
   const t = useT(messages);
+  const tr = useT(recordMessages);
   const format = useFormatter();
   const id = useId();
   const client = useQueryClient();
@@ -30,6 +34,7 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
   const [draft, setDraft] = useState<
     (NonNullable<SaveFollowUp["value"]> & { revision: string | null }) | null
   >(null);
+  const [dateError, setDateError] = useState<ReturnType<typeof dateErrorKey>>(null);
   const save = useMutation({
     mutationFn: (input: SaveFollowUp) => api.put(path, input),
     onSuccess: (_, input) => {
@@ -44,7 +49,7 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
     },
   });
   if (query.isPending) return null;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (loadFailed(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const item = query.data.followUp;
   if (!canWrite && !item) return null;
   const fields = save.error instanceof ApiError ? save.error.fields : undefined;
@@ -56,6 +61,9 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
         onSubmit={(event) => {
           event.preventDefault();
           if (changed) return;
+          const problem = dateErrorKey(draft.dueDate);
+          setDateError(problem);
+          if (problem) return;
           const { revision, ...value } = draft;
           save.mutate({ revision, value });
         }}
@@ -74,14 +82,13 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
           </Field>
           <Field>
             <FieldLabel htmlFor={id + "-date"}>{t("due")}</FieldLabel>
-            <Input
+            <DateInput
               id={id + "-date"}
-              type="date"
               required
               value={draft.dueDate}
-              onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
+              onChange={(dueDate) => setDraft({ ...draft, dueDate })}
             />
-            <FieldError>{fields?.["value.dueDate"]?.[0]}</FieldError>
+            <FieldError>{dateError ? tr(dateError) : fields?.["value.dueDate"]?.[0]}</FieldError>
           </Field>
         </div>
         <p className="text-muted-foreground text-sm">{t("owner", { name: owner })}</p>
@@ -129,6 +136,7 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
             disabled={save.isPending}
             onClick={() => {
               save.reset();
+              setDateError(null);
               setDraft(item ?? { revision: null, action: "", dueDate: "", remind: false });
             }}
           >

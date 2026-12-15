@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { FieldDescriptor } from "@crm/shared/api/records";
@@ -56,11 +56,15 @@ export function testMe(role: Role = "member"): Me {
 }
 
 /** Renders inside a memory router and a query client that knows the signed-in person. */
-export function renderWithApp(ui: ReactNode, options: { role?: Role } = {}) {
+export function renderWithApp(
+  ui: ReactNode,
+  options: { role?: Role; preferences?: Partial<Me["preferences"]> } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData(["me"], testMe(options.role));
+  const me = testMe(options.role);
+  queryClient.setQueryData(["me"], { ...me, preferences: { ...me.preferences, ...options.preferences } });
   const root = createRootRoute({ component: () => <>{ui}</> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   const result = render(
@@ -109,6 +113,13 @@ export function stubApi(routes: Record<string, (call: ApiCall) => unknown>): Api
     }),
   );
   return calls;
+}
+
+/** Leaves a date field as browsers do while a part of the date is missing (jsdom has no such state). */
+export function unfinishedDate(input: HTMLElement, unfinished = true) {
+  Object.defineProperty(input, "validity", { configurable: true, value: { badInput: unfinished } });
+  if (unfinished) fireEvent.change(input, { target: { value: "" } });
+  fireEvent.keyUp(input, { key: "Backspace" });
 }
 
 /** A field descriptor with sensible defaults. */

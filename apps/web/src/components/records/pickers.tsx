@@ -111,7 +111,8 @@ function SearchCombobox(
             ) : (
               <CommandEmpty>{props.hint ?? tc("noResults")}</CommandEmpty>
             )}
-            {props.noneLabel && props.value ? (
+            {/* Not while searching: Enter after a name must never clear the choice. */}
+            {props.noneLabel && props.value && !props.query ? (
               <CommandGroup>
                 <CommandItem value="__none__" onSelect={() => choose(null)}>
                   <X />
@@ -163,7 +164,9 @@ export function PrincipalPicker({
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query);
   const principals = usePrincipals(debounced, types);
-  const items = (principals.data ?? []).map((principal) => ({
+  // Only results of the text now typed may be chosen.
+  const searching = query !== debounced || principals.isPending;
+  const items = (searching ? [] : (principals.data ?? [])).map((principal) => ({
     id: principal.id,
     label: principal.label,
     detail: principal.detail,
@@ -180,7 +183,7 @@ export function PrincipalPicker({
       query={query}
       onQueryChange={setQuery}
       items={items}
-      loading={principals.isFetching && !principals.data}
+      loading={searching}
       searchPlaceholder={types.length === 1 && types[0] === "team" ? t("searchTeams") : t("searchPeople")}
     />
   );
@@ -204,10 +207,14 @@ export function RecordPicker({
 }: ComboboxProps & { entityType: SearchType; excludeIds?: string[] }) {
   const t = useT(recordMessages);
   const [query, setQuery] = useState("");
-  const debounced = useDebounced(query.trim());
+  const text = query.trim();
+  const debounced = useDebounced(text);
   const results = useSearchResults(debounced, [entityType], 10);
+  // Only results of the text now typed may be chosen.
+  const searching =
+    text.length >= 2 && (text !== debounced || results.isPending || results.isPlaceholderData);
   const items =
-    debounced.length >= 2
+    text.length >= 2 && !searching
       ? (results.data ?? [])
           .filter((result) => !excludeIds?.includes(result.id))
           .map((result) => ({ id: result.id, label: result.title, detail: result.subtitle }))
@@ -219,9 +226,9 @@ export function RecordPicker({
       query={query}
       onQueryChange={setQuery}
       items={items}
-      loading={results.isFetching && debounced.length >= 2 && !results.data}
+      loading={searching}
       searchPlaceholder={t("searchFor", { entities })}
-      hint={debounced.length < 2 ? t("typeMore") : undefined}
+      hint={text.length < 2 ? t("typeMore") : undefined}
     />
   );
 }

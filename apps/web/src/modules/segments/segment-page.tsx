@@ -31,7 +31,7 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
-import { cleanFilter, type Ref } from "@/lib/records";
+import { loadFailed, cleanFilter, hasUnfinishedRule, type Ref } from "@/lib/records";
 import {
   useChangeMembers,
   useDeleteSegment,
@@ -208,8 +208,10 @@ function ConditionsCard({ segment, canWrite }: { segment: SegmentDetail; canWrit
   const saved = segment.filters ?? EMPTY_FILTER;
   const [draft, setDraft] = useState<FilterState>(saved);
   useEffect(() => setDraft(segment.filters ?? EMPTY_FILTER), [segment.filters]);
-  const clean = cleanFilter(draft, catalog.data?.fields ?? []);
-  const dirty = JSON.stringify(clean) !== JSON.stringify(cleanFilter(saved, catalog.data?.fields ?? []));
+  const fields = catalog.data?.fields ?? [];
+  const clean = cleanFilter(draft, fields);
+  const unfinished = hasUnfinishedRule(draft, fields);
+  const dirty = unfinished || JSON.stringify(clean) !== JSON.stringify(cleanFilter(saved, fields));
   const save = async () => {
     try {
       await update.mutateAsync({ filters: clean });
@@ -230,11 +232,18 @@ function ConditionsCard({ segment, canWrite }: { segment: SegmentDetail; canWrit
             <ConditionsEditor value={draft} onChange={setDraft} />
             {dirty ? (
               <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-                <span className="text-muted-foreground mr-auto text-sm">{t("unsavedConditions")}</span>
+                <span className="text-muted-foreground mr-auto text-sm">
+                  {unfinished ? t("unfinishedConditions") : t("unsavedConditions")}
+                </span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(saved)}>
                   {t("resetConditions")}
                 </Button>
-                <Button type="button" size="sm" disabled={update.isPending} onClick={() => void save()}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={update.isPending || unfinished}
+                  onClick={() => void save()}
+                >
                   {update.isPending ? <Spinner /> : null}
                   {t("saveConditions")}
                 </Button>
@@ -440,7 +449,7 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
   const [dialog, setDialog] = useState<"edit" | "share" | "snapshot" | "delete" | null>(null);
 
   if (segment.isPending) return <LoadingState />;
-  if (segment.isError) {
+  if (loadFailed(segment)) {
     return (
       <Page>
         {segment.error instanceof ApiError && segment.error.status === 404 ? (

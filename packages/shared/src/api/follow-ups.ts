@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { calendarDaySchema } from "../dates";
 import { RECORD_TYPES } from "../entities";
 
 export const followUpRecord = z.object({ entityType: z.enum(RECORD_TYPES), entityId: z.uuid() });
 export type FollowUpRecord = z.infer<typeof followUpRecord>;
 
-const dueDate = z.iso.date().refine((day) => !day.startsWith("0000-"));
 const fields = z.strictObject({
   action: z
     .string()
@@ -12,11 +12,11 @@ const fields = z.strictObject({
     .min(1)
     .max(500)
     .refine((text) => !text.includes("\0")),
-  dueDate,
+  dueDate: calendarDaySchema,
   remind: z.boolean(),
 });
 
-export const followUpSchema = fields.extend({ revision: z.uuid() });
+export const followUpSchema = fields.extend({ dueDate: z.iso.date(), revision: z.uuid() });
 export type FollowUp = z.infer<typeof followUpSchema>;
 export const recordFollowUpSchema = z.object({ followUp: followUpSchema.nullable() });
 export type RecordFollowUp = z.infer<typeof recordFollowUpSchema>;
@@ -32,7 +32,7 @@ export type SaveFollowUp = z.infer<typeof saveFollowUpSchema>;
 export const changeDueSchema = z.strictObject({
   ...followUpRecord.shape,
   revision: z.uuid(),
-  dueDate: dueDate.nullable(),
+  dueDate: calendarDaySchema.nullable(),
 });
 export type ChangeDue = z.infer<typeof changeDueSchema>;
 
@@ -43,7 +43,7 @@ export const myFollowUpsSchema = z.object({
     followUpRecord.extend({
       revision: z.uuid(),
       action: z.string(),
-      dueDate,
+      dueDate: z.iso.date(),
       label: z.string(),
     }),
   ),

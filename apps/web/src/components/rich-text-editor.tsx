@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -14,9 +14,21 @@ import {
   Quote,
   Redo2,
   Strikethrough,
+  TriangleAlert,
   Underline as UnderlineIcon,
   Undo2,
 } from "lucide-react";
+import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@meldgrove/ui/alert-dialog";
 import { Button } from "@meldgrove/ui/button";
 import { Toggle } from "@meldgrove/ui/toggle";
 import { Separator } from "@meldgrove/ui/separator";
@@ -40,6 +52,7 @@ import { Field, FieldDescription, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { defineMessages, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { EmailFrame } from "@/modules/emails/components/email-frame";
 import { cn } from "@meldgrove/ui/utils";
 
 const messages = defineMessages({
@@ -64,6 +77,18 @@ const messages = defineMessages({
     linkUrl: "Address",
     linkInvalid: "Enter an address that starts with https://, http:// or mailto:",
     removeLink: "Remove link",
+    part_tables: "tables",
+    part_images: "images",
+    part_code: "code",
+    part_other: "other formatting",
+    keepNotice:
+      "This text has parts the editor can't keep: {parts}. It is shown here and stays as it is unless you edit it.",
+    editAnyway: "Edit anyway",
+    editTitle: "Edit without these parts?",
+    editText: "The editor removes {parts} from this text. Nothing is saved until you save.",
+    editTables: "The words in a table stay, but without rows and columns.",
+    editConfirm: "Remove and edit",
+    preview: "Preview",
   },
   de: {
     toolbar: "Formatierung",
@@ -87,6 +112,18 @@ const messages = defineMessages({
     linkUrl: "Adresse",
     linkInvalid: "Gib eine Adresse ein, die mit https://, http:// oder mailto: beginnt",
     removeLink: "Link entfernen",
+    part_tables: "Tabellen",
+    part_images: "Bilder",
+    part_code: "Code",
+    part_other: "andere Formatierungen",
+    keepNotice:
+      "Dieser Text hat Teile, die der Editor nicht behalten kann: {parts}. Er wird hier angezeigt und bleibt unverändert, solange du ihn nicht bearbeitest.",
+    editAnyway: "Trotzdem bearbeiten",
+    editTitle: "Ohne diese Teile bearbeiten?",
+    editText: "Der Editor entfernt {parts} aus diesem Text. Gespeichert wird erst, wenn du speicherst.",
+    editTables: "Die Wörter einer Tabelle bleiben, aber ohne Zeilen und Spalten.",
+    editConfirm: "Entfernen und bearbeiten",
+    preview: "Vorschau",
   },
 });
 
@@ -100,6 +137,29 @@ const SAFE_URL = /^(https?:\/\/|mailto:)/i;
 export function isAllowedLink(url: string): boolean {
   const value = url.trim();
   return MERGE_FIELD_ONLY.test(value) || (SAFE_URL.test(value) && !/\s/.test(value));
+}
+
+/** What the editor below can hold. The server also allows tables, images and code (`core/sanitize.ts`). */
+const KEPT = "p br strong b em i u s a ul ol li h2 h3 h4 blockquote hr".split(" ");
+const PARTS = {
+  tables: "table caption colgroup col thead tbody tfoot tr th td".split(" "),
+  images: ["img"],
+  code: ["code", "pre"],
+};
+type Part = keyof typeof PARTS | "other";
+
+/** The parts of a text that the editor would drop, in a fixed order; empty for its own texts. */
+function partsToLose(html: string): Part[] {
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  const tags = new Set([...body.querySelectorAll("*")].map((element) => element.localName));
+  for (const tag of KEPT) tags.delete(tag);
+  const parts: Part[] = [];
+  for (const [part, names] of Object.entries(PARTS) as [Part, string[]][]) {
+    // `filter` and not `some`: every name has to leave the set.
+    if (names.filter((name) => tags.delete(name)).length > 0) parts.push(part);
+  }
+  if (tags.size > 0) parts.push("other");
+  return parts;
 }
 
 /** Styles of rich text, in the editor and when showing stored rich text. */
@@ -388,10 +448,21 @@ function Toolbar(props: { editor: Editor; mergeFields?: MergeFieldOption[]; disa
  * The rich-text editor of templates, emails and mailings:
  * bold, italic, underline, strikethrough, headings, lists, quotes, links,
  * undo/redo and an optional merge-field menu. Controlled: `value` is HTML,
- * `onChange` receives the new HTML (the server sanitizes it again).
+ * `onChange` receives the new HTML (the server sanitizes it again). A text with
+ * parts it cannot hold, written through the API, stays a preview until the
+ * person agrees to lose them.
  */
 export function RichTextEditor(props: RichTextEditorProps) {
   const { onChange } = props;
+  const t = useT(messages);
+  const tc = useT(common);
+  const noticeId = useId();
+  const [asking, setAsking] = useState(false);
+  const parts = useMemo(() => partsToLose(props.value), [props.value]);
+  // The question still names them while it closes after "Remove and edit".
+  const namedParts = useRef(parts);
+  if (parts.length > 0) namedParts.current = parts;
+  const partNames = namedParts.current.map((part) => t(`part_${part}`)).join(", ");
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const lastEmitted = useRef(props.value);
@@ -431,13 +502,14 @@ export function RichTextEditor(props: RichTextEditorProps) {
         ),
       },
     },
-    onUpdate: ({ editor: current }) => {
-      // The editor keeps an empty paragraph after lists and quotes to type into; it is not content.
-      const html = current.isEmpty ? "" : current.getHTML().replace(/(<p><\/p>)+$/, "");
-      lastEmitted.current = html;
-      onChangeRef.current(html);
-    },
+    onUpdate: ({ editor: current }) => report(current),
   });
+  function report(current: Editor) {
+    // The editor keeps an empty paragraph after lists and quotes to type into; it is not content.
+    const html = current.isEmpty ? "" : current.getHTML().replace(/(<p><\/p>)+$/, "");
+    lastEmitted.current = html;
+    onChangeRef.current(html);
+  }
 
   // A new value from outside (a template was chosen, the form was reset).
   useEffect(() => {
@@ -450,6 +522,58 @@ export function RichTextEditor(props: RichTextEditorProps) {
     if (editor && editor.isEditable === Boolean(props.disabled)) editor.setEditable(!props.disabled, false);
   }, [editor, props.disabled]);
 
+  const question = (
+    <AlertDialog key="question" open={asking} onOpenChange={setAsking}>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          if (parts.length > 0) return;
+          // "Edit anyway" is gone; go on in the text.
+          event.preventDefault();
+          editor?.commands.focus();
+        }}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("editTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("editText", { parts: partNames })}{" "}
+            {namedParts.current.includes("tables") ? t("editTables") : null}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => editor && report(editor)}>
+            {t("editConfirm")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  if (parts.length > 0) {
+    return (
+      <div
+        role="group"
+        aria-label={props["aria-label"]}
+        aria-labelledby={props["aria-labelledby"]}
+        aria-describedby={[noticeId, props["aria-describedby"]].filter(Boolean).join(" ")}
+        className={cn("grid gap-2", props.className)}
+      >
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            <span id={noticeId}>{t("keepNotice", { parts: partNames })}</span>
+            {props.disabled ? null : (
+              <Button type="button" size="sm" variant="outline" onClick={() => setAsking(true)}>
+                {t("editAnyway")}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+        <EmailFrame html={props.value} title={props["aria-label"] ?? t("preview")} />
+        {question}
+      </div>
+    );
+  }
   return (
     <div
       className={cn(
@@ -462,6 +586,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     >
       {editor ? <Toolbar editor={editor} mergeFields={props.mergeFields} disabled={props.disabled} /> : null}
       <EditorContent editor={editor} />
+      {question}
     </div>
   );
 }

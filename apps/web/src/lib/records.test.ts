@@ -3,6 +3,7 @@ import type { FieldDescriptor } from "@crm/shared/api/records";
 import type { SavedView } from "@crm/shared/api/views";
 import {
   cleanFilter,
+  completeRule,
   detailValues,
   downloadExport,
   formatColumns,
@@ -254,7 +255,7 @@ describe("filter rules", () => {
             rules: [
               { field: "email", operator: "contains", value: "  example.org " },
               { field: "email", operator: "contains", value: "" },
-              { field: "custom.budget", operator: "between", value: ["10", "2,5"] },
+              { field: "custom.budget", operator: "between", value: ["10", "2.5"] },
               { field: "custom.budget", operator: "gt", value: "x" },
             ],
           },
@@ -278,6 +279,15 @@ describe("filter rules", () => {
       ],
     });
   });
+});
+
+it("takes a date of a filter only with a year of four digits", () => {
+  const rule = { field: "birthday", operator: "gt" as const, value: "0026-12-31" };
+  expect(completeRule(rule, "date")).toBeNull();
+  expect(completeRule({ ...rule, value: "2026-12-31" }, "date")).toEqual({ ...rule, value: "2026-12-31" });
+  expect(
+    completeRule({ ...rule, operator: "between", value: ["2026-01-01", "0026-12-31"] }, "date"),
+  ).toBeNull();
 });
 
 describe("patch bodies and detail values", () => {

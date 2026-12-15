@@ -7,6 +7,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { useT } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { useUpdateForm } from "../api";
 import { messages } from "../messages";
 import {
@@ -50,6 +51,7 @@ export function BuildTab({ form, canWrite }: { form: Form; canWrite: boolean }) 
     general: [],
   });
   const dirty = serialize(draft) !== baseline;
+  useUnsavedChanges(dirty);
 
   // Take changes saved elsewhere unless there are unsaved edits here.
   useEffect(() => {

@@ -13,7 +13,13 @@ import { Input } from "@meldgrove/ui/input";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
+import {
+  DateInput,
+  FieldInput,
+  customFieldPatch,
+  customFieldErrors,
+  dateErrors,
+} from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -129,7 +135,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => Promise<Contact> }) {
+export function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => Promise<Contact> }) {
   const t = useT(contactMessages);
   const tc = useT(common);
   const tr = useT(recordMessages);
@@ -162,6 +168,8 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
         <FieldLabel htmlFor={id}>{t(key)}</FieldLabel>
         {options.multiline ? (
           <Textarea {...props} rows={4} onChange={(event) => set(key, event.target.value)} />
+        ) : options.type === "date" ? (
+          <DateInput {...props} onChange={(date) => set(key, date)} />
         ) : (
           <Input
             {...props}
@@ -182,7 +190,10 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
       document.getElementById("contact-firstName")?.focus();
       return;
     }
-    const invalid = customFieldErrors(values.customFields, fields, tr);
+    const invalid = {
+      ...dateErrors(values, initial, ["birthday"], tr),
+      ...customFieldErrors(values.customFields, fields, tr, initial?.customFields),
+    };
     const firstInvalid = Object.keys(invalid)[0];
     if (firstInvalid) {
       setErrors(invalid);
@@ -197,12 +208,12 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
         if (Object.keys(body).length) await api.patch(`/contacts/${contact.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: contactKeys.all });
-        await navigate({ to: "/contacts/$id", params: { id: contact.id } });
+        await navigate({ to: "/contacts/$id", params: { id: contact.id }, ignoreBlocker: true });
       } else {
         const created = await api.post<Contact>("/contacts", contactBody(values));
         toast.success(t("created"));
         void queryClient.invalidateQueries({ queryKey: contactKeys.all });
-        await navigate({ to: "/contacts/$id", params: { id: created.id } });
+        await navigate({ to: "/contacts/$id", params: { id: created.id }, ignoreBlocker: true });
       }
     } catch (error) {
       if (isVersionConflict(error)) reject();

@@ -169,3 +169,20 @@ describe("FilterPopover", () => {
     expect(onApply).toHaveBeenLastCalledWith(EMPTY_FILTER);
   });
 });
+
+it("filters by the amount the person wrote", async () => {
+  stubApi({});
+  const onChange = vi.fn();
+  renderWithApp(
+    <Controlled
+      initial={{
+        connector: "and",
+        groups: [{ connector: "and", rules: [{ field: "custom.budget", operator: "gt", value: "" }] }],
+      }}
+      onChange={onChange}
+    />,
+    { preferences: { numberFormat: "1.234,56" } },
+  );
+  await userEvent.type(await screen.findByRole("textbox", { name: "Value" }), "10.000");
+  expect(onChange.mock.lastCall?.[0].groups[0].rules[0].value).toBe(10000);
+});

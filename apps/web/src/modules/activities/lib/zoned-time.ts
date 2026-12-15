@@ -1,3 +1,5 @@
+import { hasFullYear } from "@crm/shared/dates";
+
 /**
  * Wall-clock times in a person's time zone for `<input type="datetime-local">`
  * ("YYYY-MM-DDTHH:mm"), independent of the browser's own zone.
@@ -50,10 +52,13 @@ function wallAsUtc(value: string): number | null {
   return Date.UTC(year, month - 1, day, hour, minute);
 }
 
-/** The instant of a "YYYY-MM-DDTHH:mm" wall time in `timeZone`, or null when it is not one. */
+/**
+ * The instant of a "YYYY-MM-DDTHH:mm" wall time in `timeZone`, or null when it
+ * is not one or its year has two digits (`Date.UTC` would read 0026 as 1926).
+ */
 export function fromZonedInput(value: string, timeZone: string): Date | null {
   const target = wallAsUtc(value);
-  if (target === null) return null;
+  if (target === null || !hasFullYear(value)) return null;
   // The zone's offset at an instant: its wall time minus the instant.
   const offset = (instant: number) =>
     (wallAsUtc(toZonedInput(new Date(instant), timeZone)) ?? instant) - instant;

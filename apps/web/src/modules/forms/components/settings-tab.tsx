@@ -30,6 +30,8 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import type { Ref } from "@/lib/records";
+import { loadFailed } from "@/lib/records";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { useUpdateForm } from "../api";
 import { messages } from "../messages";
 import { publicBase } from "../lib";
@@ -98,6 +100,7 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const patch = settingsPatch(baseline, values);
   const dirty = Object.keys(patch).length > 0;
+  useUnsavedChanges(dirty);
   const canManage = canWrite && levelAtLeast(form.access, "manage");
   const issues = useMappingIssues(
     values.contactMode,
@@ -299,7 +302,7 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
                   <FieldDescription>{t("mappingText")}</FieldDescription>
                   {catalog.isPending ? (
                     <LoadingState />
-                  ) : catalog.isError ? (
+                  ) : loadFailed(catalog) ? (
                     <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
                   ) : (
                     <MappingEditor

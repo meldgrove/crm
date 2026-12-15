@@ -41,8 +41,11 @@ tabs:
 
 - **Profile**: your name. An administrator changes your email address.
 - **Preferences**: language (English or German), date and number formats
-  and time zone, saved with **Save preferences**. They only change what you
-  see; exports, emails and the API keep standard formats. Below them:
+  and time zone, saved with **Save preferences**. They change what you see
+  and how the app reads the numbers you type: with `1.234,56`, an amount of
+  `1.500` is one thousand five hundred. The app says how it read a number
+  that is written differently, and refuses an unclear one. Exports, emails
+  and the API keep standard formats. Below them:
   **Appearance**, the same choice as in the menu, which applies at once;
   **Keyboard shortcuts**, where you can turn off the shortcuts with single
   letters; and **About**.
@@ -68,6 +71,11 @@ It has its own sidebar. **Back to CRM** returns to the previous page.
 **Ctrl+B** (**⌘B** on a Mac) hides or shows the sidebar. On a phone, the
 button at the top left opens it. The top of each page shows where you are,
 for example **Contacts › Ada Example**; the links lead back.
+
+If you leave a page with unsaved text, for example a note, an email or a
+record you are editing, the CRM asks first. If your session ends meanwhile,
+your text stays on the page: choose **Sign in (new tab)**, then come back
+and continue.
 
 **Overview** shows quick actions (new contact, deal), your
 open deals, the pipeline, recent activity and

@@ -128,7 +128,7 @@ function OrganizationPage() {
     toast.success(t("deleted", { name: record.name }), {
       action: isAdmin ? { label: t("undo"), onClick: () => void restore() } : undefined,
     });
-    await navigate({ to: "/organizations" });
+    await navigate({ to: "/organizations", ignoreBlocker: true });
   };
 
   const facts = [record.type, record.industry, record.addressCity].filter(Boolean).join(" · ");

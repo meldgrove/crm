@@ -34,10 +34,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@meldgrove/ui/alert-dialog";
+import { DateInput, dateErrorKey } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { messages } from "../messages";
 import { useDeleteActivity, useUpdateActivity } from "../api";
 import { entityPath } from "../lib/entity-links";
@@ -169,6 +172,7 @@ export function metadataDetails(metadata: Record<string, unknown>): [string, str
 function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void }) {
   const t = useT(messages);
   const c = useT(common);
+  const tr = useT(recordMessages);
   const timeZone = useMe().preferences.timeZone;
   const id = useId();
   const initialWhen = toZonedInput(new Date(props.activity.occurredAt), timeZone);
@@ -177,6 +181,10 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
   const [when, setWhen] = useState(initialWhen);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const update = useUpdateActivity(props.owner.entityType, props.owner.entityId);
+  useUnsavedChanges(
+    title !== (props.activity.title ?? "") || body !== (props.activity.body ?? "") || when !== initialWhen,
+    { inTab: true },
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -184,6 +192,11 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
     if (update.isPending) return;
     if (!title.trim() && !body.trim()) {
       setErrors({ title: [t("contentRequired")] });
+      return;
+    }
+    const problem = when !== initialWhen ? dateErrorKey(when) : null;
+    if (problem) {
+      setErrors({ occurredAt: [tr(problem)] });
       return;
     }
     const occurredAt = when !== initialWhen ? fromZonedInput(when, timeZone) : null;
@@ -226,12 +239,14 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-when`}>{t("occurredAt")}</FieldLabel>
-          <Input
+          <DateInput
             id={`${id}-when`}
             type="datetime-local"
             value={when}
-            onChange={(event) => setWhen(event.target.value)}
+            onChange={setWhen}
+            aria-invalid={errors.occurredAt?.length ? true : undefined}
           />
+          {errors.occurredAt?.length ? <FieldError>{errors.occurredAt[0]}</FieldError> : null}
         </Field>
       </div>
       <Field>

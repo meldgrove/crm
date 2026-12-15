@@ -44,6 +44,9 @@ The **Build** tab lists the questions on the left and shows a live
 | Dropdown        | picks one option from a list        | the option's value    |
 | Checkbox        | ticks one box (e.g. "Send me news") | yes or no             |
 
+A number is read the way the page language writes it: `1.500,50` on a German
+page, `1,500.50` on an English one. When it is unclear, the page asks again.
+
 - **Add question** opens the editor: the question, an optional help text,
   **Required**, and for choice questions the **options** (Enter in the last
   option adds the next one; reorder and remove with the buttons next to it).

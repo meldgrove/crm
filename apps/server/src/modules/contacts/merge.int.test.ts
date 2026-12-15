@@ -193,12 +193,17 @@ describe("contact merge", () => {
       { entityType: "contact", key: "region", label: "Region", type: "text", isRequired: true },
       { entityType: "contact", key: "old", label: "Old", type: "text", isArchived: true },
       { entityType: "contact", key: "score", label: "Score", type: "number" },
+      { entityType: "contact", key: "visit", label: "Visit", type: "date" },
     ]);
     const [target, source] = await db
       .insert(contacts)
       .values([
         { firstName: "Kept", ownerId: user.id, customFields: { region: "East" } },
-        { firstName: "Source", ownerId: user.id, customFields: { old: "History", score: 0 } },
+        {
+          firstName: "Source",
+          ownerId: user.id,
+          customFields: { old: "History", score: 0, visit: "0026-12-31" },
+        },
       ])
       .returning();
     const merge = (takeFromSource: string[]) =>
@@ -215,7 +220,12 @@ describe("contact merge", () => {
     expect(await read(source!.id)).toEqual(source);
     expect(await read(target!.id)).toEqual(target);
     expect((await merge([])).status).toBe(200);
-    expect((await read(target!.id)).customFields).toEqual({ region: "East", score: 0 });
+    expect((await read(target!.id)).customFields).toEqual({
+      region: "East",
+      score: 0,
+      // Saved before years needed four digits: it must not stop the merge.
+      visit: "0026-12-31",
+    });
     expect((await read(source!.id)).customFields).toEqual(source!.customFields);
   });
 

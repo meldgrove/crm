@@ -87,6 +87,10 @@ export const mailingMessages = defineMessages({
     firstRecipients: "First recipients",
     suppressedMark: "skipped",
     audienceRequired: "Choose recipients before you continue.",
+    incomplete_contacts: "Choose at least one contact before you continue.",
+    incomplete_segment: "Choose a segment before you continue.",
+    incomplete_filter: "Add at least one condition and complete every condition before you continue.",
+    audienceNotSaved: "The audience is not complete and was not saved.",
 
     // Review
     summary: "Summary",
@@ -111,6 +115,9 @@ export const mailingMessages = defineMessages({
     confirmScheduleTitle: "Schedule “{name}”?",
     confirmSendText: "It goes to {count} recipients. Once it starts, it can be stopped but not undone.",
     confirmScheduleText: "It goes to the audience at {time}, with the recipients it has then.",
+    unsavedInReview:
+      "You changed this mailing without saving. This page shows the saved draft, and only that is sent.",
+    changedBeforeSend: "Someone else changed this mailing. Check it again before you send it.",
     sendStarted: "Sending started",
     scheduled: "Mailing scheduled",
     managerOnly: "A manager sends or schedules mailings. Share this draft with a manager when it is ready.",
@@ -260,6 +267,11 @@ export const mailingMessages = defineMessages({
     firstRecipients: "Erste Empfänger",
     suppressedMark: "übersprungen",
     audienceRequired: "Wähle Empfänger aus, bevor du weitermachst.",
+    incomplete_contacts: "Wähle mindestens einen Kontakt aus, bevor du weitermachst.",
+    incomplete_segment: "Wähle ein Segment aus, bevor du weitermachst.",
+    incomplete_filter:
+      "Füge mindestens eine Bedingung hinzu und vervollständige alle, bevor du weitermachst.",
+    audienceNotSaved: "Die Empfängerauswahl ist nicht vollständig und wurde nicht gespeichert.",
 
     summary: "Übersicht",
     audience: "Empfänger",
@@ -284,6 +296,10 @@ export const mailingMessages = defineMessages({
     confirmSendText:
       "Es geht an {count} Empfänger. Sobald der Versand läuft, kann er gestoppt, aber nicht rückgängig gemacht werden.",
     confirmScheduleText: "Es geht am {time} an die Empfänger, die es dann gibt.",
+    unsavedInReview:
+      "Du hast dieses Mailing geändert und nicht gespeichert. Diese Seite zeigt den gespeicherten Entwurf; nur er wird gesendet.",
+    changedBeforeSend:
+      "Jemand anderes hat dieses Mailing geändert. Prüfe es noch einmal, bevor du es sendest.",
     sendStarted: "Versand gestartet",
     scheduled: "Mailing geplant",
     managerOnly:

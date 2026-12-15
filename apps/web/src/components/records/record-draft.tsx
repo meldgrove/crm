@@ -7,6 +7,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { common } from "@/i18n/common";
 import { useT } from "@/i18n";
 import { ApiError, errorMessage } from "@/lib/api";
+import { sameValues, useUnsavedChanges } from "@/lib/unsaved";
 import { recordMessages } from "./messages";
 
 /** Duplicate email and parent-cycle errors are field errors, even with status 409. */
@@ -22,7 +23,7 @@ export function useRecordDraft<R extends { version: number }, V>(
 ) {
   const snapshot = (source?: R) => {
     const values = read(source);
-    return { initial: source ? values : undefined, values, version: source?.version };
+    return { initial: source ? values : undefined, start: values, values, version: source?.version };
   };
   const [draft, setDraft] = useState(() => snapshot(record));
   const [rejected, setRejected] = useState(false);
@@ -30,6 +31,16 @@ export function useRecordDraft<R extends { version: number }, V>(
   const newer = record && draft.version !== undefined && record.version > draft.version;
   if (newer && draft.values === draft.initial && !rejected) setDraft(snapshot(record));
 
+  useUnsavedChanges(!sameValues(draft.values, draft.start));
+
+  /** Values the page fills in itself, such as the organization a new deal was started from. */
+  const prefill = useCallback((change: (current: V) => V) => {
+    setDraft((current) => ({
+      ...current,
+      start: change(current.start),
+      values: change(current.values),
+    }));
+  }, []);
   const setValues = useCallback((update: (current: V) => V) => {
     setDraft((current) => ({ ...current, values: update(current.values) }));
   }, []);
@@ -41,7 +52,16 @@ export function useRecordDraft<R extends { version: number }, V>(
     setRejected(false);
     setErrors({});
   };
-  return { ...draft, setValues, errors, setErrors, conflict, reject: () => setRejected(true), reload };
+  return {
+    ...draft,
+    setValues,
+    prefill,
+    errors,
+    setErrors,
+    conflict,
+    reject: () => setRejected(true),
+    reload,
+  };
 }
 
 export function RecordConflict({ onReload }: { onReload: () => Promise<unknown> }) {
