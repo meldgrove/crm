@@ -74,7 +74,8 @@ there to consult the original report.
    Enter a display title safe for the selected audience. Choose
    **Administrators** or a single active team. Save. **Hidden** immediately
    withdraws permission and clears the title. Even administrators need
-   membership to see team-only attendance on a contact.
+   membership to see team-only attendance on a contact. When groups from
+   sign-in decide the teams, those teams count.
 2. For a Zoom instance that corresponds to an Event occurrence, select
    **Same occurrence in Event**. Each instance can be paired once. Each
    source needs its own approval. Readers see only the sources permitted
