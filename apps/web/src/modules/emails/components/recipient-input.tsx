@@ -2,6 +2,8 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { AtSign, TriangleAlert, User, X } from "lucide-react";
 import type { RecipientSuggestion, SuppressionReason } from "@crm/shared/api/email";
 import { useT } from "@/i18n";
+import { common } from "@/i18n/common";
+import { Spinner } from "@meldgrove/ui/spinner";
 import { cn } from "@meldgrove/ui/utils";
 import { useRecipientSuggestions } from "../api";
 import { messages } from "../messages";
@@ -31,6 +33,9 @@ export function useDebounced<T>(value: T, delay = 250): T {
   return debounced;
 }
 
+const POPOVER =
+  "bg-popover text-popover-foreground absolute top-full right-0 left-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-md border p-1 shadow-md";
+
 type Option = { kind: "address"; email: string } | { kind: "contact"; item: RecipientSuggestion };
 
 /**
@@ -47,29 +52,38 @@ export function RecipientInput(props: {
   autoFocus?: boolean;
 }) {
   const t = useT(messages);
+  const tc = useT(common);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
-  const [error, setError] = useState(false);
-  const search = useDebounced(query.trim(), 250);
+  const [refused, setRefused] = useState(false);
+  const text = query.trim();
+  const search = useDebounced(text, 250);
   const suggestions = useRecipientSuggestions({ q: search }, focused && search.length >= 2);
   const taken = new Set(props.value.map((recipient) => recipient.email));
-  const typed = query.trim().toLowerCase();
+  const typed = text.toLowerCase();
+  // Only suggestions for the text now typed may be chosen.
+  const searching =
+    focused &&
+    text.length >= 2 &&
+    (text !== search || suggestions.isPending || suggestions.isPlaceholderData);
   const options: Option[] = [
     ...(isEmailAddress(typed) && !taken.has(typed) ? [{ kind: "address" as const, email: typed }] : []),
-    ...(search.length >= 2 ? (suggestions.data?.items ?? []) : [])
+    ...(text.length >= 2 && !searching ? (suggestions.data?.items ?? []) : [])
       .filter((item) => !taken.has(item.email))
       .map((item) => ({ kind: "contact" as const, item })),
   ];
   const open = focused && !dismissed && options.length > 0;
   const activeIndex = Math.min(active, options.length - 1);
+  // Enter during a search: say so only once nothing was found.
+  const error = refused && !searching && !open;
 
   const add = (recipient: Omit<Recipient, "key">) => {
     props.onChange([...props.value, { ...recipient, key: `${recipient.email}-${Date.now()}` }]);
     setQuery("");
-    setError(false);
+    setRefused(false);
     setActive(0);
   };
   const addAddress = (email: string) => {
@@ -87,7 +101,7 @@ export function RecipientInput(props: {
         });
   const commitTyped = () => {
     if (!typed) return;
-    if (!isEmailAddress(typed)) setError(true);
+    if (!isEmailAddress(typed)) setRefused(true);
     else if (taken.has(typed)) setQuery("");
     else addAddress(typed);
   };
@@ -177,7 +191,7 @@ export function RecipientInput(props: {
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setError(false);
+            setRefused(false);
             setDismissed(false);
             setActive(0);
           }}
@@ -199,14 +213,16 @@ export function RecipientInput(props: {
           {t("invalidAddress")}
         </p>
       ) : null}
+      {searching && !dismissed && !open ? (
+        <div role="status" aria-label={tc("loading")} className={cn(POPOVER, "flex justify-center py-3")}>
+          <Spinner />
+        </div>
+      ) : null}
       <ul
         id={listId}
         role="listbox"
         aria-label={t("recipientPlaceholder")}
-        className={cn(
-          "bg-popover text-popover-foreground absolute top-full right-0 left-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-md border p-1 shadow-md",
-          !open && "hidden",
-        )}
+        className={cn(POPOVER, !open && "hidden")}
       >
         {open
           ? options.map((option, index) => (

@@ -136,7 +136,7 @@ describe("ComposeEmailDialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Write email" });
     const user = userEvent.setup();
     await user.type(within(dialog).getByLabelText("To"), "not an address{Enter}");
-    expect(within(dialog).getByText("Enter a valid email address")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Enter a valid email address")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
@@ -170,5 +170,39 @@ describe("ComposeEmailDialog", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(onSent).toHaveBeenCalled());
     expect(sent()).toBe(1);
+  });
+
+  it("takes only a suggestion that belongs to the text now typed", async () => {
+    const people = [
+      { contactId: CONTACT, name: "Anna Alt", email: "anna@example.org" },
+      { contactId: "00000000-0000-4000-8000-0000000000c2", name: "Annemarie", email: "am@example.org" },
+    ];
+    stubApi({
+      ...baseRoutes(),
+      "GET /emails/recipients": ({ url }) => ({
+        items: people
+          .filter((person) => person.name.toLowerCase().includes(url.searchParams.get("q") ?? ""))
+          .map((person) => ({ ...person, emailStatus: "active", suppressed: null })),
+        address: null,
+      }),
+    });
+    renderWithApp(<ComposeEmailDialog open onOpenChange={() => undefined} />);
+    const dialog = await screen.findByRole("dialog", { name: "Write email" });
+    const user = userEvent.setup();
+    const to = within(dialog).getByLabelText("To");
+    await user.type(to, "ann");
+    expect(await within(dialog).findByRole("option", { name: /Anna Alt/ })).toBeInTheDocument();
+
+    await user.type(to, "emarie{Enter}");
+    expect(within(dialog).queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: /Anna Alt/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Enter a valid email address")).not.toBeInTheDocument();
+
+    await within(dialog).findByRole("option", { name: /Annemarie/ });
+    await user.type(to, "{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove Annemarie" })).toBeInTheDocument();
+
+    await user.type(to, "grace@example.net{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove grace@example.net" })).toBeInTheDocument();
   });
 });
