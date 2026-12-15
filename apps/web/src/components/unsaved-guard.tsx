@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "@meldgrove/ui/alert-dialog";
 import { Button } from "@meldgrove/ui/button";
-import { meQuery } from "@/hooks/use-me";
+import { meQuery, useMe } from "@/hooks/use-me";
 import { defineMessages, useT } from "@/i18n";
 import { apiUrl } from "@/lib/api";
 import {
@@ -73,16 +73,20 @@ function coverPage(dialog: HTMLElement | null) {
   return () => covered.forEach((element) => element.removeAttribute("inert"));
 }
 
-function SessionEndedDialog() {
-  const t = useT(messages);
+/** Loads the page again for whoever is signed in now; nothing typed or read here stays. */
+function useStartOver() {
   const queryClient = useQueryClient();
-  const [notice, setNotice] = useState<"notYet" | "unreachable" | null>(null);
-
-  const leave = useCallback(() => {
+  return useCallback(() => {
     discardUnsavedChanges();
     queryClient.clear();
     window.location.reload();
   }, [queryClient]);
+}
+
+function SessionEndedDialog({ personId, leave }: { personId: string; leave: () => void }) {
+  const t = useT(messages);
+  const queryClient = useQueryClient();
+  const [notice, setNotice] = useState<"notYet" | "unreachable" | null>(null);
 
   /** Goes on when the same person is signed in again. Nobody else may see this page. */
   const check = useCallback(
@@ -103,7 +107,7 @@ function SessionEndedDialog() {
         if (asked) setNotice("unreachable");
         return;
       }
-      if (me.user.id !== queryClient.getQueryData<Me>(meQuery.queryKey)?.user.id) {
+      if (me.user.id !== personId) {
         leave();
         return;
       }
@@ -111,7 +115,7 @@ function SessionEndedDialog() {
       resumeSession();
       void queryClient.invalidateQueries();
     },
-    [queryClient, leave],
+    [queryClient, personId, leave],
   );
 
   // Coming back from the tab with the sign-in page.
@@ -163,6 +167,14 @@ function SessionEndedDialog() {
 export function UnsavedGuard() {
   const t = useT(messages);
   const { entries, answer, sessionEnded } = useUnsavedState();
+  const signedIn = useMe().user.id;
+  // Whose page this is. The app reads `/me` again by itself, and then it can be somebody else who
+  // signed in in another tab: they never go on with this page.
+  const [personId] = useState(signedIn);
+  const startOver = useStartOver();
+  useEffect(() => {
+    if (signedIn !== personId) startOver();
+  }, [signedIn, personId, startOver]);
   const navigation = useBlocker({
     shouldBlockFn: losesText,
     enableBeforeUnload: hasUnsavedChanges,
@@ -172,7 +184,7 @@ export function UnsavedGuard() {
   const stay = () => (answer ? answer(false) : navigation.reset?.());
   const leave = () => (answer ? answer(true) : navigation.proceed?.());
 
-  if (sessionEnded) return <SessionEndedDialog />;
+  if (sessionEnded) return <SessionEndedDialog personId={personId} leave={startOver} />;
   return (
     <AlertDialog
       open={answer !== null || navigation.status === "blocked"}

@@ -116,6 +116,8 @@ async function openPage(page: ReactNode, routes: StubRoutes = {}) {
       me = { ...me, user: { ...me.user, id: userId } };
     },
     backgroundRead: () => act(() => queryClient.invalidateQueries({ queryKey: ["background"] })),
+    /** As on the focus of the window, once the cached person is a minute old. */
+    readMe: () => act(() => queryClient.invalidateQueries({ queryKey: ["me"] })),
     closeTab: () => {
       const event = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(event);
@@ -275,5 +277,24 @@ describe("a session that ends while text is unsaved", () => {
     expect(clear).toHaveBeenCalled();
     // The browser must not ask again on the way out.
     expect(closeTab()).toBe(false);
+  });
+
+  it.each([
+    ["before the page noticed the end of the session", false],
+    ["while the page waits for the sign-in", true],
+  ])("never goes on for somebody else who signed in %s", async (_case, noticed) => {
+    const { user, endSession, signIn, backgroundRead, readMe, calls } = await openPage(note);
+    await user.type(await screen.findByLabelText("Text"), "Half a note");
+    endSession();
+    if (noticed) {
+      await backgroundRead();
+      await screen.findByRole("alertdialog", { name: ENDED });
+    }
+    vi.stubGlobal("location", { ...window.location, reload });
+    signIn("00000000-0000-4000-8000-0000000000a9");
+    // The app reads the person again by itself, before the dialog does.
+    await readMe();
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(0);
   });
 });

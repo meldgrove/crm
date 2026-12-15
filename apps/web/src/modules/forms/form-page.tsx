@@ -247,12 +247,12 @@ function FormPage() {
             <TabsTrigger value="share">{t("tab_share")}</TabsTrigger>
           </TabsList>
         </div>
-        {/* Build and Settings stay mounted, so unsaved edits survive switching tabs. */}
+        {/* Build and Settings stay mounted, so unsaved edits survive switching tabs; not to another form. */}
         <TabsContent value="build" forceMount hidden={tab !== "build"} className="mt-4">
-          <BuildTab form={data} canWrite={canWrite} />
+          <BuildTab key={data.id} form={data} canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="settings" forceMount hidden={tab !== "settings"} className="mt-4">
-          <SettingsTab form={data} canWrite={canWrite} />
+          <SettingsTab key={data.id} form={data} canWrite={canWrite} />
         </TabsContent>
         <TabsContent value="submissions" className="mt-4">
           <SubmissionsTab
