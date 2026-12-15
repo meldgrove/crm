@@ -2,7 +2,7 @@ import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
 import { readableContact } from "../../access/contacts";
 import type { Principal } from "../../auth/principal";
-import type { Db, DbOrTx } from "../../db/client";
+import type { DbOrTx } from "../../db/client";
 import { contacts, segmentMembers, segments } from "../../db/schema";
 import { filterCondition } from "../../records/listing";
 import { AppError, fieldError, notFound } from "../../http/errors";
@@ -19,7 +19,8 @@ import { AppError, fieldError, notFound } from "../../http/errors";
  */
 export type SegmentRow = typeof segments.$inferSelect;
 
-export type EvaluationContext = { db: Db; principal: Principal };
+/** Inside a transaction `db` is the transaction: a second connection may never come free. */
+export type EvaluationContext = { db: DbOrTx; principal: Principal };
 
 /** A 422 that says what is wrong with a stored or submitted filter. */
 export function segmentFilterError(reason: string) {
@@ -94,11 +95,10 @@ export async function evaluating<T>(run: () => Promise<T>, describe = segmentFil
 export async function countAllMembers(
   ctx: EvaluationContext,
   segment: Pick<SegmentRow, "id" | "type" | "filters">,
-  db: DbOrTx = ctx.db,
 ): Promise<number> {
   const condition = await segmentCondition(ctx, segment);
   const [row] = await evaluating(() =>
-    db
+    ctx.db
       .select({ count: sql<number>`count(*)::int` })
       .from(contacts)
       .where(and(sql`${contacts.deletedAt} is null`, condition)),

@@ -46,6 +46,7 @@ async function conditionOf(
   ctx: ServiceContext,
   audience: MailingAudience,
 ): Promise<{ condition: SQL; label: string | null }> {
+  const view = { db, principal: ctx.principal };
   switch (audience.kind) {
     case "contacts": {
       if (audience.contactIds.length === 0) return { condition: sql`false`, label: null };
@@ -58,11 +59,11 @@ async function conditionOf(
       requireScope(ctx, "segments:read");
       await requireAccess(ctx, "segment", audience.segmentId, "read", db);
       const segment = await loadSegmentRow(db, audience.segmentId);
-      return { condition: await segmentCondition(ctx, segment), label: segment.name };
+      return { condition: await segmentCondition(view, segment), label: segment.name };
     }
     case "filter":
       return {
-        condition: await contactFilterCondition(ctx, audience.filters, (reason) =>
+        condition: await contactFilterCondition(view, audience.filters, (reason) =>
           audienceError(`The audience filter can't be used: ${reason}`),
         ),
         label: null,

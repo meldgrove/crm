@@ -17,7 +17,7 @@ import type {
 } from "@crm/shared/api/segments";
 import type { ListResponse } from "@crm/shared/api/common";
 import { contactName } from "@crm/shared/format";
-import type { Db, DbOrTx } from "../../db/client";
+import type { DbOrTx } from "../../db/client";
 import { contacts, mailings, objectGrants, segmentMembers, segments, teams, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
@@ -139,20 +139,14 @@ const memberOrder = [
 
 // ---------------------------------------------------------------- helpers
 
-/** The system's view, for stored member counts (all active contacts). */
-function systemView(ctx: ServiceContext) {
-  return { db: ctx.db, principal: systemPrincipal("Segments") };
-}
-
 /** Recounts the stored member count of a segment (every active contact, not only readable ones). */
 export async function refreshMemberCount(
   db: DbOrTx,
-  ctx: ServiceContext,
   segment: Pick<SegmentRow, "id" | "type" | "filters">,
 ): Promise<number | null> {
   let total: number;
   try {
-    total = await countAllMembers(systemView(ctx), segment, db);
+    total = await countAllMembers({ db, principal: systemPrincipal("Segments") }, segment);
   } catch (error) {
     // A filter that no longer evaluates keeps its last count.
     if (error instanceof AppError && error.status === 422) return null;
@@ -195,7 +189,7 @@ async function addMembers(
   contactIds: string[],
 ): Promise<{ changed: number; skipped: string[] }> {
   const unique = [...new Set(contactIds)];
-  const readable = await filterAccessible(ctx, "contact", unique, "read");
+  const readable = await filterAccessible(ctx, "contact", unique, "read", tx);
   const skipped = unique.filter((id) => !readable.has(id));
   if (readable.size === 0) return { changed: 0, skipped };
   const addedBy = ctx.principal.kind === "user" ? ctx.principal.id : null;
@@ -395,7 +389,7 @@ export async function createSegment(ctx: ServiceContext, input: SegmentCreate): 
     if (input.type === "static" && input.contactIds?.length) {
       added = (await addMembers(tx, ctx, row!.id, input.contactIds)).changed;
     }
-    await refreshMemberCount(tx, ctx, row!);
+    await refreshMemberCount(tx, row!);
     await audit(tx, ctx, {
       action: "create",
       entityType: "segment",
@@ -438,7 +432,7 @@ export async function updateSegment(
       .set({ ...changes, updatedAt: new Date() })
       .where(eq(segments.id, id))
       .returning();
-    if (input.filters !== undefined) await refreshMemberCount(tx, ctx, after!);
+    if (input.filters !== undefined) await refreshMemberCount(tx, after!);
     await audit(tx, ctx, {
       action: "update",
       entityType: "segment",
@@ -496,7 +490,7 @@ async function changeMembers(
       result = await addMembers(tx, ctx, id, input.contactIds);
     } else {
       const unique = [...new Set(input.contactIds)];
-      const readable = await filterAccessible(ctx, "contact", unique, "read");
+      const readable = await filterAccessible(ctx, "contact", unique, "read", tx);
       const removed = readable.size
         ? await tx
             .delete(segmentMembers)
@@ -514,9 +508,9 @@ async function changeMembers(
         changes: { [change === "add" ? "membersAdded" : "membersRemoved"]: result.changed },
       });
     }
-    const total = (await refreshMemberCount(tx, ctx, row)) ?? row.memberCount;
+    const total = (await refreshMemberCount(tx, row)) ?? row.memberCount;
     if (seesEveryContact(ctx.principal)) return { ...result, memberCount: total };
-    const own = await countReadableMembers({ ...ctx, db: tx as unknown as Db }, [row]);
+    const own = await countReadableMembers({ db: tx, principal: ctx.principal }, [row]);
     return { ...result, memberCount: own.get(id) ?? 0 };
   });
 }
@@ -568,7 +562,7 @@ export async function snapshotSegment(
         where ${and(visibleWhere(ctx, "contact", "read"), condition)!}
         on conflict do nothing`),
     );
-    await refreshMemberCount(tx, ctx, row!);
+    await refreshMemberCount(tx, row!);
     await audit(tx, ctx, {
       action: "create",
       entityType: "segment",
@@ -592,7 +586,7 @@ export async function refreshAllMemberCounts(
   let refreshed = 0;
   let failed = 0;
   for (const row of rows) {
-    const total = await refreshMemberCount(ctx.db, ctx, row);
+    const total = await refreshMemberCount(ctx.db, row);
     if (total === null) failed++;
     else refreshed++;
   }

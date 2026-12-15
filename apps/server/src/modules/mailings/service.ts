@@ -19,7 +19,7 @@ import type {
 } from "@crm/shared/api/mailings";
 import type { ListResponse } from "@crm/shared/api/common";
 import { API_SCOPES, type ApiScope } from "@crm/shared/roles";
-import { getDb, type DbOrTx } from "../../db/client";
+import { getDb, type Db, type DbOrTx } from "../../db/client";
 import { apiKeys, contacts, emailAccounts, mailingRecipients, mailings, teams } from "../../db/schema";
 import { requireRole, requireScope, requireUser, type ServiceContext } from "../../core/context";
 import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
@@ -685,7 +685,7 @@ export async function startScheduled(id: string): Promise<void> {
       }
       return;
     }
-    const ctx: ServiceContext = { db: getDb(), principal };
+    const ctx: ServiceContext = { db: tx as unknown as Db, principal };
     try {
       await tx.transaction((inner) => launchMailing(inner, ctx, row, { requireRecipients: true }));
     } catch (error) {
