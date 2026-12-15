@@ -1,6 +1,5 @@
 import { Hono } from "hono";
-import { sql } from "drizzle-orm";
-import { getDb } from "../../db/client";
+import { hasRequiredMigrations } from "../../db/migrate";
 import type { AppEnv } from "../../http/env";
 
 /** Liveness and readiness for container health checks (outside /api). */
@@ -10,8 +9,8 @@ health.get("/-/livez", (c) => c.json({ ok: true }));
 
 health.get("/-/readyz", async (c) => {
   try {
-    await getDb().execute(sql`select 1 from drizzle.__drizzle_migrations limit 1`);
-    return c.json({ ok: true });
+    const ok = await hasRequiredMigrations();
+    return c.json({ ok }, ok ? 200 : 503);
   } catch {
     return c.json({ ok: false }, 503);
   }

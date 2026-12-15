@@ -1,6 +1,5 @@
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { SuppressionReason } from "@crm/shared/api/email";
-import type { Actor } from "@crm/shared/attribution";
 import { getDb, type DbOrTx } from "../db/client";
 import { contacts, emailSuppressions } from "../db/schema";
 import { addressHash } from "../core/crypto";
@@ -11,7 +10,7 @@ import { actorOf, systemPrincipal, updatedByColumns } from "../auth/principal";
 
 /**
  * Email suppression: addresses that mailings must skip. Rows are keyed by a
- * keyed hash of the lowercase address (`addressHash`), so an opt-out outlives
+ * hash of the lowercase address (`addressHash`), so an opt-out outlives
  * the contact; `email` is kept for administrators while known.
  *
  * Suppressing also marks every active contact with that address (primary or
@@ -28,12 +27,6 @@ const CONTACT_STATUS = {
   bounced: "bounced",
   complained: "complained",
 } as const satisfies Record<SuppressionReason, string>;
-const CONTACT_STATUS_STRENGTH: Record<string, number> = {
-  active: 0,
-  unsubscribed: 1,
-  bounced: 2,
-  complained: 3,
-};
 const REASON_ORDER = sql.raw(`array['manual','unsubscribed','bounced','complained']`);
 
 export function normalizeAddress(email: string): string {
@@ -99,143 +92,128 @@ async function upsertSuppression(
   return { created: row.created, reason: row.reason };
 }
 
-/**
- * Suppresses an address and marks its contacts. Runs in its own transaction
- * (a savepoint inside the caller's). Returns the contacts that changed.
- */
-export async function suppress(
-  db: DbOrTx,
-  input: SuppressInput,
-  ctx?: ServiceContext,
-): Promise<{ created: boolean; reason: SuppressionReason; contactIds: string[] }> {
-  const email = normalizeAddress(input.email);
-  const at = input.at ?? new Date();
-  const context = contextFor(ctx);
-  const actor: Actor = actorOf(context.principal);
-  return db.transaction(async (tx) => {
-    const stored = await upsertSuppression(tx, {
-      addressHash: addressHash(email),
-      email,
-      reason: input.reason,
-      source: input.source.slice(0, 200),
-      at,
-    });
-    const status = CONTACT_STATUS[stored.reason];
-    const matching = await tx
-      .select({ id: contacts.id, emailStatus: contacts.emailStatus })
+/** Contact writes and intake take this lock before claiming an address. */
+export async function lockEmailAddress(db: DbOrTx, hash: string) {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`contact-intake:${hash}`}))`);
+}
+
+/** Lock existing rows first, in the same order as edits and merges. */
+async function affectedContacts(db: DbOrTx, hash: string, email: string | null) {
+  // For a link whose original contact is gone, match the fingerprint without
+  // storing the address again. Keep the normal path on the email indexes.
+  const matches = email
+    ? or(eq(contacts.email, email), sql`${contacts.additionalEmails} @> array[${email}]::text[]`)
+    : sql`exists (select 1 from unnest(array_append(${contacts.additionalEmails}, ${contacts.email})) a
+        where encode(sha256(convert_to('address:' || lower(btrim(a)), 'UTF8')), 'hex') = ${hash})`;
+  const load = () =>
+    db
+      .select({
+        id: contacts.id,
+        emailStatus: contacts.emailStatus,
+        email: contacts.email,
+        additionalEmails: contacts.additionalEmails,
+      })
       .from(contacts)
-      .where(
-        and(
-          isNull(contacts.deletedAt),
-          or(eq(contacts.email, email), sql`${email} = any(${contacts.additionalEmails})`),
-        ),
-      )
+      .where(and(isNull(contacts.deletedAt), matches))
       .orderBy(contacts.id)
       .for("update");
-    const changed: string[] = [];
-    for (const contact of matching) {
-      if (CONTACT_STATUS_STRENGTH[contact.emailStatus]! >= CONTACT_STATUS_STRENGTH[status]!) continue;
-      await tx
-        .update(contacts)
-        .set({
-          emailStatus: status,
-          emailStatusChangedAt: at,
-          version: sql`${contacts.version} + 1`,
-          ...updatedByColumns(actor),
-        })
-        .where(eq(contacts.id, contact.id));
-      await addActivity(tx, {
-        entityType: "contact",
-        entityId: contact.id,
-        type: "system",
-        title: "Email address suppressed",
-        metadata: { reason: stored.reason, source: input.source, email },
-        occurredAt: at,
-        actor,
-      });
-      await audit(tx, context, {
-        action: "update",
-        entityType: "contact",
-        entityId: contact.id,
-        changes: { emailStatus: [contact.emailStatus, status] },
-      });
-      changed.push(contact.id);
-    }
-    return { created: stored.created, reason: stored.reason, contactIds: changed };
+  const rows = await load();
+  if (rows.length) return rows;
+  // A concurrent create/restore may still be invisible. Wait for the claim,
+  // then read again with a fresh snapshot before modifying the suppression.
+  await lockEmailAddress(db, hash);
+  return load();
+}
+
+async function refreshContacts(
+  db: DbOrTx,
+  ctx: ServiceContext,
+  rows: Awaited<ReturnType<typeof affectedContacts>>,
+  at: Date,
+  email: string | null,
+  added?: { reason: SuppressionReason; source: string },
+) {
+  const actor = actorOf(ctx.principal);
+  const changed: string[] = [];
+  for (const contact of rows) {
+    const status = await emailStatusFor(db, contact.email, contact.additionalEmails);
+    if (contact.emailStatus === status) continue;
+    await db
+      .update(contacts)
+      .set({
+        emailStatus: status,
+        emailStatusChangedAt: at,
+        version: sql`${contacts.version} + 1`,
+        ...updatedByColumns(actor),
+      })
+      .where(eq(contacts.id, contact.id));
+    await addActivity(db, {
+      entityType: "contact",
+      entityId: contact.id,
+      type: "system",
+      title: added ? "Email address suppressed" : "Email suppression removed",
+      metadata: { ...added, ...(email ? { email } : {}) },
+      occurredAt: at,
+      actor,
+    });
+    await audit(db, ctx, {
+      action: "update",
+      entityType: "contact",
+      entityId: contact.id,
+      changes: { emailStatus: [contact.emailStatus, status] },
+    });
+    changed.push(contact.id);
+  }
+  return changed;
+}
+
+async function addSuppression(
+  db: DbOrTx,
+  input: Omit<SuppressInput, "email"> & { addressHash: string; email: string | null },
+  ctx?: ServiceContext,
+) {
+  const at = input.at ?? new Date();
+  return db.transaction(async (tx) => {
+    const rows = await affectedContacts(tx, input.addressHash, input.email);
+    const stored = await upsertSuppression(tx, { ...input, source: input.source.slice(0, 200), at });
+    const contactIds = await refreshContacts(tx, contextFor(ctx), rows, at, input.email, {
+      reason: stored.reason,
+      source: input.source,
+    });
+    return { ...stored, contactIds };
   });
 }
 
-/** Suppresses an address known only by its hash (an unsubscribe link of a deleted contact). */
-export async function suppressAddressHash(
+export function suppress(db: DbOrTx, input: SuppressInput, ctx?: ServiceContext) {
+  const email = normalizeAddress(input.email);
+  return addSuppression(db, { ...input, email, addressHash: addressHash(email) }, ctx);
+}
+
+/** An unsubscribe link whose original contact no longer has the address. */
+export function suppressAddressHash(
   db: DbOrTx,
   input: { addressHash: string; reason: SuppressionReason; source: string; at?: Date },
 ) {
-  return upsertSuppression(db, {
-    addressHash: input.addressHash,
-    email: null,
-    reason: input.reason,
-    source: input.source,
-    at: input.at ?? new Date(),
-  });
+  return addSuppression(db, { ...input, email: null });
 }
 
-/**
- * Removes a suppression (by address or hash). Contacts with the address that
- * were marked become `active` again. Returns false when nothing was suppressed.
- */
 export async function unsuppress(
   db: DbOrTx,
   target: { email: string } | { addressHash: string },
   ctx?: ServiceContext,
 ): Promise<boolean> {
   const hash = "email" in target ? addressHash(target.email) : target.addressHash;
-  const context = contextFor(ctx);
-  const actor = actorOf(context.principal);
   return db.transaction(async (tx) => {
-    const [removed] = await tx
-      .delete(emailSuppressions)
-      .where(eq(emailSuppressions.addressHash, hash))
-      .returning({ email: emailSuppressions.email });
-    if (!removed) return false;
-    const email = "email" in target ? normalizeAddress(target.email) : removed.email;
-    if (!email) return true;
-    const matching = await tx
-      .select({ id: contacts.id, emailStatus: contacts.emailStatus })
-      .from(contacts)
-      .where(
-        and(
-          isNull(contacts.deletedAt),
-          ne(contacts.emailStatus, "active"),
-          or(eq(contacts.email, email), sql`${email} = any(${contacts.additionalEmails})`),
-        ),
-      )
-      .for("update");
-    const now = new Date();
-    for (const contact of matching) {
-      await tx
-        .update(contacts)
-        .set({
-          emailStatus: "active",
-          emailStatusChangedAt: now,
-          version: sql`${contacts.version} + 1`,
-          ...updatedByColumns(actor),
-        })
-        .where(eq(contacts.id, contact.id));
-      await addActivity(tx, {
-        entityType: "contact",
-        entityId: contact.id,
-        type: "system",
-        title: "Email address can receive mailings again",
-        metadata: { email },
-        actor,
-      });
-      await audit(tx, context, {
-        action: "update",
-        entityType: "contact",
-        entityId: contact.id,
-        changes: { emailStatus: [contact.emailStatus, "active"] },
-      });
-    }
+    const where = eq(emailSuppressions.addressHash, hash);
+    const [existing] = await tx
+      .select({ email: emailSuppressions.email })
+      .from(emailSuppressions)
+      .where(where);
+    if (!existing) return false;
+    const email = "email" in target ? normalizeAddress(target.email) : existing.email;
+    const rows = await affectedContacts(tx, hash, email);
+    if (!(await tx.delete(emailSuppressions).where(where)).rowCount) return false;
+    await refreshContacts(tx, contextFor(ctx), rows, new Date(), email);
     return true;
   });
 }
@@ -245,15 +223,16 @@ export function strongerReason(a: SuppressionReason, b: SuppressionReason): Supp
   return STRENGTH[a] >= STRENGTH[b] ? a : b;
 }
 
-/**
- * The email status a contact with this primary address should have: a new
- * contact with an unsubscribed address starts unsubscribed, and changing the
- * address takes the new address's status.
- */
+/** The contact summarizes all addresses. Delivery checks each address separately. */
 export async function emailStatusFor(
   db: DbOrTx,
   email: string | null | undefined,
+  additional: string[] = [],
 ): Promise<"active" | "unsubscribed" | "bounced" | "complained"> {
-  const reason = email ? await suppressionReason(db, email) : null;
-  return reason ? CONTACT_STATUS[reason] : "active";
+  const reasons = await suppressionsFor(db, email ? [email, ...additional] : additional);
+  let strongest: SuppressionReason | undefined;
+  for (const reason of reasons.values()) {
+    strongest = strongest ? strongerReason(strongest, reason) : reason;
+  }
+  return strongest ? CONTACT_STATUS[strongest] : "active";
 }

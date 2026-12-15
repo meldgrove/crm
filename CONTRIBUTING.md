@@ -94,6 +94,24 @@ npm run build             # production build of the web app and the server
   `stable`), as a server does after an automatic update. A pull request needs
   green checks before it can be merged.
 
+## Performance checks
+
+Run `npm run benchmark -- 50000 --check` with the development PostgreSQL
+running. The command creates a separate, randomly named database on the
+server selected by `TEST_DATABASE_URL`, runs the shipped migrations and drops
+that database on exit. The role needs permission to create databases. Choose
+1,000 to 100,000 synthetic contacts. Each gets one note and there is about
+one deal per ten contacts.
+
+The benchmark sends requests through the API as one signed-in member. It
+checks the results and reports the median and 95th percentile of 20 requests
+after a warm-up. Duplicate review runs once. At 50,000 contacts the local
+targets are 250 ms at the 95th percentile for lists, searches, the dashboard
+and the deal board, and 10 seconds for duplicate review. `--check` exits with
+an error if a target is exceeded. Omit it to explore other sizes. Compare
+runs on the same machine with no other tests running. Network time, browser
+rendering and concurrent users are outside these measurements.
+
 ## Database changes
 
 1. Change the schema in `apps/server/src/db/schema/` (one file per domain).

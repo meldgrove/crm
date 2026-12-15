@@ -48,12 +48,14 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
   const item = query.data.followUp;
   if (!canWrite && !item) return null;
   const fields = save.error instanceof ApiError ? save.error.fields : undefined;
+  const changed = draft !== null && draft.revision !== (item?.revision ?? null);
   if (draft && canWrite && owner)
     return (
       <form
         className="space-y-3 rounded-lg border p-4"
         onSubmit={(event) => {
           event.preventDefault();
+          if (changed) return;
           const { revision, ...value } = draft;
           save.mutate({ revision, value });
         }}
@@ -87,8 +89,13 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
           <Switch checked={draft.remind} onCheckedChange={(remind) => setDraft({ ...draft, remind })} />
           {t("remind")}
         </label>
+        {changed && (
+          <p role="alert" className="text-sm">
+            {t("changed")}
+          </p>
+        )}
         <div className="flex gap-2">
-          <Button type="submit" disabled={!draft.action.trim() || save.isPending}>
+          <Button type="submit" disabled={changed || !draft.action.trim() || save.isPending}>
             {t("save")}
           </Button>
           <Button type="button" variant="outline" disabled={save.isPending} onClick={() => setDraft(null)}>

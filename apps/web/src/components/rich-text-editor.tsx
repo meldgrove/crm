@@ -341,14 +341,20 @@ function Toolbar(props: { editor: Editor; mergeFields?: MergeFieldOption[]; disa
         <Redo2 />
       </Button>
       {props.mergeFields && props.mergeFields.length > 0 ? (
-        <DropdownMenu>
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={props.disabled}>
               <Braces />
               {t("insertField")}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
+          <DropdownMenuContent
+            align="end"
+            className="max-h-80 w-64 overflow-y-auto"
+            onCloseAutoFocus={(event) => {
+              if (!editor.isDestroyed && editor.view.hasFocus()) event.preventDefault();
+            }}
+          >
             {[...groups].map(([group, fields], index) => (
               <div key={group || index}>
                 {index > 0 ? <DropdownMenuSeparator /> : null}
@@ -356,7 +362,12 @@ function Toolbar(props: { editor: Editor; mergeFields?: MergeFieldOption[]; disa
                 {fields.map((field) => (
                   <DropdownMenuItem
                     key={field.key}
-                    onSelect={() => chain().insertContent(`{{${field.key}}}`).run()}
+                    onSelect={() => {
+                      editor.commands.insertContent(`{{${field.key}}}`);
+                      // Tiptap's focus command waits a frame. A space typed
+                      // meanwhile would select the same menu item again.
+                      editor.view.focus();
+                    }}
                     className="flex flex-col items-start gap-0"
                   >
                     <span>{field.label}</span>

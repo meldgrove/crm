@@ -1,5 +1,6 @@
 import { roleAtLeast } from "@crm/shared/roles";
-import { emailStatusFor } from "../../email/suppression";
+import { addressHash } from "../../core/crypto";
+import { emailStatusFor, lockEmailAddress } from "../../email/suppression";
 import { grantCreatorAccess } from "../../access/records";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import type {
@@ -248,7 +249,7 @@ function assertHasName(firstName: string | null | undefined, lastName: string | 
 /** Serializes writes that claim the same addresses (shared with contact intake). */
 async function lockEmails(db: DbOrTx, emails: string[]) {
   for (const email of [...new Set(emails)].sort()) {
-    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`contact-intake:${email}`}))`);
+    await lockEmailAddress(db, addressHash(email));
   }
 }
 
@@ -344,7 +345,7 @@ export async function createContact(
         additionalEmails: additional,
         tags: await ensureTags(tx, input.tags ?? []),
         customFields: custom.values,
-        emailStatus: await emailStatusFor(tx, values.email),
+        emailStatus: await emailStatusFor(tx, values.email, additional),
         ...createdByColumns(actorNow),
       })
       .returning();
@@ -459,15 +460,18 @@ export async function updateContact(ctx: ServiceContext, id: string, patch: Cont
       await assertEmailsFree(tx, changes.email ? primary : null, changes.additionalEmails ? additional : [], [
         id,
       ]);
+      const status = await emailStatusFor(tx, primary, additional);
+      if (status !== current.emailStatus) {
+        values.emailStatus = status;
+        values.emailStatusChangedAt = new Date();
+        changes.emailStatus = [current.emailStatus, status];
+      }
     }
     if (changes.ownerId || changes.teamId) await assertOwnerAndTeam(tx, values.ownerId, values.teamId);
     const [updated] = await tx
       .update(contacts)
       .set({
         ...values,
-        ...(changes.email
-          ? { emailStatus: await emailStatusFor(tx, values.email), emailStatusChangedAt: new Date() }
-          : {}),
         version: current.version + 1,
         ...updatedByColumns(actorNow),
       })
@@ -498,7 +502,15 @@ const contactWriter: RecordWriter<ContactRow> = {
   representation: eventRepresentation,
   title: contactName,
   // 409 when another contact took its address meanwhile.
-  beforeRestore: (tx, row) => assertEmailsFree(tx, row.email, row.additionalEmails, [row.id]),
+  async beforeRestore(tx, row) {
+    await assertEmailsFree(tx, row.email, row.additionalEmails, [row.id]);
+    const status = await emailStatusFor(tx, row.email, row.additionalEmails);
+    if (status === row.emailStatus) return;
+    return {
+      values: { emailStatus: status, emailStatusChangedAt: new Date() },
+      changes: { emailStatus: [row.emailStatus, status] },
+    };
+  },
 };
 
 /** `DELETE /contacts/{id}`: soft delete (manage access). */

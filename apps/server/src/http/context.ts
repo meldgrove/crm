@@ -19,7 +19,7 @@ export function ctx(
     throw forbidden("Set up two-factor authentication to continue");
   }
   return {
-    db: getDb(),
+    db: c.get("requestTransaction") ?? getDb(),
     principal,
     request: {
       ip: clientIp(c),

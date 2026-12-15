@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
   activities,
@@ -24,7 +24,8 @@ import {
 } from "../../db/schema";
 import { addressHash, encryptSecret } from "../../core/crypto";
 import { refreshSearchText } from "../../core/search-text";
-import { createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { contextFor, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { findDuplicates } from "./duplicates";
 
 const PASSWORD = "long-enough-password";
 
@@ -251,6 +252,43 @@ describe("contact merge", () => {
 
 describe("contact duplicates", () => {
   beforeEach(resetDatabase);
+
+  it("keeps the same pairs as exact trigram scoring, including the 0.6 boundary", async () => {
+    const user = await createUser();
+    const names = [
+      "Martin",
+      "Martinez",
+      "Martine",
+      "Mártin",
+      "Martins",
+      "Marta",
+      "Marin",
+      "M.",
+      "M",
+      "Aaron",
+      "Aarons",
+      "Aa",
+      "Åsa",
+      "Asa",
+      "O'Neil",
+      "O'Neill",
+      "O'Neal",
+      "山田",
+      "山田太郎",
+    ];
+    await getDb()
+      .insert(contacts)
+      .values(names.map((firstName) => ({ firstName, ownerId: user.id })));
+    const exact = await getDb().execute<{ pair: string; score: number }>(sql`
+      with names as (select id, crm_fold(first_name) as key from contacts)
+      select a.id || '/' || b.id as pair, similarity(a.key, b.key) as score
+      from names a join names b on a.id < b.id and left(a.key, 2) = left(b.key, 2)
+      where similarity(a.key, b.key) >= 0.6::real`);
+    expect(exact.rows.some((row) => row.score === 0.6)).toBe(true);
+    const { items } = await findDuplicates(contextFor(user));
+    const pairs = items.map(({ contact, duplicate }) => [contact.id, duplicate.id].sort().join("/"));
+    expect(pairs.sort()).toEqual(exact.rows.map((row) => row.pair).sort());
+  });
 
   it("finds shared addresses and similar names among readable contacts", async () => {
     const { user, cookie } = await session();
