@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { nativeAccess, nativeIdentity, nativeSessionSeconds, unchanged, verifyNative } from "./native";
+import { nativeAccess, approvedIdentity, nativeSessionSeconds, unchanged } from "./native";
 import { ROLES, type Role } from "@crm/shared/roles";
 import { config } from "../config";
 import type { DbOrTx, Tx } from "../db/client";
@@ -26,6 +26,7 @@ export function configured(policy: StaffPolicy | undefined) {
     !!policy &&
     policy.mode !== "migration" &&
     Boolean(policy.mode === "groups" && policy.native) === config().IAM_NATIVE &&
+    (policy.mode === "groups" ? policy.pilot : undefined) === config().IAM_ORIGIN &&
     config().oidcEnabled &&
     policy.issuer === config().OIDC_ISSUER &&
     policy.clientId === config().OIDC_CLIENT_ID
@@ -208,25 +209,21 @@ export async function confirmStaffIdentity(
     });
     return null;
   }
-  let rights = policy.mode === "groups" ? fromGroups(policy, claims[policy.claim]) : null;
-  const native = config().IAM_NATIVE ? nativeIdentity(claims, !!freshUserId) : null;
-  if (config().IAM_NATIVE && !native) return null;
+  const approved = config().IAM_NATIVE
+    ? await approvedIdentity(claims, !!freshUserId, policy.maxAgeSeconds)
+    : null;
+  if (config().IAM_NATIVE && !approved) return null;
+  const native = approved?.native ?? null;
+  let rights = policy.mode === "groups" ? fromGroups(policy, native?.groups ?? claims[policy.claim]) : null;
   let userId = account?.id;
-  let validUntil = new Date(
-    Math.min(claims.exp, claims.iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) * 1000,
-  );
-  if (native) {
-    if (account?.role === "admin" && !native.mg_protected) return null;
-    const checked = await verifyNative(
-      native.sub,
-      native.sid,
-      native.mg_rev,
-      native.groups,
-      policy.maxAgeSeconds,
-      account?.role === "admin",
+  const validUntil =
+    approved?.validUntil ??
+    new Date(
+      Math.min(claims.exp, claims.iat + policy.maxAgeSeconds, Date.now() / 1000 + policy.maxAgeSeconds) *
+        1000,
     );
-    if (!checked) return null;
-    validUntil = checked;
+  if (native) {
+    if (account?.role === "admin" && (!native.mg_protected || !approved?.protected)) return null;
     if (account) {
       // Only a local administrative assignment can confer privileged access.
       if (account.role === "admin")
