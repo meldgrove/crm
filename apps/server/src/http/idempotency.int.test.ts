@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { apiIdempotency } from "../db/schema";
-import { createApiKey, createUser, request, resetDatabase, signIn } from "../test/helpers";
+import { apiIdempotency, organizations, outboundMessages } from "../db/schema";
+import { insertAccount, mailTo, runJobs, uniqueAddress } from "../email/test-support";
+import { clearTransportCache } from "../email/transport";
+import { createApiKey, createUser, pendingJobs, request, resetDatabase, signIn } from "../test/helpers";
+import { ctx } from "./context";
 import { authenticate, requestId } from "./middleware";
 import { idempotency } from "./idempotency";
 import { AppError, validationError } from "./errors";
@@ -161,6 +164,91 @@ describe("Idempotency-Key", () => {
     expect(replay.headers.get("idempotent-replayed")).toBe("true");
     expect(await replay.text()).toBe("");
     expect(calls.remove).toBe(1);
+  });
+
+  it("replays an exported file with its original download headers and a new request ID", async () => {
+    const { token } = await createApiKey();
+    const download = () =>
+      request("POST", "/api/v1/contacts/export", {
+        token,
+        headers: { "idempotency-key": "export" },
+        body: {},
+      });
+    const first = await download();
+    expect(first.status).toBe(200);
+    expect(first.headers.get("content-type")).toContain("text/csv");
+    const replay = await download();
+    expect(replay.headers.get("idempotent-replayed")).toBe("true");
+    for (const header of ["content-type", "content-disposition", "cache-control"]) {
+      expect(replay.headers.get(header)).toBe(first.headers.get(header));
+    }
+    expect(replay.headers.get("x-request-id")).not.toBe(first.headers.get("x-request-id"));
+    expect(replay.body).toEqual(first.body);
+  });
+
+  it("rolls back changes when a route fails after its service returns", async () => {
+    const { app } = testApp();
+    const { token } = await createApiKey();
+    app.post("/partial", async (c) => {
+      await ctx(c).db.transaction(async (tx) => {
+        await tx.insert(organizations).values({ name: "Example" });
+      });
+      throw new Error("Response failed");
+    });
+    const response = await send(app, "POST", "/partial", { token, key: "partial" });
+    expect(response.status).toBe(500);
+    expect(await getDb().select().from(organizations)).toHaveLength(0);
+    expect(await getDb().select().from(apiIdempotency)).toHaveLength(0);
+  });
+
+  it("retries a failed replay write without duplicating a record or sending two emails", async () => {
+    const db = getDb();
+    const { token } = await createApiKey({ role: "admin" });
+    const { account } = await insertAccount();
+    const address = uniqueAddress("retry");
+    const create = () =>
+      request("POST", "/api/v1/organizations", {
+        token,
+        headers: { "idempotency-key": "create" },
+        body: { name: "Example" },
+      });
+    const sendMail = () =>
+      request("POST", "/api/v1/emails/send", {
+        token,
+        headers: { "idempotency-key": "email" },
+        body: { accountId: account.id, to: [{ email: address }], subject: "Hello", bodyHtml: "<p>Hello</p>" },
+      });
+    // Fail only the write that saves the response, after the handler has run.
+    await db.execute(sql`
+      create function fail_replay() returns trigger language plpgsql as $$
+        begin raise exception 'test replay write failure'; end; $$;
+      create trigger fail_replay before update of response_status on api_idempotency
+        for each row execute function fail_replay()`);
+    try {
+      expect((await create()).status).toBe(500);
+      expect((await sendMail()).status).toBe(500);
+      expect(await db.select().from(organizations)).toHaveLength(0);
+      expect(await db.select().from(outboundMessages)).toHaveLength(0);
+      expect(await pendingJobs("email.send-outbound")).toHaveLength(0);
+    } finally {
+      await db.execute(sql`drop trigger fail_replay on api_idempotency; drop function fail_replay()`);
+    }
+
+    for (const retry of [create, sendMail]) {
+      const first = await retry();
+      expect(first.status).toBe(200);
+      const replay = await retry();
+      expect(replay.headers.get("idempotent-replayed")).toBe("true");
+      expect(replay.body).toEqual(first.body);
+    }
+    expect(await db.select().from(organizations)).toHaveLength(1);
+    expect(await pendingJobs("email.send-outbound")).toHaveLength(1);
+    try {
+      await runJobs(["email.send-outbound"]);
+      expect(await mailTo(address)).toHaveLength(1);
+    } finally {
+      clearTransportCache();
+    }
   });
 
   it("forgets keys after 24 hours and takes over abandoned requests", async () => {

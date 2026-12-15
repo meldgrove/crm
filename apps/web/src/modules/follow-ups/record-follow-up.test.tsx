@@ -30,6 +30,8 @@ it("saves a date without a time, keeps failed input and completes the displayed 
   await waitFor(() => expect(calls).toHaveLength(3));
   expect(calls[1]?.body).toEqual({ revision: null, value });
   expect(screen.getByLabelText("Next action")).toHaveValue(value.action);
+  expect(await screen.findByRole("alert")).toHaveTextContent("cancel to see the latest version");
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   await user.click(screen.getByText("Cancel"));
   await user.click(await screen.findByText("Done"));
   expect(calls.findLast((call) => call.method === "PUT")?.body).toEqual({ revision: "r", value: null });

@@ -7,7 +7,8 @@ import { refreshSearchText } from "../../core/search-text";
 import { addActivity } from "../../core/activities";
 import { auditBy } from "../../core/audit";
 import { emitEvent } from "../../core/events";
-import { emailStatusFor } from "../../email/suppression";
+import { addressHash } from "../../core/crypto";
+import { emailStatusFor, lockEmailAddress } from "../../email/suppression";
 import { ensureTags } from "../../records/tags";
 import { eventRepresentation, snapshot } from "./service";
 
@@ -41,7 +42,7 @@ export type IntakeResult = { contactId: string; outcome: "created" | "matched" }
 export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor): Promise<IntakeResult> {
   const email = input.email.trim().toLowerCase();
   // Serialize concurrent intakes of the same address.
-  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`contact-intake:${email}`}))`);
+  await lockEmailAddress(db, addressHash(email));
   const [existing] = await db
     .select({ id: contacts.id })
     .from(contacts)

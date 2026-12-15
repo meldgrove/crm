@@ -188,7 +188,8 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       ...source.additionalEmails,
       ...[target.email, source.email].filter((email): email is string => !!email),
     ];
-    values.additionalEmails = [...new Set(addresses)].filter((email) => email !== primary);
+    const additional = [...new Set(addresses)].filter((email) => email !== primary);
+    values.additionalEmails = additional;
     values.tags = await ensureTags(tx, [...target.tags, ...source.tags]);
     const customFields = { ...target.customFields };
     for (const definition of definitions) {
@@ -217,15 +218,18 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
 
     // Delete the source first: its addresses are free once it is inactive.
     await softDelete(tx, ctx, source.id, { mergedInto: target.id });
-    await assertEmailsFree(tx, primary, values.additionalEmails as string[], [target.id, source.id]);
+    await assertEmailsFree(tx, primary, additional, [target.id, source.id]);
+    const status = await emailStatusFor(tx, primary, additional);
+    if (status !== target.emailStatus) {
+      values.emailStatus = status;
+      values.emailStatusChangedAt = new Date();
+      changes.emailStatus = [target.emailStatus, status];
+    }
     await moveRelations(tx, source.id, target.id);
     const [updated] = await tx
       .update(contacts)
       .set({
         ...(values as Partial<ContactRow>),
-        ...(changes.email
-          ? { emailStatus: await emailStatusFor(tx, primary), emailStatusChangedAt: new Date() }
-          : {}),
         version: target.version + 1,
         ...updatedByColumns(actorNow),
       })

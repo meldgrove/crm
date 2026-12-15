@@ -1,5 +1,7 @@
 import path from "node:path";
 import { sql } from "drizzle-orm";
+import { readMigrationFiles } from "drizzle-orm/migrator";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { runMigrations } from "graphile-worker";
 import { config } from "../config";
@@ -21,21 +23,39 @@ export function migrationsFolder(): string {
   return config().MIGRATIONS_DIR ?? path.join(SERVER_ROOT, "drizzle");
 }
 
-/**
- * Applies the SQL migrations and the job queue's own schema. Runs under an
- * advisory lock so parallel deploys wait for each other.
- */
+let required: { folder: string; entries: string[] } | undefined;
+
+/** Cache the shipped files, never the state of the database being checked. */
+export async function hasRequiredMigrations() {
+  const folder = migrationsFolder();
+  if (required?.folder !== folder) {
+    const files = readMigrationFiles({ migrationsFolder: folder });
+    required = { folder, entries: files.map((file) => `${file.folderMillis}:${file.hash}`) };
+  }
+  const { rows } = await getPool().query<{ created_at: number; hash: string }>(
+    "select created_at, hash from drizzle.__drizzle_migrations",
+  );
+  const applied = new Set(rows.map((row) => `${row.created_at}:${row.hash}`));
+  return required.entries.length > 0 && required.entries.every((entry) => applied.has(entry));
+}
+
+/** Serialize CRM schema changes on the connection holding the lock. */
 export async function runAllMigrations() {
   const pool = getPool();
   const client = await pool.connect();
   try {
     await client.query("select pg_advisory_lock(hashtext('crm.migrations'))");
     logger.info({ folder: migrationsFolder() }, "applying database migrations");
-    await migrate(getDb(), { migrationsFolder: migrationsFolder() });
-    await runMigrations({ pgPool: pool, logger: workerLogger });
-    logger.info("database migrations applied");
+    await migrate(drizzle(client), { migrationsFolder: migrationsFolder() });
   } finally {
-    await client.query("select pg_advisory_unlock(hashtext('crm.migrations'))").catch(() => undefined);
-    client.release();
+    // Never return a possibly locked session to the pool.
+    const unlocked = await client
+      .query("select pg_advisory_unlock(hashtext('crm.migrations'))")
+      .catch(() => null);
+    client.release(!unlocked);
   }
+  // Graphile handles concurrent upgrades itself and checks out its own
+  // connection. Release ours first, even on a pool of size one.
+  await runMigrations({ pgPool: pool, logger: workerLogger });
+  logger.info("database migrations applied");
 }

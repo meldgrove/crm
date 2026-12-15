@@ -44,6 +44,51 @@ test.describe("overview pages", () => {
     await expect(page).toHaveURL(new RegExp(`/deals/${deal.id}$`));
   });
 
+  test("retry a failed follow-up, reschedule it from Overview and complete it", async ({ page, browser }) => {
+    const { api, dispose } = await adminApi(browser);
+    const contact = await api.post("/contacts", { firstName: "Kai", lastName: unique("Reed") });
+    await dispose();
+    const path = `/api/v1/follow-ups/contact/${contact.id}`;
+    const action = unique("Call back");
+    await page.goto(`/contacts/${contact.id}`);
+    await page.getByRole("button", { name: "Set next action" }).click();
+    const draft = page.getByLabel("Next action", { exact: true });
+    const due = page.getByLabel("Due date", { exact: true });
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await draft.fill(action);
+    const earlier = isoDay(-2);
+    await due.fill(earlier);
+    await page.route(path, (route) => route.abort("connectionreset"), { times: 1 });
+    const failed = page.waitForEvent(
+      "requestfailed",
+      (request) => request.method() === "PUT" && request.url().endsWith(path),
+    );
+    await save.click();
+    await failed;
+    await expect(draft).toHaveValue(action);
+    await expect(due).toHaveValue(earlier);
+    await save.click();
+    const section = page.getByRole("region", { name: "Next action" });
+    await expect(section).toContainText(action);
+    await page.goto("/");
+    const link = page.getByRole("link").filter({ hasText: action });
+    await expect(link).toContainText("Overdue");
+    await link.click();
+    await section.getByRole("button", { name: "Edit or reschedule" }).click();
+    const later = isoDay(3);
+    await due.fill(later);
+    await save.click();
+    await expect(section.locator("time")).toHaveAttribute("datetime", later);
+    await section.getByRole("button", { name: "Done" }).click();
+    await expect(section.getByRole("button", { name: "Set next action" })).toBeVisible();
+    const refreshed = page.waitForResponse("**/api/v1/follow-ups");
+    await page.goto("/");
+    expect(await (await refreshed).json()).toMatchObject({
+      items: expect.not.arrayContaining([expect.objectContaining({ entityId: contact.id })]),
+    });
+    await expect(link).toHaveCount(0);
+  });
+
   test("the audit log lists security events", async ({ page, browser, newSession }) => {
     // A failed sign-in and a new API key.
     const stranger = await newSession();

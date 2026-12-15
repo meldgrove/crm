@@ -13,6 +13,8 @@ export const messages = defineMessages({
     done: "Done",
     save: "Save",
     cancel: "Cancel",
+    changed:
+      "Someone changed this follow-up. Copy any text you want to keep, then cancel to see the latest version.",
     saved: "Next action saved",
     completed: "Follow-up completed",
     mine: "My follow-ups",
@@ -34,6 +36,8 @@ export const messages = defineMessages({
     done: "Erledigt",
     save: "Speichern",
     cancel: "Abbrechen",
+    changed:
+      "Diese Wiedervorlage wurde geändert. Kopiere den Text, den du behalten möchtest, und klicke auf „Abbrechen“, um die aktuelle Version zu sehen.",
     saved: "Nächster Schritt gespeichert",
     completed: "Wiedervorlage erledigt",
     mine: "Meine Wiedervorlagen",

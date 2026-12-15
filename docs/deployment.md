@@ -350,8 +350,20 @@ at `GET /api/v1/status` for a signed-in administrator.
 
 Migrations are SQL files in `apps/server/drizzle/`, shipped in the image.
 They are applied in order and recorded in the database, so each runs once. A
-run also creates or updates the job queue's own tables. Runs hold a database
-lock: two runs at the same time wait for each other.
+run also creates or updates the job queue's own tables. The CRM uses one
+connection for its migration lock and schema changes, then releases it
+before the job queue runs its own migrations.
+
+`/-/readyz` checks the timestamp and checksum of every CRM migration shipped
+with the running version against the database. It returns `503` if any entry
+is missing or differs, even if the migrations table already exists. Check
+that the app and migration job use the same release and database. Investigate
+checksum differences before retrying an upgrade.
+
+Migration `0014` adds storage for download headers on API retries and
+recalculates email status for active contacts using all their addresses.
+It increments the version and adds an audit entry only when the status
+changes. Existing opt-outs and delivery rules stay in effect.
 
 There are two ways to apply them:
 

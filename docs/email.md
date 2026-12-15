@@ -354,11 +354,16 @@ weakest to strongest: `manual` (added by an administrator), `unsubscribed`,
 `bounced`, `complained`. A stronger reason replaces a weaker one, never the
 reverse.
 
-Entries are keyed by a keyed hash of the lowercase address, so an opt-out
-outlives the contact. Suppressing an address also marks every active contact
-with that address (primary or additional): its email status changes, and the
-timeline shows the change. Removing a suppression makes those contacts active
-again.
+Entries use a fingerprint of the lowercase address, so an opt-out outlives
+the contact. A contact's email status shows the strongest suppression across
+its primary and additional addresses. A manual suppression appears as
+`unsubscribed`. Removing one suppression leaves the others in effect. The
+status returns to `active` when no address is suppressed.
+
+Changes to the list that affect the contact's status appear on its timeline.
+Editing addresses, merging contacts or restoring a deleted contact also
+recalculates the status. Mailings check the actual destination address, so
+an opt-out on an additional address alone does not block the primary address.
 
 Administrators see and edit the list under **Administration → Email accounts →
 Suppressions**. An entry added from an unsubscribe link of a contact that no
@@ -371,7 +376,7 @@ Every mailing message carries a personal unsubscribe link and the headers
 List-Unsubscribe=One-Click`, so mail programs can offer one-click
 unsubscribe (RFC 8058).
 
-The link's token is signed and carries the contact id and a keyed hash of the
+The link's token is signed and carries the contact id and a fingerprint of the
 address, never the address itself. It does not expire.
 
 - `GET /public/unsubscribe?token=…` shows a confirmation button. Opening the

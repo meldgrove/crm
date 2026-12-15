@@ -248,9 +248,13 @@ Idempotency-Key: 3f6c1c8e-6a5e-4d43-9a57-0b7e2f1d9c21
   so a retry after a crash uses the same key.
 - The first request with a key runs normally. Its status and body are stored
   with a fingerprint of the method, the path with its query, and the body.
+  The CRM commits the response, record changes and queued work together.
+  If the connection drops before you get the response, retry the identical
+  request with the same key. This also protects against queueing an email twice.
 - Repeating the **same request with the same key** returns the stored response
   without running the request again. The response has the header
-  `Idempotent-Replayed: true`.
+  `Idempotent-Replayed: true`. CSV exports keep their original filename
+  and content type.
 - The same key with a **different request** (another body, path or method)
   answers `409`.
 - A repeat **while the first request is still running** answers `409` with

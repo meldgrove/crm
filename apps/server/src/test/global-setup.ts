@@ -34,7 +34,7 @@ export default async function setup() {
   const schema = await import("../db/schema");
   const statements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson({ ...schema }));
   for (const statement of statements) await pool.query(statement);
-  // The readiness check looks for the migrations table.
+  // The status page counts migrations. This schema-only database has no applied files.
   await pool.query(
     "create schema if not exists drizzle; create table if not exists drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)",
   );

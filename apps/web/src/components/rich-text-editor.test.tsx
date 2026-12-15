@@ -77,12 +77,20 @@ describe("RichTextEditor", () => {
     expect(screen.getByRole("button", { name: "Bulleted list" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("inserts merge fields from the menu", async () => {
+  it("returns focus to the message before the next keystroke can insert the same field again", async () => {
     const onChange = vi.fn();
     render(<Controlled initial="<p>Hi </p>" onChange={onChange} withFields />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Insert field" }));
-    await user.click(await screen.findByRole("menuitem", { name: /First name/ }));
+    const option = await screen.findByRole("menuitem", { name: /First name/ });
+    // A space typed before the next animation frame must go to the editor.
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    try {
+      await user.click(option);
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    } finally {
+      frame.mockRestore();
+    }
     await waitFor(() =>
       expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("{{contact.firstName}}")),
     );

@@ -185,23 +185,28 @@ async function recentActivity(ctx: ServiceContext): Promise<DashboardActivity[]>
     }),
     sql` `,
   );
-  const rows = await ctx.db
-    .select({
-      id: activities.id,
-      type: activities.type,
-      title: activities.title,
-      occurredAt: activities.occurredAt,
-      entityType: activities.entityType,
-      entityId: activities.entityId,
-      actorKind: activities.actorKind,
-      actorId: activities.actorId,
-      actorLabel: activities.actorLabel,
-      label: sql<string | null>`case ${activities.entityType} ${label} end`,
-    })
-    .from(activities)
-    .where(and(isNull(activities.deletedAt), or(...readable), relatedActivityVisible(ctx)))
-    .orderBy(desc(activities.occurredAt), desc(activities.id))
-    .limit(ACTIVITY);
+  // The many visibility checks cause PostgreSQL to compile hundreds of
+  // functions for just 15 entries. Keep the setting local to this query.
+  const rows = await ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`set local jit = off`);
+    return tx
+      .select({
+        id: activities.id,
+        type: activities.type,
+        title: activities.title,
+        occurredAt: activities.occurredAt,
+        entityType: activities.entityType,
+        entityId: activities.entityId,
+        actorKind: activities.actorKind,
+        actorId: activities.actorId,
+        actorLabel: activities.actorLabel,
+        label: sql<string | null>`case ${activities.entityType} ${label} end`,
+      })
+      .from(activities)
+      .where(and(isNull(activities.deletedAt), or(...readable), relatedActivityVisible(ctx)))
+      .orderBy(desc(activities.occurredAt), desc(activities.id))
+      .limit(ACTIVITY);
+  });
   return rows.map((row) => ({
     id: row.id,
     type: row.type,
