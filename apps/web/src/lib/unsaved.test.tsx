@@ -75,7 +75,7 @@ describe("useUnsavedChanges", () => {
       "GET /search/labels": () => ({ [ID]: "Garden association" }),
       "GET /emails/accounts": () => ({ items: [] }),
       "GET /email-templates": () => ({ items: [], total: 0, page: 1, pageSize: 200 }),
-      "GET /email-templates/categories": () => ({ items: [] }),
+      "GET /email-templates/categories": () => ({ categories: [] }),
     });
     const user = userEvent.setup();
     const { unmount } = renderWithApp(page);

@@ -64,7 +64,10 @@ or higher write mailings; sending and scheduling needs the **manager** role.
   account of the mailing's team, otherwise the organization's.
 - **Subject** and **Message**, with **merge fields** from the insert menu
   (see [Merge fields](../email.md#merge-fields)): `{{contact.firstName}}`,
-  `{{organization.name}}`, `{{sender.name}}` and so on.
+  `{{organization.name}}`, `{{sender.name}}` and so on. A text written through
+  the API can have tables, images or code, which the editor can't keep. It is
+  shown as a preview and stays as it is; **Edit anyway** names what is removed
+  before you go on. Templates and emails work the same way.
 - **Tracking** (both off by default):
   - **Count opens** adds an invisible image. Many mail programs block images,
     so the number of opens is a lower bound.

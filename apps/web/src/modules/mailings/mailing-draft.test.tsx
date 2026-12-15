@@ -182,6 +182,19 @@ describe("a mailing draft that several people edit", () => {
   });
 });
 
+it("leaves a table in the text alone when another field is saved", async () => {
+  const bodyHtml = "<table><tbody><tr><td>Mo</td><td>10:00</td></tr></tbody></table>";
+  const { user, colleague, refresh, patches, saved } = await openEditor();
+  colleague({ bodyHtml });
+  await refresh();
+  expect(await screen.findByRole("button", { name: "Edit anyway" })).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Subject"), "!");
+  await user.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(saved().subject).toBe("Old subject!"));
+  expect(patches()).toEqual([{ subject: "Old subject!", expectedUpdatedAt: "2026-11-01T10:01:00.000Z" }]);
+  expect(saved().bodyHtml).toBe(bodyHtml);
+});
+
 describe("review and send", () => {
   it("counts the saved audience, not the one this page started with", async () => {
     const { user, colleague, refresh, sends } = await openEditor({ step: "review", role: "manager" });
