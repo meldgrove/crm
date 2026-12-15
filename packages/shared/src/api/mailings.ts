@@ -119,8 +119,17 @@ export const mailingCreateSchema = z
   .meta({ id: "MailingCreate" });
 export type MailingCreate = z.infer<typeof mailingCreateSchema>;
 
+/** The version a person saw: the mailing's `updatedAt`. Omitted: no check. */
+const expectedUpdatedAt = z.iso
+  .datetime()
+  .optional()
+  .describe("The `updatedAt` of the mailing you read. 409 when the mailing changed since.");
+
 /** Only drafts change content; the name and team can change at any time. */
-export const mailingPatchSchema = mailingCreateSchema.partial().meta({ id: "MailingPatch" });
+export const mailingPatchSchema = mailingCreateSchema
+  .partial()
+  .extend({ expectedUpdatedAt })
+  .meta({ id: "MailingPatch" });
 export type MailingPatch = z.infer<typeof mailingPatchSchema>;
 
 export const mailingListQuerySchema = z.object({
@@ -193,6 +202,7 @@ export const mailingSendInputSchema = z
   .object({
     /** Send later (at least a minute ahead); omit or null to send now. */
     scheduledAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    expectedUpdatedAt,
   })
   .meta({ id: "MailingSendInput" });
 export type MailingSendInput = z.infer<typeof mailingSendInputSchema>;

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { CalendarClock, Send, Share2, TestTube2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import type { UseQueryResult } from "@tanstack/react-query";
 import type { Mailing, MailingAudiencePreview, MailingPreview } from "@crm/shared/api/mailings";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
@@ -20,6 +21,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { RecordPicker } from "@/components/records/pickers";
+import { isVersionConflict } from "@/components/records/record-draft";
 import { ShareDialog } from "@/components/records/share-dialog";
 import { EmailFrame } from "@/modules/emails/components/email-frame";
 import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
@@ -41,9 +43,12 @@ function SummaryRow({ label, children }: { label: string; children: ReactNode })
 
 /** Step 3: summary, preview as a contact, test copy, and sending now or later (managers). */
 export function ReviewStep(props: {
+  /** The saved mailing: what is shown, counted and sent. */
   mailing: Mailing;
-  audience: MailingAudiencePreview | undefined;
+  audience: UseQueryResult<MailingAudiencePreview>;
   onSent: () => void;
+  /** The mailing changed on the server; read it again. */
+  onStale: () => Promise<unknown>;
 }) {
   const { mailing } = props;
   const t = useT(mailingMessages);
@@ -59,12 +64,18 @@ export function ReviewStep(props: {
     isoToZonedInput(new Date(Date.now() + 3_600_000).toISOString(), me.preferences.timeZone),
   );
   const [atError, setAtError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  // The version the question is about. When another one arrives, the question is void.
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const render = useMailingPreview();
   const test = useTestMailing(mailing.id);
   const send = useSendMailing(mailing.id);
-  const recipients = props.audience?.recipients ?? mailing.counts.recipients;
+  // Never the number of another audience while the saved one is being counted.
+  const recipients = !mailing.audience
+    ? 0
+    : props.audience.isPlaceholderData
+      ? undefined
+      : props.audience.data?.recipients;
 
   const { mutateAsync } = render;
   useEffect(() => {
@@ -84,15 +95,19 @@ export function ReviewStep(props: {
       return;
     }
     setAtError(null);
-    setConfirming(true);
+    setConfirming(mailing.updatedAt);
   };
   const confirmSend = async () => {
     try {
-      await send.mutateAsync({ scheduledAt: when === "later" ? scheduledIso : null });
+      await send.mutateAsync({
+        scheduledAt: when === "later" ? scheduledIso : null,
+        expectedUpdatedAt: confirming ?? mailing.updatedAt,
+      });
       toast.success(when === "later" ? t("scheduled") : t("sendStarted"));
       props.onSent();
     } catch (error) {
       toast.error(errorMessage(error));
+      if (isVersionConflict(error)) await props.onStale();
       throw error;
     }
   };
@@ -128,9 +143,13 @@ export function ReviewStep(props: {
               {mailing.audience ? t(`kind_${mailing.audience.kind}`) : "—"}
               {mailing.audienceLabel ? `: ${mailing.audienceLabel}` : ""}
               {" · "}
-              {recipients === 1
-                ? t("recipientsLiveOne")
-                : t("recipientsLive", { count: format.number(recipients) })}
+              {recipients === undefined
+                ? props.audience.isError
+                  ? errorMessage(props.audience.error)
+                  : t("counting")
+                : recipients === 1
+                  ? t("recipientsLiveOne")
+                  : t("recipientsLive", { count: format.number(recipients) })}
             </SummaryRow>
             <SummaryRow label={t("tracking")}>{tracking}</SummaryRow>
           </dl>
@@ -218,8 +237,14 @@ export function ReviewStep(props: {
                 </FieldContent>
               </Field>
             ) : null}
+            {confirming !== null && confirming !== mailing.updatedAt ? (
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertDescription>{t("changedBeforeSend")}</AlertDescription>
+              </Alert>
+            ) : null}
             <div>
-              <Button type="button" disabled={send.isPending || recipients === 0} onClick={requestSend}>
+              <Button type="button" disabled={send.isPending || !recipients} onClick={requestSend}>
                 {when === "later" ? <CalendarClock /> : <Send />}
                 {when === "later" ? t("scheduleButton") : t("sendButton")}
               </Button>
@@ -239,8 +264,8 @@ export function ReviewStep(props: {
       )}
 
       <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={confirming === mailing.updatedAt}
+        onOpenChange={(open) => !open && setConfirming(null)}
         title={
           when === "later"
             ? t("confirmScheduleTitle", { name: mailing.name })
@@ -249,7 +274,7 @@ export function ReviewStep(props: {
         description={
           when === "later"
             ? t("confirmScheduleText", { time: scheduledIso ? format.dateTime(scheduledIso) : "" })
-            : t("confirmSendText", { count: format.number(recipients) })
+            : t("confirmSendText", { count: format.number(recipients ?? 0) })
         }
         confirmLabel={when === "later" ? t("scheduleButton") : t("sendButton")}
         onConfirm={confirmSend}

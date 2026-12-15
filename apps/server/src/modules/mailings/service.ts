@@ -62,6 +62,14 @@ async function loadRow(db: DbOrTx, id: string, lock = false): Promise<MailingRow
   return row;
 }
 
+/** Refuses when the locked mailing is not the version the person saw (optional, see `expectedUpdatedAt`). */
+function checkVersion(row: MailingRow, expectedUpdatedAt: string | undefined) {
+  if (expectedUpdatedAt === undefined) return;
+  if (new Date(expectedUpdatedAt).getTime() !== row.updatedAt.getTime()) {
+    throw conflict("This mailing was changed by someone else. Reload it and try again.");
+  }
+}
+
 async function checkTeam(ctx: ServiceContext, teamId: string | null | undefined) {
   if (!teamId) return;
   const [team] = await ctx.db.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId));
@@ -308,6 +316,7 @@ export async function updateMailing(ctx: ServiceContext, id: string, input: Mail
           : "Only drafts can be changed",
       );
     }
+    checkVersion(before, input.expectedUpdatedAt);
     const changes = {
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.subject !== undefined ? { subject: input.subject } : {}),
@@ -435,6 +444,7 @@ export async function sendMailing(
   await ctx.db.transaction(async (tx) => {
     const row = await loadRow(tx, id, true);
     if (row.status !== "draft") throw conflict("Only drafts can be sent");
+    checkVersion(row, input.expectedUpdatedAt);
     if (!scheduledAt) {
       await launchMailing(tx, ctx, row, { requireRecipients: true });
       return;

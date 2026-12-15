@@ -71,6 +71,11 @@ or higher write mailings; sending and scheduling needs the **manager** role.
 
 **Next** saves the draft. Until it is sent, a draft can be changed freely.
 
+Several people can work on a shared draft, one after the other. An open page
+takes over what others save as long as nothing is edited on it. If somebody
+else saves while you edit, your text stays on the page and can't overwrite
+the newer draft: **Reload** loads the newer draft and discards your changes.
+
 ### 2. Audience
 
 Choose who receives it:
@@ -89,7 +94,9 @@ The panel next to it counts the recipients live and warns about:
 - contacts **you can't see**: they are left out;
 - contacts that **share an address**: the address gets one message.
 
-You can't continue without at least one recipient.
+You can't continue without at least one recipient. An audience that is not
+complete, for example **Segment** without a chosen segment, is not saved; the
+app says so.
 
 ### 3. Review
 
@@ -100,7 +107,9 @@ You can't continue without at least one recipient.
   and its unsubscribe link does nothing.
 - **Send now** or **Schedule** (managers): a scheduled mailing starts within a
   minute of its time. Who receives it is decided then, not when you schedule
-  it. **Cancel schedule** turns it back into a draft.
+  it. **Cancel schedule** turns it back into a draft. If somebody changed the
+  mailing after this page showed it, nothing is sent: check the newer version
+  and send it then.
 
 Members see a note instead and can **share** the draft with a manager.
 

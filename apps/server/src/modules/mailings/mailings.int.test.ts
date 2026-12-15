@@ -193,6 +193,44 @@ describe("mailings", () => {
     });
   });
 
+  it("refuses to change or send another version than the one that was seen", async () => {
+    const manager = await createUser({ role: "manager" });
+    const contact = await insertContact({ email: uniqueAddress("ada"), ownerId: manager.id });
+    const ctx = contextFor(manager);
+    const seen = await createMailing(ctx, {
+      name: "Spring",
+      subject: "Spring news",
+      bodyHtml: body,
+      audience: { kind: "contacts", contactIds: [contact.id] },
+    });
+    const newer = await updateMailing(ctx, seen.id, {
+      subject: "Summer news",
+      expectedUpdatedAt: seen.updatedAt,
+    });
+    expect(newer.subject).toBe("Summer news");
+    expect(newer.updatedAt).not.toBe(seen.updatedAt);
+
+    const stale = { status: 409, message: expect.stringContaining("changed by someone else") as string };
+    await expect(
+      updateMailing(ctx, seen.id, { subject: "Old news", expectedUpdatedAt: seen.updatedAt }),
+    ).rejects.toMatchObject(stale);
+    await expect(sendMailing(ctx, seen.id, { expectedUpdatedAt: seen.updatedAt })).rejects.toMatchObject(
+      stale,
+    );
+    const later = new Date(Date.now() + 3_600_000).toISOString();
+    await expect(
+      sendMailing(ctx, seen.id, { scheduledAt: later, expectedUpdatedAt: seen.updatedAt }),
+    ).rejects.toMatchObject(stale);
+    expect(await getMailing(ctx, seen.id)).toMatchObject({ status: "draft", subject: "Summer news" });
+
+    // Clients that don't send it work as before.
+    const unchecked = await updateMailing(ctx, seen.id, { name: "Summer" });
+    expect(unchecked.name).toBe("Summer");
+    expect(
+      await sendMailing(ctx, seen.id, { scheduledAt: later, expectedUpdatedAt: unchecked.updatedAt }),
+    ).toMatchObject({ status: "scheduled" });
+  });
+
   it("schedules, cancels back to draft, and starts due mailings as the person who scheduled them", async () => {
     const manager = await createUser({ role: "manager" });
     const ctx = contextFor(manager);
