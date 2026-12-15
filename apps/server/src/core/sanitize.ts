@@ -1,5 +1,5 @@
 import sanitizeHtml from "sanitize-html";
-import { convert } from "html-to-text";
+import { convert, type DomNode, type FormatCallback } from "html-to-text";
 
 /**
  * HTML sanitizing for everything people write or receive:
@@ -29,6 +29,23 @@ function cleanLink(attribs: Record<string, string>): Record<string, string> {
   }
   return result;
 }
+
+/** The most rows or columns a table cell may span (the limit HTML sets for columns). */
+const MAX_SPAN = 1000;
+
+function limitSpans(tagName: string, attribs: Record<string, string>): sanitizeHtml.Tag {
+  const result = { ...attribs };
+  for (const name of ["colspan", "rowspan"]) {
+    if (result[name] === undefined) continue;
+    const span = Number.parseInt(result[name], 10);
+    if (span >= 1) result[name] = String(Math.min(span, MAX_SPAN));
+    else delete result[name];
+  }
+  return { tagName, attribs: result };
+}
+
+/** For `transformTags` of a sanitizer that keeps tables: no cell spans an absurd number of rows or columns. */
+export const LIMITED_SPANS: Record<string, sanitizeHtml.Transformer> = { td: limitSpans, th: limitSpans };
 
 const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: [
@@ -77,6 +94,7 @@ const RICH_TEXT_OPTIONS: sanitizeHtml.IOptions = {
     h6: "h4",
     div: "p",
     a: (_tag, attribs) => ({ tagName: "a", attribs: cleanLink(attribs) }),
+    ...LIMITED_SPANS,
   },
   exclusiveFilter: (frame) => frame.tag === "img" && !frame.attribs.src,
 };
@@ -209,6 +227,7 @@ function emailHtmlOptions(options: EmailHtmlOptions): sanitizeHtml.IOptions {
       "math",
     ],
     transformTags: {
+      ...LIMITED_SPANS,
       a: (_tag, attribs) => {
         const href = (attribs.href ?? "").trim();
         const result: Record<string, string> = {};
@@ -241,10 +260,58 @@ export function hasRemoteImages(html: string): boolean {
   return /<img\b[^>]*\bsrc\s*=\s*["']?\s*https?:/i.test(html);
 }
 
-/** Plain text of an HTML body: links as `text [url]`, images left out. */
+const BLOCK_TAGS = new Set(
+  (
+    "address article aside blockquote center div dl fieldset footer form h1 h2 h3 h4 h5 h6 header hr " +
+    "main nav ol p pre section table tbody td tfoot th thead tr ul"
+  ).split(" "),
+);
+
+/** What a table cell holds: paragraphs or other blocks, text on one line, or nothing. */
+function cellContent(nodes: DomNode[]): "blocks" | "text" | "nothing" {
+  let found: "text" | "nothing" = "nothing";
+  for (const node of nodes) {
+    if (node.type === "text" && node.data?.trim()) found = "text";
+    if (node.type !== "tag") continue;
+    if (node.name && BLOCK_TAGS.has(node.name)) return "blocks";
+    const inner = cellContent(node.children ?? []);
+    if (inner === "blocks") return inner;
+    if (inner === "text") found = inner;
+  }
+  return found;
+}
+
+/**
+ * A table row: cells of plain text on one line with a separator; the cells of
+ * a layout table, which hold paragraphs or other tables, one below the other.
+ * Cells are never expanded to the rows and columns they span: one cell that
+ * claims to span millions would use up all memory.
+ */
+const tableRow: FormatCallback = (row, walk, builder) => {
+  const contents = row.children
+    .filter((node) => node.name === "td" || node.name === "th")
+    .map((cell) => cellContent(cell.children));
+  const separate =
+    !contents.includes("blocks") && contents.filter((content) => content === "text").length > 1;
+  builder.openBlock({ leadingLineBreaks: 1 });
+  let first = true;
+  for (const node of row.children) {
+    if (!separate || (node.name !== "td" && node.name !== "th")) {
+      walk([node], builder);
+      continue;
+    }
+    if (!first) builder.addInline(" | ");
+    first = false;
+    walk(node.children, builder);
+  }
+  builder.closeBlock({ trailingLineBreaks: 1 });
+};
+
+/** Plain text of an HTML body: links as `text [url]`, images left out, table rows on lines. */
 export function htmlToText(html: string, options: { wordwrap?: number | false } = {}): string {
   return convert(html, {
     wordwrap: options.wordwrap ?? false,
+    formatters: { tableRow },
     selectors: [
       { selector: "a", options: { hideLinkHrefIfSameAsText: true, linkBrackets: ["[", "]"] } },
       { selector: "img", format: "skip" },
@@ -254,7 +321,10 @@ export function htmlToText(html: string, options: { wordwrap?: number | false } 
       { selector: "h4", options: { uppercase: false } },
       { selector: "h5", options: { uppercase: false } },
       { selector: "h6", options: { uppercase: false } },
-      { selector: "table", format: "dataTable" },
+      { selector: "table", format: "block", options: { leadingLineBreaks: 2, trailingLineBreaks: 2 } },
+      { selector: "tr", format: "tableRow" },
+      { selector: "td", format: "block", options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
+      { selector: "th", format: "block", options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
     ],
   }).trim();
 }

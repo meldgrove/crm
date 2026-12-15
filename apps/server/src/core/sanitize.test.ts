@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { hasRemoteImages, htmlToText, sanitizeEmailHtml, sanitizeRichText } from "./sanitize";
 
@@ -41,6 +43,14 @@ describe("sanitizeRichText", () => {
     );
   });
 
+  it("limits how many rows and columns a cell may span", () => {
+    expect(
+      sanitizeRichText(
+        '<table><tr><td colspan="2" rowspan="3">a</td><td colspan="100000000">b</td><th rowspan="x">c</th></tr></table>',
+      ),
+    ).toBe('<table><tr><td colspan="2" rowspan="3">a</td><td colspan="1000">b</td><th>c</th></tr></table>');
+  });
+
   it("keeps https images only", () => {
     expect(sanitizeRichText('<img src="https://example.org/a.png" alt="A" onerror="x()">')).toBe(
       '<img src="https://example.org/a.png" alt="A" />',
@@ -82,6 +92,12 @@ describe("sanitizeEmailHtml", () => {
     expect(hasRemoteImages(shown)).toBe(true);
   });
 
+  it("limits how many rows and columns a cell may span", () => {
+    expect(
+      sanitizeEmailHtml('<table><tr><td width="10" rowspan="100000000" colspan="2">a</td></tr></table>'),
+    ).toBe('<table><tr><td width="10" rowspan="1000" colspan="2">a</td></tr></table>');
+  });
+
   it("drops svg data images", () => {
     expect(sanitizeEmailHtml('<img src="data:image/svg+xml;base64,PHN2Zz4=" alt="x">')).toBe(
       "<span>x</span>",
@@ -96,4 +112,37 @@ describe("htmlToText", () => {
     );
     expect(text).toBe("Hello\n\nRead this [https://example.org/a] and https://example.org.\n\n * One");
   });
+
+  it("puts each table row on a line, with a separator between cells", () => {
+    expect(
+      htmlToText(
+        '<p>Before</p><table><thead><tr><th>Name</th><th>Phone</th><th>City</th></tr></thead><tbody><tr><td>Ada</td><td></td><td>Berlin</td></tr><tr><td colspan="3">No more rows</td></tr></tbody></table><p>After</p>',
+      ),
+    ).toBe("Before\n\nName | Phone | City\nAda | | Berlin\nNo more rows\n\nAfter");
+  });
+
+  it("keeps the paragraphs of a layout table apart", () => {
+    expect(
+      htmlToText(
+        "<table><tr><td>\n<table><tr><td><h1>News</h1><p>Hello Ada</p></td><td><p>Second column</p></td></tr></table>\n</td><td>&nbsp;</td></tr></table>",
+      ),
+    ).toBe("News\n\nHello Ada\n\nSecond column");
+  });
+
+  // A table that is expanded to its spans ends the process, which no try/catch
+  // can stop, so this runs in a process of its own.
+  it.each(['rowspan="100000000"', 'colspan="100000000"'])(
+    "converts a cell with %s without expanding it",
+    { timeout: 30_000 },
+    (span) => {
+      const script = `const { htmlToText } = await import(${JSON.stringify(new URL("./sanitize.ts", import.meta.url).href)});
+        process.stdout.write(htmlToText('<table><tr><td ${span}>One</td><td>Two</td></tr></table>'));`;
+      const child = spawnSync(
+        process.execPath,
+        ["--max-old-space-size=128", "--import", "tsx", "--input-type=module", "--eval", script],
+        { cwd: fileURLToPath(new URL("../..", import.meta.url)), encoding: "utf8", timeout: 15_000 },
+      );
+      expect({ status: child.status, text: child.stdout }).toEqual({ status: 0, text: "One | Two" });
+    },
+  );
 });
