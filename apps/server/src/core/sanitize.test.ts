@@ -92,6 +92,17 @@ describe("sanitizeEmailHtml", () => {
     expect(hasRemoteImages(shown)).toBe(true);
   });
 
+  it("looks for remote images in linear time", () => {
+    const html = sanitizeEmailHtml(
+      `<img src="data:image/png;base64,iVBORw0KGgo=" title="src=${" ".repeat(60_000)}x">`,
+      { remoteImages: true },
+    );
+    expect(html).toContain(" ".repeat(60_000));
+    const start = performance.now();
+    expect(hasRemoteImages(html)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("limits how many rows and columns a cell may span", () => {
     expect(
       sanitizeEmailHtml('<table><tr><td width="10" rowspan="100000000" colspan="2">a</td></tr></table>'),

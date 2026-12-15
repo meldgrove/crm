@@ -54,6 +54,32 @@ describe("parseMessage", () => {
     expect(messageIdHash("X@example.org")).toBe(messageIdHash("<x@example.org>"));
     expect(messageIdHash("")).toBeNull();
   });
+
+  // Anyone can send such a mail: it is parsed before the sender is checked.
+  it("reads absurdly long headers without blocking the server", async () => {
+    const id = `x${">".repeat(60_000)}x`;
+    const raw = Buffer.from(
+      rawMessage({
+        from: "a@example.org",
+        to: [`"b"@${".".repeat(60_000)}`, "grace@example.net"],
+        messageId: id,
+        inReplyTo: id,
+        references: ["<root@example.net>", id],
+      }),
+    );
+    const start = performance.now();
+    expect(messageIdHash(headerValues(raw, "message-id")[0])).toBeNull();
+    const parsed = await parseMessage(raw);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(parsed).toMatchObject({ messageId: null, inReplyTo: null, references: ["<root@example.net>"] });
+    expect(parsed.to.map((address) => address.email)).toEqual(["grace@example.net"]);
+  });
+
+  it("keeps the newest of very many References", async () => {
+    const references = Array.from({ length: 500 }, (_, index) => `<m${index}@example.net>`);
+    const parsed = await parseMessage(Buffer.from(rawMessage({ from: "a@example.org", references })));
+    expect(parsed.references).toEqual(references.slice(-50));
+  });
 });
 
 describe("threading helpers", () => {
@@ -65,6 +91,11 @@ describe("threading helpers", () => {
     expect(normalizeMessageId(" <a@b> ")).toBe("<a@b>");
     expect(normalizeMessageId("a@b")).toBe("<a@b>");
     expect(normalizeMessageId("a b")).toBeNull();
+    expect(normalizeMessageId("<<a@b>>")).toBe("<a@b>");
+    expect(normalizeMessageId("<a>b>")).toBeNull();
+    expect(normalizeMessageId("<>")).toBeNull();
+    expect(normalizeMessageId(`<${"a".repeat(990)}>`)).toBe(`<${"a".repeat(990)}>`);
+    expect(normalizeMessageId(`<${"a".repeat(991)}>`)).toBeNull();
   });
 });
 

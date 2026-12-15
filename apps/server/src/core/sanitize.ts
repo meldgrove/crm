@@ -255,9 +255,13 @@ export function sanitizeEmailHtml(html: string, options: EmailHtmlOptions = {}):
   return sanitizeHtml(html, emailHtmlOptions(options)).trim();
 }
 
-/** True when the HTML loads images from other servers (tracking pixels included). */
+/**
+ * True when sanitized HTML loads images from other servers (tracking pixels
+ * included). The expression needs linear time: no two parts of it can share
+ * the same run of spaces, which a received mail may make very long.
+ */
 export function hasRemoteImages(html: string): boolean {
-  return /<img\b[^>]*\bsrc\s*=\s*["']?\s*https?:/i.test(html);
+  return /<img\b[^<>]*\bsrc\s*=(?:\s*["'])?\s*https?:/i.test(html);
 }
 
 const BLOCK_TAGS = new Set(

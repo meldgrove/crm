@@ -27,11 +27,20 @@ export function isReplySubject(subject: string | null | undefined): boolean {
   return ANSWER_PREFIX.test(subject ?? "");
 }
 
-/** A Message-ID in its `<id@host>` form, or null. */
+/**
+ * A Message-ID in its `<id@host>` form, or null. Reads headers of any length
+ * from outside, so it takes linear time: the brackets go in loops, and an
+ * expression only sees an id of normal length.
+ */
 export function normalizeMessageId(value: string | null | undefined): string | null {
-  const trimmed = value?.trim().replace(/^<+|>+$/g, "");
-  if (!trimmed || trimmed.length > 990 || /[\s<>]/.test(trimmed)) return null;
-  return `<${trimmed}>`;
+  const trimmed = value?.trim() ?? "";
+  let start = 0;
+  let end = trimmed.length;
+  while (start < end && trimmed[start] === "<") start++;
+  while (end > start && trimmed[end - 1] === ">") end--;
+  if (start === end || end - start > 990) return null;
+  const id = trimmed.slice(start, end);
+  return /[\s<>]/.test(id) ? null : `<${id}>`;
 }
 
 /** The first characters of a text body, on one line. */
