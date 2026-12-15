@@ -7,11 +7,11 @@ import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
 import { actorOf } from "../../auth/principal";
-import { fieldError } from "../../http/errors";
+import { conflict, fieldError } from "../../http/errors";
 import { senderMergeData, validateMergeFields } from "../../email/merge";
 import { accountSender, canSend, resolveSender, type Sender } from "../../email/transport";
 import { resolveRecipients, suppressionsOf } from "./audience";
-import { completeIfDone, enqueueDelivery } from "./delivery";
+import { completeIfDone, enqueueDelivery, senderOf } from "./delivery";
 import type { MailingRow } from "./dto";
 
 export type StartMailingInput = {
@@ -99,6 +99,20 @@ async function senderFor(db: DbOrTx, mailing: MailingRow): Promise<Sender> {
   const sender = await resolveSender(db, mailing.teamId, null);
   if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
   return sender;
+}
+
+/**
+ * The account to send to failed recipients again: the mailing's own. Only
+ * when nobody chose it, the default of today replaces one that is off or gone.
+ */
+export async function accountForRetry(db: DbOrTx, mailing: MailingRow): Promise<string | null> {
+  const found = await senderOf(db, mailing);
+  if ("sender" in found) return found.sender.account?.id ?? null;
+  if (mailing.accountChosen === false) {
+    const sender = await resolveSender(db, mailing.teamId, null);
+    if (canSend(sender)) return sender.account?.id ?? null;
+  }
+  throw conflict(`${found.problem}. Nothing was sent.`);
 }
 
 /** The person `sender.*` merge fields name: the person sending, else the mailing's owner. */
@@ -195,6 +209,7 @@ export async function launchMailing(
       startedAt: new Date(),
       completedAt: null,
       accountId,
+      accountChosen: mailing.accountId !== null,
       recipientCount: rows.length,
       suppressedCount: suppressed.size,
       sentCount: 0,

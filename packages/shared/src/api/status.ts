@@ -50,6 +50,8 @@ export const statusSchema = z
     email: z.object({
       pendingTransactional: z.number().int(),
       failedTransactional: z.number().int(),
+      /** The mail server got them but did not confirm them; they are not sent again. */
+      unclearTransactional: z.number().int(),
       failedInbound: z.number().int(),
     }),
     webhooks: z.object({ failedDeliveries: z.number().int(), pendingDeliveries: z.number().int() }),

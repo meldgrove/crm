@@ -92,16 +92,17 @@ export function visibleWhere(ctx: ServiceContext, entityType: ShareableType, req
   );
 }
 
-/** Ids among `ids` the principal can access at `required`. */
+/** Ids among `ids` the principal can access at `required`. Inside a transaction pass it as `db`. */
 export async function filterAccessible(
   ctx: ServiceContext,
   entityType: ShareableType,
   ids: string[],
   required: AccessLevel = "read",
+  db: DbOrTx = ctx.db,
 ): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const table = SHAREABLE_TABLES[entityType];
-  const rows = await ctx.db
+  const rows = await db
     .select({ id: table.id })
     .from(table)
     .where(

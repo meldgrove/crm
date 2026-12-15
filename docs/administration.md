@@ -57,7 +57,8 @@ old it is.
 - **Recent errors:** the last errors of background jobs with the number of
   attempts. **Retrying** jobs run again with increasing delays; **Gave up**
   jobs need attention (for example a mail server that rejects messages).
-- **Messages:** transactional emails waiting or failed (invitations, password
+- **Messages:** transactional emails waiting, failed or not confirmed by the
+  mail server (invitations, password
   links, confirmations), incoming emails that failed, and webhook deliveries
   waiting or failed.
 - **Configuration:** the version of a release image ("Not set" for an image

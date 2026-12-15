@@ -7,6 +7,7 @@ import {
   contacts,
   contactOrganizations,
   customFieldDefinitions,
+  emailSuppressions,
   hubSpotRuns,
   organizations,
   users,
@@ -22,6 +23,7 @@ import {
   runTask,
   signIn,
 } from "../../test/helpers";
+import { suppress } from "../../email/suppression";
 import { createContact } from "../contacts/service";
 import { createOrganization } from "../organizations/service";
 import { extraKey } from "./mapping";
@@ -258,6 +260,76 @@ describe("HubSpot import", () => {
     expect((await db.select().from(contacts).where(eq(contacts.id, original.id)))[0]?.customFields).toEqual({
       [extraKey("42", "favorite_color")]: "Blue",
     });
+  });
+
+  it("suppresses every reported address, also when the record itself isn't imported", async () => {
+    const db = getDb();
+    const admin = await createUser({ role: "superadmin" });
+    const ctx = contextFor(admin);
+    const people = (reported: Record<string, string>) => [
+      { id: "40", properties: { email: "moved@example.org", ...reported } },
+      { id: "41", properties: { email: "deleted@example.org", ...reported } },
+    ];
+    fixture([], people({}));
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    await db
+      .update(contacts)
+      .set({ email: "elsewhere@example.org", additionalEmails: ["other@example.org"] })
+      .where(eq(contacts.email, "moved@example.org"));
+    await db.update(contacts).set({ deletedAt: new Date() }).where(eq(contacts.email, "deleted@example.org"));
+    const first = await createContact(ctx, { firstName: "First", email: "first@example.org" });
+    const second = await createContact(ctx, { firstName: "Second", email: "second@example.org" });
+    const clear = await createContact(ctx, { firstName: "Clear", email: "clear@example.org" });
+    await suppress(db, { email: "complained@example.org", reason: "complained", source: "delivery_event" });
+
+    const optout = { hs_email_optout: "true" };
+    const bounced = { hs_email_hard_bounce_reason: "UNKNOWN_USER" };
+    fixture(
+      [],
+      [
+        ...people(optout),
+        {
+          id: "42",
+          properties: { email: "First@example.org", hs_additional_emails: "second@example.org", ...optout },
+        },
+        {
+          id: "43",
+          properties: { email: "incomplete@example.org", date_of_birth: "unknown", ...optout, ...bounced },
+        },
+        { id: "44", properties: { email: "no address", ...optout } },
+        { id: "45", properties: { email: "clear@example.org", phone: "123", ...bounced } },
+        { id: "46", properties: { email: "complained@example.org", ...bounced } },
+        { id: "47", properties: { email: "fine@example.org", hs_email_optout: "false" } },
+      ],
+    );
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect(await latestRun(ctx, 1)).toMatchObject({
+      stage: "completed",
+      issues: [
+        { sourceId: "41", reason: "deleted" },
+        { sourceId: "42", reason: "ambiguous" },
+        { sourceId: "43", reason: "invalid", fields: ["birthday"] },
+        { sourceId: "44", reason: "invalid", fields: ["email"] },
+      ],
+    });
+    const rows = await db.select().from(emailSuppressions);
+    expect(rows.map((row) => [row.email, row.reason, row.source]).sort()).toEqual([
+      ["clear@example.org", "bounced", "hubspot"],
+      ["complained@example.org", "complained", "delivery_event"],
+      ["deleted@example.org", "unsubscribed", "hubspot"],
+      ["first@example.org", "unsubscribed", "hubspot"],
+      ["incomplete@example.org", "bounced", "hubspot"],
+      ["moved@example.org", "unsubscribed", "hubspot"],
+    ]);
+    const saved = new Map((await db.select().from(contacts)).map((row) => [row.id, row]));
+    expect(saved.get(first.id)?.emailStatus).toBe("unsubscribed");
+    expect(saved.get(second.id)?.emailStatus).toBe("active");
+    expect(saved.get(clear.id)).toMatchObject({ emailStatus: "bounced", phone: "123" });
+    expect([...saved.values()].find((row) => row.email === "complained@example.org")?.emailStatus).toBe(
+      "complained",
+    );
   });
 
   it("leaves ambiguous domains alone, reports missing links and never resurrects a deleted match", async () => {

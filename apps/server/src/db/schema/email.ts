@@ -188,11 +188,18 @@ export const mailings = pgTable(
     bodyHtml: text("body_html").notNull(),
     templateId: uuid("template_id").references(() => emailTemplates.id, { onDelete: "set null" }),
     accountId: uuid("account_id").references(() => emailAccounts.id, { onDelete: "set null" }),
+    /**
+     * Set when the mailing starts: a person chose its account (true), or the
+     * default applied (false). With true and no account, the account was deleted.
+     */
+    accountChosen: boolean("account_chosen"),
     audience: jsonb("audience").$type<MailingAudience>(),
     status: text("status", { enum: ["draft", "scheduled", "sending", "sent", "failed", "cancelled"] })
       .notNull()
       .default("draft"),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    /** A due mailing that had to wait (`lastError` says why) is tried again at this time. */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     trackOpens: boolean("track_opens").notNull().default(false),
@@ -213,7 +220,7 @@ export const mailings = pgTable(
     sentByKind: text("sent_by_kind", { enum: ["user", "api_key", "system"] }),
     sentById: uuid("sent_by_id"),
     sentByLabel: text("sent_by_label"),
-    /** Why the mailing failed to start or stopped. */
+    /** Why the mailing failed to start, stopped, or is due and still waits. */
     lastError: text("last_error"),
     ...timestamps(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -314,7 +321,8 @@ export const outboundMessages = pgTable(
     /** The person who wrote the message; the logged email belongs to them. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     templateId: uuid("template_id").references(() => emailTemplates.id, { onDelete: "set null" }),
-    status: text("status", { enum: ["pending", "sent", "failed"] })
+    /** `unknown`: the mail server got the message but did not confirm it; it is never sent again. */
+    status: text("status", { enum: ["pending", "sent", "failed", "unknown"] })
       .notNull()
       .default("pending"),
     attempts: integer("attempts").notNull().default(0),

@@ -1,6 +1,13 @@
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { nativeAccess, approvedIdentity, nativeSessionSeconds, unchanged } from "./native";
+import {
+  approvedIdentity,
+  nativeRefusal,
+  nativeSessionSeconds,
+  signedOutRefusal,
+  unchanged,
+  type AccessRefusal,
+} from "./native";
 import { ROLES, type Role } from "@crm/shared/roles";
 import { config } from "../config";
 import type { DbOrTx, Tx } from "../db/client";
@@ -44,30 +51,53 @@ export async function signInOptions(db: DbOrTx) {
 // A missing revision, expired directory data or provider replacement can
 // never silently grant the account's stored local permissions.
 export async function staffAccess(db: DbOrTx, userId: string, localRole?: Role, sessionId?: string) {
+  const access = await checkStaffAccess(db, userId, localRole, sessionId);
+  return "refused" in access ? null : access;
+}
+
+type StaffAccess = { revision: string | null; role: Role | null; memberships: Membership[] | null };
+
+/**
+ * Like `staffAccess`, with the reason when there is none. `explain` asks IAM
+ * about a person it signed out; the answer never gives access.
+ */
+export async function checkStaffAccess(
+  db: DbOrTx,
+  userId: string,
+  localRole?: Role,
+  sessionId?: string,
+  explain = false,
+): Promise<StaffAccess | { refused: AccessRefusal }> {
   const current = await activePolicy(db);
-  if (!current) return null;
+  if (!current) return { refused: "unknown" };
   if (current.policy.mode === "migration") return { revision: null, role: null, memberships: null };
-  if (!configured(current.policy)) return null;
+  if (!configured(current.policy)) return { refused: "unknown" };
   const [link] = await db
     .select()
     .from(staffLinks)
-    .where(
-      and(
-        eq(staffLinks.revision, current.id),
-        eq(staffLinks.userId, userId),
-        config().IAM_NATIVE ? undefined : gt(staffLinks.validUntil, new Date()),
-      ),
-    );
-  if (!link) return null;
+    .where(and(eq(staffLinks.revision, current.id), eq(staffLinks.userId, userId)));
+  if (!link) return { refused: "denied" };
+  if (!link.validUntil) {
+    if (config().IAM_NATIVE) {
+      const { maxAgeSeconds } = current.policy;
+      return { refused: explain ? await signedOutRefusal(link.subject, maxAgeSeconds) : "expired" };
+    }
+    // `revokeStaffAccess` takes the deadline and keeps the role. A person who
+    // never signed in under this policy has neither.
+    return { refused: link.directoryRole ? "denied" : "expired" };
+  }
+  if (!config().IAM_NATIVE && link.validUntil <= new Date()) return { refused: "expired" };
   if (current.policy.mode === "local")
     return {
       revision: current.id,
       role: link.superadmin && localRole === "admin" ? ("superadmin" as const) : null,
       memberships: null,
     };
-  if (!link.directoryRole || !link.memberships) return null;
-  if (current.policy.native && !(await nativeAccess(db, link, sessionId, current.policy.maxAgeSeconds)))
-    return null;
+  if (!link.directoryRole || !link.memberships) return { refused: "expired" };
+  if (current.policy.native) {
+    const refused = await nativeRefusal(db, link, sessionId, current.policy.maxAgeSeconds);
+    if (refused) return { refused };
+  }
   const active = link.memberships.length
     ? await db
         .select({ id: teams.id })

@@ -26,6 +26,7 @@ export type ParsedMessage = {
   text: string | null;
 };
 
+/** Needs quadratic time on long input, so check the length first. */
 const ADDRESS = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 
 function flatten(list: ParsedAddress[]): ParsedAddress[] {
@@ -38,16 +39,18 @@ function addresses(value: AddressObject | AddressObject[] | undefined): MailAddr
   const result: MailAddress[] = [];
   for (const entry of flatten(objects.flatMap((object) => object.value))) {
     const email = entry.address?.trim().toLowerCase();
-    if (!email || !ADDRESS.test(email) || email.length > 320 || seen.has(email)) continue;
+    if (!email || email.length > 320 || !ADDRESS.test(email) || seen.has(email)) continue;
     seen.add(email);
     result.push({ email, name: entry.name?.trim().slice(0, 200) || null });
   }
   return result;
 }
 
+/** The last 50 Message-IDs of a header; of a very long one, only the end is read. */
 function messageIds(value: string | string[] | undefined): string[] {
   const parts = (Array.isArray(value) ? value : value ? [value] : []).flatMap((part) => part.split(/\s+/));
   return parts
+    .slice(-200)
     .map(normalizeMessageId)
     .filter((id): id is string => id !== null)
     .slice(-50);

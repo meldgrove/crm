@@ -208,7 +208,7 @@ export async function listRecords(
  * the type's table by name, so do not alias it.
  */
 export async function filterCondition(
-  ctx: Pick<ServiceContext, "db" | "principal">,
+  ctx: { db: DbOrTx; principal: Principal },
   type: RecordType,
   state: FilterState,
 ): Promise<SQL | undefined> {

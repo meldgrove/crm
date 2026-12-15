@@ -24,10 +24,11 @@ export const segmentSchema = z
     /** The saved filter of a dynamic segment; null for static ones. */
     filters: filterStateSchema.nullable(),
     /**
-     * Active contacts in the segment when last counted (all contacts, not only
-     * the ones you can read). Refreshed on every change and hourly.
+     * Active contacts in the segment that you can read. People who can read
+     * every contact get the stored count, refreshed on every change and hourly.
      */
     memberCount: z.number().int(),
+    /** When they were counted; null when the conditions can't be evaluated. */
     countedAt: z.iso.datetime().nullable(),
     owner: refSchema.nullable(),
     team: refSchema.nullable(),
@@ -115,6 +116,7 @@ export const segmentMembersResultSchema = z
     changed: z.number().int(),
     /** Ids skipped: unknown, deleted, or contacts you can't read. */
     skipped: z.array(z.uuid()),
+    /** Contacts in the segment that you can read. */
     memberCount: z.number().int(),
   })
   .meta({ id: "SegmentMembersResult" });

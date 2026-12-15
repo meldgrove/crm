@@ -245,7 +245,9 @@ sender (the chosen account, a team default, the organization default, or the
 system email, `email/system-email.ts`), takes a slot of the account's per-minute send limit
 (`email/throttle.ts`, counted in PostgreSQL so all workers share it; no
 slot means the job is rescheduled, not failed) and hands the message to the
-SMTP server. Sent messages can be stored in the email log and on contacts'
+SMTP server. A message the server got but did not confirm (no answer, or the
+connection closed, after the body) becomes "unknown" and is never sent again,
+as it may have arrived. Sent messages can be stored in the email log and on contacts'
 timelines. A message whose system email can't be decrypted (another
 `ENCRYPTION_KEY`) is rescheduled, not failed.
 
@@ -254,8 +256,9 @@ contacts the sender can read, one message per address, minus the
 suppression list. Delivery jobs of up to 50 recipients run on one queue per
 sending account. A recipient is claimed right before its message is handed
 over and marked sent right after; a recipient found still claimed after a
-crash becomes "unclear" and is never sent again automatically. Nobody gets a
-mailing twice.
+crash, or whose message the mail server got but did not confirm, becomes
+"unclear" and is never sent again automatically. Every attempt for a recipient
+has the same Message-ID. Nobody gets a mailing twice.
 
 **Receiving.** Mail reaches the CRM by IMAP polling (one queue per account,
 UID-based so nothing is lost) or by the inbound webhook. Each raw message is

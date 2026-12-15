@@ -35,7 +35,7 @@ test("a dynamic segment counts matching contacts live and can be copied as a sta
   await expect(page.getByText("Segment created")).toBeVisible();
 
   await expect(page.getByRole("heading", { name: `Rivertown ${suffix}`, level: 1 })).toBeVisible();
-  await expect(page.getByText("3 contacts you can read")).toBeVisible();
+  await expect(page.getByText("3 contacts you can read", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(`Dyn${suffix}`) })).toHaveCount(3);
 
   // A snapshot keeps today's members.
@@ -69,11 +69,11 @@ test("contacts selected in the list are added to a new static segment", async ({
   await page.goto("/segments");
   await page.getByRole("searchbox").fill(`Bulk ${suffix}`);
   await page.getByRole("link", { name: `Bulk ${suffix}` }).click();
-  await expect(page.getByText("3 contacts you can read")).toBeVisible();
+  await expect(page.getByText("3 contacts you can read", { exact: true })).toBeVisible();
   // Remove one member again.
   await page.getByRole("button", { name: `Remove Elm Bulk${suffix} from the segment` }).click();
   await expect(page.getByText(`Elm Bulk${suffix} removed`)).toBeVisible();
-  await expect(page.getByText("2 contacts you can read")).toBeVisible();
+  await expect(page.getByText("2 contacts you can read", { exact: true })).toBeVisible();
 });
 
 test("the conditions of a dynamic segment are changed and saved; a segment is deleted", async ({ page }) => {
@@ -100,7 +100,7 @@ test("the conditions of a dynamic segment are changed and saved; a segment is de
     },
   });
   await page.goto(`/segments/${segment.id}`);
-  await expect(page.getByText("2 contacts you can read")).toBeVisible();
+  await expect(page.getByText("2 contacts you can read", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Add condition" }).first().click();
   await page.getByRole("combobox", { name: "Field" }).nth(1).click();
@@ -112,7 +112,7 @@ test("the conditions of a dynamic segment are changed and saved; a segment is de
   await expect(page.getByText("1 matching contact you can read")).toBeVisible();
   await page.getByRole("button", { name: "Save conditions" }).click();
   await expect(page.getByText("Conditions saved")).toBeVisible();
-  await expect(page.getByText("1 contact you can read")).toBeVisible();
+  await expect(page.getByText("1 contact you can read", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(`Iris Cond${suffix}`) })).toBeVisible();
 
   await page.getByRole("button", { name: "Delete" }).click();

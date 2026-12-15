@@ -1,5 +1,5 @@
 import { roleAtLeast } from "@crm/shared/roles";
-import { and, asc, count, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type {
   Mailing,
   MailingAudiencePreview,
@@ -19,7 +19,7 @@ import type {
 } from "@crm/shared/api/mailings";
 import type { ListResponse } from "@crm/shared/api/common";
 import { API_SCOPES, type ApiScope } from "@crm/shared/roles";
-import { getDb, type DbOrTx } from "../../db/client";
+import { getDb, type Db, type DbOrTx } from "../../db/client";
 import { apiKeys, contacts, emailAccounts, mailingRecipients, mailings, teams } from "../../db/schema";
 import { requireRole, requireScope, requireUser, type ServiceContext } from "../../core/context";
 import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
@@ -28,7 +28,8 @@ import { sanitizeRichText } from "../../core/sanitize";
 import { getSettings } from "../../core/settings";
 import { searchCondition } from "../../core/search-text";
 import { actorOf, type Principal } from "../../auth/principal";
-import { loadUserPrincipal } from "../../auth/resolve";
+import type { AccessRefusal } from "../../auth/native";
+import { checkUserPrincipal } from "../../auth/resolve";
 import { apiKeyStatus } from "../../auth/api-keys";
 import { AppError, conflict, fieldError, notFound } from "../../http/errors";
 import { logger } from "../../logger";
@@ -45,7 +46,7 @@ import { checkAudience, previewAudience } from "./audience";
 import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
-import { checkContent, launchMailing } from "./start";
+import { accountForRetry, checkContent, launchMailing } from "./start";
 import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
@@ -449,6 +450,7 @@ export async function sendMailing(
       .set({
         status: "scheduled",
         scheduledAt,
+        nextAttemptAt: null,
         lastError: null,
         sentByKind: actor.kind === "user" || actor.kind === "api_key" ? actor.kind : "system",
         sentById: actor.id,
@@ -483,6 +485,7 @@ export async function cancelMailing(ctx: ServiceContext, id: string): Promise<Ma
         .set({
           status: "draft",
           scheduledAt: null,
+          lastError: null,
           sentByKind: null,
           sentById: null,
           sentByLabel: null,
@@ -512,6 +515,38 @@ export async function cancelMailing(ctx: ServiceContext, id: string): Promise<Ma
   return dto(ctx, id);
 }
 
+/**
+ * Makes a mailing that failed before it started a draft again (managers), so
+ * it can be corrected and sent. One that started keeps its report: there,
+ * `retryFailed` sends to the failed recipients again.
+ */
+export async function backToDraft(ctx: ServiceContext, id: string): Promise<Mailing> {
+  requireRole(ctx, "manager");
+  requireScope(ctx, "mailings:write");
+  await requireAccess(ctx, "mailing", id, "write");
+  await ctx.db.transaction(async (tx) => {
+    const row = await loadRow(tx, id, true);
+    if (row.status !== "failed" || row.startedAt) {
+      throw conflict("Only a mailing that failed before it started can go back to draft");
+    }
+    await tx
+      .update(mailings)
+      .set({
+        status: "draft",
+        scheduledAt: null,
+        completedAt: null,
+        lastError: null,
+        sentByKind: null,
+        sentById: null,
+        sentByLabel: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(mailings.id, id));
+    await audit(tx, ctx, { action: "unschedule", entityType: "mailing", entityId: id });
+  });
+  return dto(ctx, id);
+}
+
 /** Queues the `failed` recipients again (managers). `unknown` ones are never retried. */
 export async function retryFailed(ctx: ServiceContext, id: string): Promise<MailingRetryResult> {
   requireRole(ctx, "manager");
@@ -529,10 +564,12 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
       .where(and(eq(mailingRecipients.mailingId, id), eq(mailingRecipients.status, "failed")))
       .returning({ id: mailingRecipients.id, email: mailingRecipients.email });
     if (requeued.length === 0) return { requeued: 0 };
+    const accountId = await accountForRetry(tx, row);
     await tx
       .update(mailings)
       .set({
         status: "sending",
+        accountId,
         completedAt: null,
         lastError: null,
         failedCount: sql`greatest(${mailings.failedCount} - ${requeued.length}, 0)`,
@@ -542,7 +579,7 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
     const ordered = [...requeued]
       .sort((a, b) => a.email.localeCompare(b.email))
       .map((recipient) => recipient.id);
-    await enqueueDelivery(tx, row, ordered, `retry-${Date.now()}-`);
+    await enqueueDelivery(tx, { id, accountId }, ordered, `retry-${Date.now()}-`);
     await audit(tx, ctx, {
       action: "retry",
       entityType: "mailing",
@@ -555,12 +592,35 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
 
 // ---------------------------------------------------------------- scheduled starts
 
-/** The principal who scheduled a mailing, if it still may send: active, manager or higher. */
-async function schedulerOf(row: MailingRow): Promise<Principal | null> {
+/** A due mailing that has to wait is tried again after this time, … */
+const RETRY_START_MS = 5 * 60_000;
+/** … until this long after it was due. */
+const START_WITHIN_MS = 24 * 3_600_000;
+
+const WAITING = {
+  expired:
+    "Not started yet: the access of the person who scheduled this mailing has to be confirmed. It starts after they sign in to the CRM again.",
+  unknown:
+    "Not started yet: the access of the person who scheduled this mailing could not be checked. The CRM tries again every few minutes.",
+};
+const GAVE_UP = {
+  expired:
+    "Not started: the person who scheduled this mailing did not sign in to the CRM again within 24 hours.",
+  unknown:
+    "Not started: the access of the person who scheduled this mailing could not be checked for 24 hours.",
+};
+
+/**
+ * The principal who scheduled a mailing, if it still may send: active, manager
+ * or higher. Otherwise the reason why not.
+ */
+async function schedulerOf(row: MailingRow): Promise<Principal | { refused: AccessRefusal }> {
   const db = getDb();
   let principal: Principal | null = null;
   if (row.sentByKind === "user" && row.sentById) {
-    principal = await loadUserPrincipal(db, row.sentById);
+    const person = await checkUserPrincipal(db, row.sentById);
+    if ("refused" in person) return person;
+    principal = person;
   } else if (row.sentByKind === "api_key" && row.sentById) {
     const [key] = await db.select().from(apiKeys).where(eq(apiKeys.id, row.sentById));
     if (key && apiKeyStatus(key) === "active") {
@@ -574,25 +634,58 @@ async function schedulerOf(row: MailingRow): Promise<Principal | null> {
       };
     }
   }
-  return principal && maySendMailings(principal) ? principal : null;
+  return principal && maySendMailings(principal) ? principal : { refused: "denied" };
 }
 
-/** Starts one due scheduled mailing as the person who scheduled it; failures are recorded on the mailing. */
+/** Scheduled mailings to start now: due, and not waiting for their next attempt. */
+function startable() {
+  const now = new Date();
+  return and(
+    eq(mailings.status, "scheduled"),
+    lte(mailings.scheduledAt, now),
+    or(isNull(mailings.nextAttemptAt), lte(mailings.nextAttemptAt, now)),
+    isNull(mailings.deletedAt),
+  );
+}
+
+/**
+ * Starts one due scheduled mailing as the person who scheduled it; failures
+ * are recorded on the mailing. While that person's access can't be confirmed
+ * the mailing stays scheduled and is tried again for 24 hours; nothing is sent
+ * on rights that have expired.
+ */
 export async function startScheduled(id: string): Promise<void> {
+  const [due] = await getDb()
+    .select()
+    .from(mailings)
+    .where(and(eq(mailings.id, id), startable()));
+  if (!due) return;
+  // Before the transaction: IAM can take seconds to answer.
+  const principal = await schedulerOf(due);
   await getDb().transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(mailings)
-      .where(and(eq(mailings.id, id), isNull(mailings.deletedAt)))
+      .where(and(eq(mailings.id, id), startable()))
       .for("update", { skipLocked: true });
-    if (!row || row.status !== "scheduled" || !row.scheduledAt || row.scheduledAt.getTime() > Date.now())
-      return;
-    const principal = await schedulerOf(row);
-    if (!principal) {
-      await failMailing(tx, row, "The person who scheduled this mailing can no longer send it.");
+    // Somebody else scheduled it meanwhile: the next run checks them.
+    if (!row || row.sentById !== due.sentById || row.sentByKind !== due.sentByKind) return;
+    if ("refused" in principal) {
+      const { refused } = principal;
+      if (refused === "denied") {
+        await failMailing(tx, row, "The person who scheduled this mailing can no longer send it.");
+      } else if (row.nextAttemptAt && row.scheduledAt!.getTime() + START_WITHIN_MS <= Date.now()) {
+        await failMailing(tx, row, GAVE_UP[refused]);
+      } else {
+        logger.warn({ mailingId: id, access: refused }, "scheduled mailing waits");
+        await tx
+          .update(mailings)
+          .set({ nextAttemptAt: new Date(Date.now() + RETRY_START_MS), lastError: WAITING[refused] })
+          .where(eq(mailings.id, id));
+      }
       return;
     }
-    const ctx: ServiceContext = { db: getDb(), principal };
+    const ctx: ServiceContext = { db: tx as unknown as Db, principal };
     try {
       await tx.transaction((inner) => launchMailing(inner, ctx, row, { requireRecipients: true }));
     } catch (error) {
@@ -608,14 +701,9 @@ export async function startDueMailings(): Promise<number> {
   const due = await getDb()
     .select({ id: mailings.id })
     .from(mailings)
-    .where(
-      and(
-        eq(mailings.status, "scheduled"),
-        lte(mailings.scheduledAt, new Date()),
-        isNull(mailings.deletedAt),
-      ),
-    )
-    .orderBy(asc(mailings.scheduledAt))
+    .where(startable())
+    // The longest without an attempt first, so waiting ones never hold up the others.
+    .orderBy(sql`coalesce(${mailings.nextAttemptAt}, ${mailings.scheduledAt})`)
     .limit(50);
   for (const { id } of due) await startScheduled(id);
   return due.length;

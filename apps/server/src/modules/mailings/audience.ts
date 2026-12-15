@@ -46,6 +46,7 @@ async function conditionOf(
   ctx: ServiceContext,
   audience: MailingAudience,
 ): Promise<{ condition: SQL; label: string | null }> {
+  const view = { db, principal: ctx.principal };
   switch (audience.kind) {
     case "contacts": {
       if (audience.contactIds.length === 0) return { condition: sql`false`, label: null };
@@ -58,11 +59,11 @@ async function conditionOf(
       requireScope(ctx, "segments:read");
       await requireAccess(ctx, "segment", audience.segmentId, "read", db);
       const segment = await loadSegmentRow(db, audience.segmentId);
-      return { condition: await segmentCondition(ctx, segment), label: segment.name };
+      return { condition: await segmentCondition(view, segment), label: segment.name };
     }
     case "filter":
       return {
-        condition: await contactFilterCondition(ctx, audience.filters, (reason) =>
+        condition: await contactFilterCondition(view, audience.filters, (reason) =>
           audienceError(`The audience filter can't be used: ${reason}`),
         ),
         label: null,
@@ -181,12 +182,11 @@ export async function previewAudience(
     () =>
       db
         .select({
-          readable: sql<number>`count(*) filter (where ${visible})::int`,
-          unreadable: sql<number>`count(*) filter (where not (${visible}))::int`,
-          withoutEmail: sql<number>`count(*) filter (where (${visible}) and not (${hasEmail}))::int`,
+          readable: sql<number>`count(*)::int`,
+          withoutEmail: sql<number>`count(*) filter (where not (${hasEmail}))::int`,
         })
         .from(contacts)
-        .where(and(sql`${contacts.deletedAt} is null`, condition)),
+        .where(and(visible, condition)),
     describe,
   );
   const addresses = await evaluating(
@@ -223,7 +223,8 @@ export async function previewAudience(
     recipients: emails.length - suppressed.size,
     suppressed: suppressed.size,
     withoutEmail: totals?.withoutEmail ?? 0,
-    unreadable: totals?.unreadable ?? 0,
+    // The number of hidden matches would answer questions about contacts one can't read.
+    unreadable: 0,
     duplicates: Math.max(0, withEmail - emails.length),
     sample: sampleRows.map((row) => ({
       contactId: row.id,

@@ -8,8 +8,8 @@ import { buildMessage, trackableLinks } from "./render";
  * Opens and clicks of mailing recipients (`/public/t/o/<token>`,
  * `/public/t/c/<token>`). The first open and the first click of a recipient
  * set its time and count once on the mailing (unique opens and clicks); a
- * click also counts as an open. Mailings without tracking record nothing, but
- * their links keep working.
+ * click also counts as an open. Mailings without tracking and deleted ones
+ * record nothing, but their links keep working.
  */
 
 type Recipient = { id: string; mailingId: string; emailId: string | null };
@@ -71,7 +71,7 @@ export async function resolveClick(
   at = new Date(),
 ): Promise<string | null> {
   const row = await loadRecipient(db, recipientId);
-  if (!row || row.mailing.deletedAt) return null;
+  if (!row) return null;
   const settings = await getSettings(db);
   const message = buildMessage(
     { ...row.mailing, trackOpens: false, trackClicks: false },
@@ -84,7 +84,7 @@ export async function resolveClick(
   );
   const url = trackableLinks(message.html)[index];
   if (!url) return null;
-  if (row.mailing.trackClicks) {
+  if (row.mailing.trackClicks && !row.mailing.deletedAt) {
     await db.transaction(async (tx) => {
       const [clicked] = await tx
         .update(mailingRecipients)

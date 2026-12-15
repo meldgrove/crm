@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { TIMELINE_PAGE_SIZE } from "@crm/shared/api/activities";
 import type { ServiceContext } from "../../core/context";
 import { visibleWhere } from "../../access/records";
+import { param } from "../../records/sql";
 import type { activities } from "../../db/schema";
 import { currentOccurrence } from "./evidence";
 
@@ -37,9 +38,8 @@ export async function attendanceRows(
       where e.contact_id=${contactId} and ${visibleWhere(ctx, "contact")}
         and e.state='linked' and o.title is not null and ${currentOccurrence}
         and ((o.audience='admins' and ${roleAtLeast(user.role, "admin")}) or
-          (o.audience='team' and exists(
-            select 1 from team_members m join teams t on t.id=m.team_id
-            where m.team_id=o.team_id and m.user_id=${user.id} and t.archived_at is null)))
+          (o.audience='team' and o.team_id=any(${param.uuidArray(user.teamIds)}) and exists(
+            select 1 from teams t where t.id=o.team_id and t.archived_at is null)))
       order by o.id,e.id
     ), grouped as (
       select (array_agg(evidence_id order by provider))[1] as id,

@@ -80,12 +80,14 @@ async function messageCounts(db: Db) {
   const result = await db.execute<{
     pending_outbound: number;
     failed_outbound: number;
+    unclear_outbound: number;
     failed_inbound: number;
     failed_webhooks: number;
     pending_webhooks: number;
   }>(sql`select
     (select count(*)::int from outbound_messages where status = 'pending') as pending_outbound,
     (select count(*)::int from outbound_messages where status = 'failed') as failed_outbound,
+    (select count(*)::int from outbound_messages where status = 'unknown') as unclear_outbound,
     (select count(*)::int from inbound_messages where status = 'failed') as failed_inbound,
     (select count(*)::int from webhook_deliveries where status = 'failed') as failed_webhooks,
     (select count(*)::int from webhook_deliveries where status = 'pending') as pending_webhooks`);
@@ -162,6 +164,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
     email: {
       pendingTransactional: counts.value?.pending_outbound ?? 0,
       failedTransactional: counts.value?.failed_outbound ?? 0,
+      unclearTransactional: counts.value?.unclear_outbound ?? 0,
       failedInbound: counts.value?.failed_inbound ?? 0,
     },
     webhooks: {

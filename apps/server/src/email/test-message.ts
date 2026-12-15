@@ -5,7 +5,13 @@ import type { DbOrTx } from "../db/client";
 import { failureWithCode } from "./errors";
 import { smtpReply, type SmtpLogin } from "./smtp-reply";
 import { renderSystemMail } from "./system-mail";
-import { loginOf, sendMessage, SystemEmailUnreadableError, type Sender } from "./transport";
+import {
+  loginOf,
+  sendMessage,
+  SystemEmailUnreadableError,
+  UnconfirmedDeliveryError,
+  type Sender,
+} from "./transport";
 
 export type TestRecipient = { email: string; name: string | null };
 
@@ -21,7 +27,9 @@ export function testRecipient(
 
 /** The app's own sentence, with the mail server's answer or the error's code. */
 function failure(error: unknown, login: SmtpLogin): string {
-  if (error instanceof SystemEmailUnreadableError) return error.message;
+  if (error instanceof SystemEmailUnreadableError || error instanceof UnconfirmedDeliveryError) {
+    return error.message;
+  }
   const reply = smtpReply(error, login);
   return reply
     ? `The email was not sent: the mail server answered "${reply}".`

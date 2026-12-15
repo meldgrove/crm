@@ -34,10 +34,11 @@ On a segment's page:
 - **Copy as static segment** saves who is in the segment right now as a new
   static segment, for example to send a follow-up to exactly the same people.
 - **Used by** lists the mailings that use the segment.
-- The number of contacts shown in lists counts **all** contacts in the
-  segment. It is updated whenever the segment changes and every hour (dynamic
-  segments change when contact data changes). The contact list on the page
-  only shows the ones you can read.
+- The number of contacts counts the ones **you can read**, like the contact
+  list on the page, so colleagues can see different numbers. For administrators
+  it is updated whenever the segment changes and every hour (dynamic segments
+  change when contact data changes); for everyone else it is counted on the
+  spot.
 
 A segment can't be deleted while a scheduled mailing
 uses it.
@@ -46,8 +47,8 @@ uses it.
 or changes its type, a condition on it may no longer make sense ("Level is
 greater than 5" on a field that is now text). The segment then shows _These
 conditions no longer work_ with the reason, its contact list and mailings to it
-are refused with that message, and its stored count stays as it was. Fix the
-conditions to use it again.
+are refused with that message. Administrators still see the last count, everyone
+else sees 0. Fix the conditions to use it again.
 
 ## Writing a mailing
 
@@ -81,12 +82,12 @@ Choose who receives it:
 | **Contacts matching conditions** | contacts matching the conditions at the moment it is sent |
 | **Chosen contacts**              | the contacts you pick (up to 10,000)                      |
 
-The panel next to it counts the recipients live and warns about:
+The panel next to it counts the recipients live. Contacts **you can't see** are
+left out; how many is not shown. It warns about:
 
 - addresses that **opted out** (unsubscribed, bounced or complained): they are
   skipped;
 - contacts **without an email address**;
-- contacts **you can't see**: they are left out;
 - contacts that **share an address**: the address gets one message.
 
 You can't continue without at least one recipient.
@@ -101,6 +102,24 @@ You can't continue without at least one recipient.
 - **Send now** or **Schedule** (managers): a scheduled mailing starts within a
   minute of its time. Who receives it is decided then, not when you schedule
   it. **Cancel schedule** turns it back into a draft.
+
+A scheduled mailing starts with the rights of the person who scheduled it, so
+the CRM checks these rights again when it is due:
+
+- They may no longer send mailings (deactivated, or not a manager any more):
+  the mailing **fails** at once.
+- Their rights can't be confirmed: the mailing stays **Scheduled**, its page
+  shows why, and the CRM tries again every five minutes. After 24 hours it
+  fails. Nothing is sent before the rights are confirmed.
+
+With single sign-on through an [external provider](../staff-identity.md#external-provider),
+rights are confirmed only for the time set in `maxAgeSeconds` after a sign-in.
+A mailing due later than that waits until the person who scheduled it signs in
+to the CRM again. With Meldgrove IAM the CRM asks IAM itself; a new sign-in is
+needed only when the person's groups or access changed.
+
+A mailing that failed before it started can go back to draft with **Change and
+send again** (managers).
 
 Members see a note instead and can **share** the draft with a manager.
 
@@ -132,15 +151,15 @@ Members see a note instead and can **share** the draft with a manager.
 A mailing's page shows its progress (it refreshes by itself while sending),
 the counters and every recipient with their status:
 
-| Status              | Meaning                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Waiting / Sending   | not sent yet / being handed to the mail server                                                                   |
-| Sent                | the mail server accepted it                                                                                      |
-| Bounced             | reported back as undeliverable (by [delivery events](../email.md#delivery-events))                               |
-| Failed              | refused by the mail server, or still refused after retries                                                       |
-| Skipped (opted out) | the address is on the suppression list                                                                           |
-| Unclear             | sending was interrupted; it is unclear whether the message went out, so it is **never sent again** automatically |
-| Cancelled           | the mailing was cancelled before this recipient's turn                                                           |
+| Status              | Meaning                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Waiting / Sending   | not sent yet / being handed to the mail server                                                                                             |
+| Sent                | the mail server accepted it                                                                                                                |
+| Bounced             | reported back as undeliverable (by [delivery events](../email.md#delivery-events))                                                         |
+| Failed              | refused by the mail server, or still refused after retries                                                                                 |
+| Skipped (opted out) | the address is on the suppression list                                                                                                     |
+| Unclear             | sending was interrupted, or the mail server did not confirm the message; it may have gone out, so it is **never sent again** automatically |
+| Cancelled           | the mailing was cancelled before this recipient's turn                                                                                     |
 
 With tracking on, the report also counts **unique opens and clicks**: the
 first open and the first click of each recipient (a click counts as an open,
@@ -153,7 +172,8 @@ too).
   recipients who didn't get it yet become **Cancelled**; messages already sent
   stay sent. A cancelled mailing can't be resumed.
 - Deleting a mailing removes it and its report (not while it is scheduled or
-  sending); the sent messages stay in the email log.
+  sending); the sent messages stay in the email log. The links in these
+  messages keep working; opens and clicks are no longer counted.
 
 ### Failures and retries
 
@@ -164,9 +184,18 @@ too).
   other recipients go first. After about half an hour without any message
   getting through, the remaining recipients of that batch fail and can be
   retried with **Retry failed**.
+- When the mailing's **email account is switched off**, the mailing stops: the
+  recipients left fail with that reason, and no other account takes over.
+  Switch the account on and choose **Retry failed**. If nobody chose an account
+  for the mailing, **Retry failed** uses the default account of that moment. An
+  account can't be deleted while a scheduled or sending mailing uses it. Once
+  it is deleted, the mailings it was chosen for can't be retried.
 - Nobody gets the same mailing twice: a recipient is marked before its message
-  is handed over and after it was accepted. If the CRM stops in between, the
-  recipient becomes **Unclear** instead of being sent again.
+  is handed over and after it was accepted. If the CRM stops in between, or the
+  mail server got the message but its answer is missing (none within 10
+  minutes, or the connection closed), the recipient becomes **Unclear** instead
+  of being sent again. The other recipients of the batch then wait as after a
+  temporary problem.
 
 ## For integrators
 
@@ -191,6 +220,7 @@ manager role. Test copies are for signed-in people only.
 | `POST /mailings/{id}/test` `{ contactId? }`              | test copy to yourself                                    |
 | `POST /mailings/{id}/send` `{ scheduledAt? }`            | send now or schedule                                     |
 | `POST /mailings/{id}/cancel`                             | unschedule, or stop sending                              |
+| `POST /mailings/{id}/back-to-draft`                      | reopen a mailing that failed before it started           |
 | `POST /mailings/{id}/retry-failed`                       | queue failed recipients again                            |
 | `GET /mailings/{id}/recipients`                          | recipients (`status`, `q`), paged                        |
 

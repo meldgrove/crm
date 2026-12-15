@@ -4,6 +4,7 @@ import type { OrganizationSettings, SettingsResponse } from "@crm/shared/api/set
 import { settings as settingsTable } from "../../db/schema";
 import { audit, diff } from "../../core/audit";
 import { requireAdminOrOperator, type AdminContext } from "../../core/context";
+import { LIMITED_SPANS } from "../../core/sanitize";
 import { getSettings, SETTINGS, type SettingKey } from "../../core/settings";
 import { validationError } from "../../http/errors";
 import { zodFieldErrors } from "../../http/openapi";
@@ -67,6 +68,7 @@ export function sanitizeSignature(html: string): string {
     },
     transformTags: {
       a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer" }),
+      ...LIMITED_SPANS,
     },
   });
 }

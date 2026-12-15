@@ -21,6 +21,7 @@ import { authenticated, conflictResponse, createRouter, errors, json, jsonBody }
 import { ctx } from "../../http/context";
 import {
   audiencePreview,
+  backToDraft,
   cancelMailing,
   createMailing,
   deleteMailing,
@@ -184,6 +185,21 @@ router.openapi(
     responses: { 200: json(mailingSchema), ...errors, ...conflictResponse },
   }),
   async (c) => c.json(await cancelMailing(ctx(c), c.req.valid("param").id), 200),
+);
+
+router.openapi(
+  createRoute({
+    method: "post",
+    path: "/mailings/{id}/back-to-draft",
+    tags,
+    summary: "Make a mailing that never started a draft again",
+    description:
+      "Managers. For a mailing that failed before it started, for example because the person who scheduled it lost access. 409 for any other mailing.",
+    security: authenticated,
+    request: { params: idParamSchema },
+    responses: { 200: json(mailingSchema), ...errors, ...conflictResponse },
+  }),
+  async (c) => c.json(await backToDraft(ctx(c), c.req.valid("param").id), 200),
 );
 
 router.openapi(

@@ -37,6 +37,12 @@ otherwise the default account of one of the sender's teams; otherwise the
 organization's default. When no account applies (for example before the
 first account exists), mail goes through the [system email](#system-email).
 
+A message whose account is switched off never goes out through another one. A
+single email is tried again for about half an hour and then fails; a mailing
+stops (see [Failures and retries](guide/segments-and-mailings.md#failures-and-retries)).
+An account that a scheduled or sending mailing uses can't be deleted. Single
+emails queued for a deleted account go out through the default account.
+
 ### SMTP
 
 | Security | Usual port | Notes                                                      |
@@ -114,7 +120,11 @@ with merge fields, and a preview.
 - Messages are queued and sent by the worker with retries. Once sent, the
   message appears in the email log and as an `email` entry on each recipient
   contact's timeline. A message that still fails after its last attempt is
-  logged with the status _failed_.
+  logged with the status _failed_. When the mail server got the whole message
+  but did not confirm it (no answer within 10 minutes, or the connection
+  closed), the message may have arrived: it is logged as _unknown_ and not sent
+  again. Ask the recipient before sending it once more. **Administration →
+  Status** counts these messages, also invitations and password links.
 - Addresses that unsubscribed or bounced still receive one-to-one mail; the
   dialog warns about them. Only mailings skip suppressed addresses.
 - **Reply** on a received message keeps the conversation: the answer carries

@@ -11,7 +11,9 @@ import {
   contacts,
   objectGrants,
   teamMembers,
+  teams,
 } from "../../db/schema";
+import { loadUserPrincipal } from "../../auth/resolve";
 import {
   contextFor,
   createApiKey,
@@ -225,9 +227,41 @@ it("checks each title, date and source against current membership before groupin
   expect((await listTimeline(contextFor(key.principal), query(c.id))).items).toEqual([]);
   expect((await request("GET", "/api/v1/attendance/settings", { token: key.token })).status).toBe(403);
   await getDb().delete(teamMembers).where(eq(teamMembers.userId, member.id));
-  expect((await memberTimeline()).items).toEqual([]);
+  const former = contextFor((await loadUserPrincipal(getDb(), member.id))!);
+  expect((await listTimeline(former, query(c.id))).items).toEqual([]);
   await apply(ctx, { action: "zoom", accountId: "account", clientId: "client", meetingIds: [] });
   expect((await listTimeline(ctx, query(c.id))).items).toEqual([]);
+});
+
+it("shows team attendance by the teams from sign-in, not by stored memberships", async () => {
+  const ctx = await admin();
+  const team = await createTeam();
+  // Groups from sign-in name the teams: one person has no stored membership, one kept an old one.
+  const current = { ...(await createUser()), teamIds: [team.id] };
+  const former = { ...(await createUser({ teams: [team] })), teamIds: [] };
+  const c = await insertContact({ email });
+  for (const { id } of [current, former]) {
+    await getDb().insert(objectGrants).values({
+      entityType: "contact",
+      entityId: c.id,
+      principalType: "user",
+      principalId: id,
+      level: "read",
+    });
+  }
+  await connect(ctx);
+  await eventPage([event]);
+  const [occurrence] = (await settings(ctx)).occurrences;
+  await link(ctx, occurrence!, c.id);
+  await approve(ctx, occurrence!, team.id);
+  const titles = async (person: typeof current) =>
+    (await listTimeline(contextFor(person), query(c.id))).items.map((item) => item.title);
+  expect(await titles(current)).toEqual(["Open day"]);
+  expect(await titles(former)).toEqual([]);
+  // Another team does not help, and an archived team counts for nobody.
+  expect(await titles({ ...former, teamIds: [(await createTeam()).id] })).toEqual([]);
+  await getDb().update(teams).set({ archivedAt: new Date() }).where(eq(teams.id, team.id));
+  expect(await titles(current)).toEqual([]);
 });
 
 it("rejects forged, stale or unrelated meeting notifications and handles Zoom's validation challenge", async () => {

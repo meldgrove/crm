@@ -21,6 +21,7 @@ import type { DbOrTx } from "../../db/client";
 import { contacts, mailings, objectGrants, segmentMembers, segments, teams, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
+import { seesEveryContact } from "../../access/contacts";
 import { levelFor, type Grant } from "../../access/rule";
 import { audit, diff } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
@@ -29,6 +30,7 @@ import { AppError, conflict, fieldError } from "../../http/errors";
 import {
   contactFilterCondition,
   countAllMembers,
+  countReadableMembers,
   evaluating,
   loadSegmentRow,
   segmentCondition,
@@ -39,7 +41,8 @@ import {
  * Segments: static (explicit members) or dynamic (a saved contact filter).
  * Access follows the sharing rule for `segment`: members of the CRM create
  * segments; write access changes members and filters; manage access deletes.
- * Members shown to a principal are always limited to contacts it can read.
+ * Members and numbers shown to a principal are always limited to contacts it
+ * can read; the stored count of all members is for those who can read them all.
  */
 
 // ---------------------------------------------------------------- DTOs
@@ -77,14 +80,16 @@ async function toDtos(ctx: ServiceContext, rows: SegmentRow[]): Promise<Segment[
   ]);
   const ownerNames = new Map(owners.map((row) => [row.id, row.name]));
   const teamNames = new Map(teamRows.map((row) => [row.id, row.name]));
+  const own = seesEveryContact(ctx.principal) ? null : await countReadableMembers(ctx, rows);
+  const now = new Date().toISOString();
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     description: row.description,
     type: row.type,
     filters: row.type === "dynamic" ? (row.filters ?? { connector: "and", groups: [] }) : null,
-    memberCount: row.memberCount,
-    countedAt: row.countedAt?.toISOString() ?? null,
+    memberCount: own ? (own.get(row.id) ?? 0) : row.memberCount,
+    countedAt: own ? (own.has(row.id) ? now : null) : (row.countedAt?.toISOString() ?? null),
     owner: row.ownerId ? { id: row.ownerId, label: ownerNames.get(row.ownerId) ?? "" } : null,
     team: row.teamId ? { id: row.teamId, label: teamNames.get(row.teamId) ?? "" } : null,
     access:
@@ -134,20 +139,14 @@ const memberOrder = [
 
 // ---------------------------------------------------------------- helpers
 
-/** The system's view, for stored member counts (all active contacts). */
-function systemView(ctx: ServiceContext) {
-  return { db: ctx.db, principal: systemPrincipal("Segments") };
-}
-
 /** Recounts the stored member count of a segment (every active contact, not only readable ones). */
 export async function refreshMemberCount(
   db: DbOrTx,
-  ctx: ServiceContext,
   segment: Pick<SegmentRow, "id" | "type" | "filters">,
 ): Promise<number | null> {
   let total: number;
   try {
-    total = await countAllMembers(systemView(ctx), segment, db);
+    total = await countAllMembers({ db, principal: systemPrincipal("Segments") }, segment);
   } catch (error) {
     // A filter that no longer evaluates keeps its last count.
     if (error instanceof AppError && error.status === 422) return null;
@@ -190,7 +189,7 @@ async function addMembers(
   contactIds: string[],
 ): Promise<{ changed: number; skipped: string[] }> {
   const unique = [...new Set(contactIds)];
-  const readable = await filterAccessible(ctx, "contact", unique, "read");
+  const readable = await filterAccessible(ctx, "contact", unique, "read", tx);
   const skipped = unique.filter((id) => !readable.has(id));
   if (readable.size === 0) return { changed: 0, skipped };
   const addedBy = ctx.principal.kind === "user" ? ctx.principal.id : null;
@@ -390,7 +389,7 @@ export async function createSegment(ctx: ServiceContext, input: SegmentCreate): 
     if (input.type === "static" && input.contactIds?.length) {
       added = (await addMembers(tx, ctx, row!.id, input.contactIds)).changed;
     }
-    await refreshMemberCount(tx, ctx, row!);
+    await refreshMemberCount(tx, row!);
     await audit(tx, ctx, {
       action: "create",
       entityType: "segment",
@@ -433,7 +432,7 @@ export async function updateSegment(
       .set({ ...changes, updatedAt: new Date() })
       .where(eq(segments.id, id))
       .returning();
-    if (input.filters !== undefined) await refreshMemberCount(tx, ctx, after!);
+    if (input.filters !== undefined) await refreshMemberCount(tx, after!);
     await audit(tx, ctx, {
       action: "update",
       entityType: "segment",
@@ -491,7 +490,7 @@ async function changeMembers(
       result = await addMembers(tx, ctx, id, input.contactIds);
     } else {
       const unique = [...new Set(input.contactIds)];
-      const readable = await filterAccessible(ctx, "contact", unique, "read");
+      const readable = await filterAccessible(ctx, "contact", unique, "read", tx);
       const removed = readable.size
         ? await tx
             .delete(segmentMembers)
@@ -509,8 +508,10 @@ async function changeMembers(
         changes: { [change === "add" ? "membersAdded" : "membersRemoved"]: result.changed },
       });
     }
-    const memberCount = (await refreshMemberCount(tx, ctx, row)) ?? row.memberCount;
-    return { ...result, memberCount };
+    const total = (await refreshMemberCount(tx, row)) ?? row.memberCount;
+    if (seesEveryContact(ctx.principal)) return { ...result, memberCount: total };
+    const own = await countReadableMembers({ db: tx, principal: ctx.principal }, [row]);
+    return { ...result, memberCount: own.get(id) ?? 0 };
   });
 }
 
@@ -561,7 +562,7 @@ export async function snapshotSegment(
         where ${and(visibleWhere(ctx, "contact", "read"), condition)!}
         on conflict do nothing`),
     );
-    await refreshMemberCount(tx, ctx, row!);
+    await refreshMemberCount(tx, row!);
     await audit(tx, ctx, {
       action: "create",
       entityType: "segment",
@@ -585,7 +586,7 @@ export async function refreshAllMemberCounts(
   let refreshed = 0;
   let failed = 0;
   for (const row of rows) {
-    const total = await refreshMemberCount(ctx.db, ctx, row);
+    const total = await refreshMemberCount(ctx.db, row);
     if (total === null) failed++;
     else refreshed++;
   }
