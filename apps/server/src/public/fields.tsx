@@ -83,6 +83,8 @@ const emailSchema = z.email();
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const LINE_BREAKS = /[\r\n\t]+/g;
+/** One sign before three digits, the last one a zero that a decimal number does not need. */
+const TWO_READINGS = /^[-−]?[1-9]\d{0,2}[.,]\d{2}0$/;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PHONE = /^\+?[0-9 ()./-]+$/;
 
@@ -171,6 +173,16 @@ function parseField(
       // Beyond 15 digits a number would not be stored as it was typed.
       if (number === null || Number.isNaN(number) || Math.abs(number) >= 1e15) {
         return { value: null, submitted: text, error: t("errorNumber") };
+      }
+      // "1.500" on an English page: 1.5 as it is written there, 1500 to many. The page can't show how
+      // it reads a number, so it asks; the shorter way to write it is clear.
+      if (TWO_READINGS.test(text) && Math.abs(number) < 1000) {
+        const large = numberText(Math.round(number * 1000), format);
+        return {
+          value: null,
+          submitted: text,
+          error: t("errorNumberUnclear", { large, small: numberText(number, format) }),
+        };
       }
       if (field.min !== undefined && number < field.min) {
         const min = numberText(field.min, format);

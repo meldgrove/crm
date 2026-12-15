@@ -154,6 +154,22 @@ describe("parsePublicFields", () => {
     expect(parse("1".repeat(16), "en")).toBe("Enter a number, for example 1,234.56.");
   });
 
+  it("asks when a number can mean a thousand times as much", () => {
+    const amount: PublicFieldDescriptor = { name: "amount", type: "number", label: "Amount", required: true };
+    const parse = (text: string, locale: "en" | "de") => {
+      const { values, errors } = parsePublicFields([amount], { amount: text }, locale);
+      return errors.amount ?? values.amount;
+    };
+    expect(parse("1.500", "en")).toBe("Write 1500 or 1.5, so it is clear which number you mean.");
+    expect(parse("-12.250", "en")).toBe("Write -12250 or -12.25, so it is clear which number you mean.");
+    expect(parse("1,500", "de")).toBe("Schreib 1500 oder 1,5, damit klar ist, welche Zahl du meinst.");
+    expect(parse("1500", "en")).toBe(1500);
+    expect(parse("1.5", "en")).toBe(1.5);
+    // Here the third decimal is meant, or no thousands are possible.
+    expect(parse("1.125", "en")).toBe(1.125);
+    expect(parse("0.500", "en")).toBe(0.5);
+  });
+
   it("shows numbers in a text field, so the browser hands over what was typed", () => {
     const field: PublicFieldDescriptor = { name: "amount", type: "number", label: "Amount", required: false };
     const html = String(PublicField({ field, locale: "de", value: 1.125 }));
