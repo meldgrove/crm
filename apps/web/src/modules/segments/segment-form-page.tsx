@@ -25,7 +25,7 @@ import { useFieldCatalog } from "@/components/records/hooks";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
-import { cleanFilter, type Ref } from "@/lib/records";
+import { cleanFilter, hasUnfinishedRule, type Ref } from "@/lib/records";
 import { useCreateSegment } from "./api";
 import { ConditionsEditor } from "./components/conditions-editor";
 import { segmentMessages } from "./messages";
@@ -53,6 +53,11 @@ export function SegmentFormPage() {
       setFields({ name: [t("nameRequired")] });
       return;
     }
+    const contactFields = catalog.data?.fields ?? [];
+    if (type === "dynamic" && hasUnfinishedRule(filters, contactFields)) {
+      setFields({ filters: [t("unfinishedConditions")] });
+      return;
+    }
     setFields({});
     try {
       const segment = await create.mutateAsync({
@@ -60,7 +65,7 @@ export function SegmentFormPage() {
         description: description.trim() || null,
         type,
         teamId: team?.id ?? null,
-        filters: type === "dynamic" ? cleanFilter(filters, catalog.data?.fields ?? []) : undefined,
+        filters: type === "dynamic" ? cleanFilter(filters, contactFields) : undefined,
       });
       toast.success(t("created"));
       void navigate({ to: "/segments/$id", params: { id: segment.id } });

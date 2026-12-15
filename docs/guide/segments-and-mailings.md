@@ -21,7 +21,9 @@ Open **Segments → New segment** and choose a type:
 
 Conditions use the same filter builder as the contact list: groups of
 conditions joined with **And** or **Or**. While you edit, the segment shows how
-many contacts you can read match, and the first few names.
+many contacts you can read match, and the first few names. A condition without
+a value is marked; the segment can be saved once it is complete or removed. A
+dynamic segment without any condition holds all contacts.
 
 On a segment's page:
 
@@ -95,8 +97,8 @@ The panel next to it counts the recipients live and warns about:
 - contacts that **share an address**: the address gets one message.
 
 You can't continue without at least one recipient. An audience that is not
-complete, for example **Segment** without a chosen segment, is not saved; the
-app says so.
+complete, for example **Segment** without a chosen segment or a condition
+without a value, is not saved; the app says so.
 
 ### 3. Review
 

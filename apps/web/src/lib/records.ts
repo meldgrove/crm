@@ -388,6 +388,18 @@ export function cleanFilter(
   return { connector: state.connector, groups };
 }
 
+/**
+ * Whether `cleanFilter` would drop a rule. Fine for a list, whose filter only
+ * narrows the view; where a filter decides who belongs to a segment or gets a
+ * mailing, a dropped rule would let in more people than the screen says.
+ */
+export function hasUnfinishedRule(
+  state: FilterState,
+  fields: Pick<FieldDescriptor, "key" | "kind">[],
+): boolean {
+  return ruleCount(cleanFilter(state, fields)) < ruleCount(state);
+}
+
 export { EMPTY_FILTER, ruleCount };
 
 // ── List URL state ──────────────────────────────────────────────────────

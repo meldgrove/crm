@@ -22,6 +22,7 @@ import { useT } from "@/i18n";
 import {
   EMPTY_FILTER,
   cleanFilter,
+  completeRule,
   newRule,
   operatorsForKind,
   ruleCount,
@@ -332,12 +333,14 @@ function RuleRow({
   rule,
   index,
   fields,
+  markUnfinished,
   onChange,
   onRemove,
 }: {
   rule: FilterRule;
   index: number;
   fields: FieldDescriptor[];
+  markUnfinished?: boolean;
   onChange: (rule: FilterRule) => void;
   onRemove: () => void;
 }) {
@@ -346,6 +349,7 @@ function RuleRow({
   const core = fields.filter((candidate) => candidate.source === "core");
   const custom = fields.filter((candidate) => candidate.source === "custom");
   const operators = field ? operatorsForKind(field.kind) : [];
+  const unfinished = markUnfinished && field && !completeRule(rule, field.kind);
   const operatorList = operators.includes(rule.operator) ? operators : [rule.operator, ...operators];
 
   return (
@@ -403,6 +407,9 @@ function RuleRow({
           </Select>
           <div className="min-w-0 flex-1 sm:min-w-48">
             <RuleValue field={field} rule={rule} onChange={onChange} />
+            {unfinished ? (
+              <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">{t("unfinishedCondition")}</p>
+            ) : null}
           </div>
         </>
       ) : (
@@ -428,6 +435,8 @@ export type FilterBuilderProps = {
   /** The draft: may hold incomplete rules (see `cleanFilter`). */
   value: FilterState;
   onChange: (value: FilterState) => void;
+  /** Marks incomplete rules, where they must not be left out without a word. */
+  markUnfinished?: boolean;
 };
 
 /**
@@ -435,7 +444,7 @@ export type FilterBuilderProps = {
  * the groups joined with And/Or. Operators and value inputs follow the field
  * kind (relative dates, option pickers with archived options, people, records).
  */
-export function FilterBuilder({ fields, value, onChange }: FilterBuilderProps) {
+export function FilterBuilder({ fields, value, onChange, markUnfinished }: FilterBuilderProps) {
   const t = useT(recordMessages);
   const usable = filterableFields(fields);
   const first = usable[0];
@@ -493,6 +502,7 @@ export function FilterBuilder({ fields, value, onChange }: FilterBuilderProps) {
                 index={ruleIndex}
                 rule={rule}
                 fields={usable}
+                markUnfinished={markUnfinished}
                 onChange={(next) =>
                   setGroup(groupIndex, {
                     ...group,

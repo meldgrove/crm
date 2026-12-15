@@ -18,7 +18,7 @@ import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { cn } from "@meldgrove/ui/utils";
 import { mailingKeys, useAudiencePreview, useCreateMailing, useDeleteMailing, useUpdateMailing } from "./api";
-import { audienceFromDraft, draftFromAudience, type AudienceDraft } from "./audience-draft";
+import { audienceFromDraft, countedAudience, draftFromAudience, type AudienceDraft } from "./audience-draft";
 import { AudienceStep } from "./components/audience-step";
 import { ContentStep, contentErrors, type ContentDraft, type FieldErrors } from "./components/content-step";
 import { ReviewStep } from "./components/review-step";
@@ -156,7 +156,8 @@ export function MailingEditor(props: {
   const update = useUpdateMailing(mailing?.id ?? "");
   const step: MailingStep = mailing ? props.step : "content";
   const apiAudience = useMemo(() => audienceFromDraft(audience, fields), [audience, fields]);
-  const debouncedAudience = useDebounced(apiAudience, 400);
+  const counted = useMemo(() => countedAudience(audience, fields), [audience, fields]);
+  const debouncedAudience = useDebounced(counted, 400);
 
   // The latest saved version this page knows; a slow answer may still bring an older one.
   const saved = base && mailing && base.updatedAt > mailing.updatedAt ? base : mailing;
@@ -355,7 +356,7 @@ export function MailingEditor(props: {
                 setAudienceError(null);
               }}
               fields={fields}
-              complete={apiAudience !== null}
+              complete={counted !== null}
               preview={preview}
               error={audienceError}
             />

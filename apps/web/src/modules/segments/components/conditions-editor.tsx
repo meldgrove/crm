@@ -64,7 +64,7 @@ export function ConditionsEditor(props: { value: FilterState; onChange: (value: 
   if (loadFailed(catalog)) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
   return (
     <div className="flex flex-col gap-4">
-      <FilterBuilder fields={fields} value={props.value} onChange={props.onChange} />
+      <FilterBuilder fields={fields} value={props.value} onChange={props.onChange} markUnfinished />
       <LiveCount filters={clean} enabled={catalog.isSuccess} />
     </div>
   );

@@ -89,7 +89,7 @@ export const mailingMessages = defineMessages({
     audienceRequired: "Choose recipients before you continue.",
     incomplete_contacts: "Choose at least one contact before you continue.",
     incomplete_segment: "Choose a segment before you continue.",
-    incomplete_filter: "Add a condition and complete it before you continue.",
+    incomplete_filter: "Add at least one condition and complete every condition before you continue.",
     audienceNotSaved: "The audience is not complete and was not saved.",
 
     // Review
@@ -267,7 +267,8 @@ export const mailingMessages = defineMessages({
     audienceRequired: "Wähle Empfänger aus, bevor du weitermachst.",
     incomplete_contacts: "Wähle mindestens einen Kontakt aus, bevor du weitermachst.",
     incomplete_segment: "Wähle ein Segment aus, bevor du weitermachst.",
-    incomplete_filter: "Füge eine Bedingung hinzu und vervollständige sie, bevor du weitermachst.",
+    incomplete_filter:
+      "Füge mindestens eine Bedingung hinzu und vervollständige alle, bevor du weitermachst.",
     audienceNotSaved: "Die Empfängerauswahl ist nicht vollständig und wurde nicht gespeichert.",
 
     summary: "Übersicht",

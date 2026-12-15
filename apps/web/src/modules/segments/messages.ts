@@ -52,6 +52,7 @@ export const segmentMessages = defineMessages({
     conditionsSaved: "Conditions saved",
     resetConditions: "Undo changes",
     unsavedConditions: "The conditions have unsaved changes.",
+    unfinishedConditions: "The segment has conditions that are not complete. Complete or remove them.",
     filterProblemTitle: "These conditions no longer work",
     filterProblemText: "Fix the conditions to use the segment again.",
     totalNote: "{count} contacts in total, counted {time}. The list shows the ones you can read.",
@@ -144,6 +145,8 @@ export const segmentMessages = defineMessages({
     conditionsSaved: "Bedingungen gespeichert",
     resetConditions: "Änderungen verwerfen",
     unsavedConditions: "Die Bedingungen haben ungespeicherte Änderungen.",
+    unfinishedConditions:
+      "Das Segment hat Bedingungen, die nicht vollständig sind. Vervollständige oder entferne sie.",
     filterProblemTitle: "Diese Bedingungen funktionieren nicht mehr",
     filterProblemText: "Korrigiere die Bedingungen, um das Segment wieder zu verwenden.",
     totalNote: "Insgesamt {count} Kontakte, gezählt {time}. Die Liste zeigt die, die du sehen kannst.",
