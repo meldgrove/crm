@@ -13,6 +13,7 @@ import { recordMessages } from "@/components/records/messages";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { messages } from "./messages";
 
 type Props = FollowUpRecord & { canWrite: boolean; owner: string | null };
@@ -48,7 +49,7 @@ export function RecordFollowUp({ entityType, entityId, canWrite, owner }: Props)
     },
   });
   if (query.isPending) return null;
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (loadFailed(query)) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const item = query.data.followUp;
   if (!canWrite && !item) return null;
   const fields = save.error instanceof ApiError ? save.error.fields : undefined;

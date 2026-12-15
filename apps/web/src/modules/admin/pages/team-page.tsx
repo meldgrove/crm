@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import {
@@ -254,7 +255,7 @@ export function TeamPage(props: { id: string }) {
   const [confirm, setConfirm] = useState<"archive" | "delete" | null>(null);
 
   if (team.isPending) return <LoadingState />;
-  if (team.isError) return <ErrorState error={team.error} onRetry={() => void team.refetch()} />;
+  if (loadFailed(team)) return <ErrorState error={team.error} onRetry={() => void team.refetch()} />;
   const data = team.data;
 
   const setArchived = async (archived: boolean) => {

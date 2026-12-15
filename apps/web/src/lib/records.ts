@@ -33,6 +33,18 @@ export function recordUnavailable(error: unknown) {
   return error instanceof ApiError && [401, 403, 404].includes(error.status);
 }
 
+/**
+ * Whether an error page has to replace the content: nothing was loaded yet, or
+ * the record is gone or no longer readable. A failed background read (a
+ * restart, no network after waking up) keeps the content, as an editor with
+ * unsaved text may be open in it.
+ */
+export function loadFailed<Query extends { data: unknown; error: unknown }>(
+  query: Query,
+): query is Query & { data: undefined } {
+  return query.data === undefined || recordUnavailable(query.error);
+}
+
 /** Query keys of record data. Lists and details start with the module path (`contacts`). */
 export const recordKeys = {
   all: (type: RecordType) => [RECORD_PATHS[type]] as const,

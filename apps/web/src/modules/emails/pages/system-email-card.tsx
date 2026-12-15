@@ -12,6 +12,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useSaveSystemEmail, useSystemEmail, useTestSystemEmail } from "../api";
@@ -128,7 +129,7 @@ export function SystemEmailCard() {
       <CardContent>
         {systemEmail.isPending ? (
           <LoadingState />
-        ) : systemEmail.isError ? (
+        ) : loadFailed(systemEmail) ? (
           <ErrorState error={systemEmail.error} onRetry={() => void systemEmail.refetch()} />
         ) : (
           <SystemEmailForm systemEmail={systemEmail.data} />

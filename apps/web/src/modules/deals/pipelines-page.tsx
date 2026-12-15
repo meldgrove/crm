@@ -28,6 +28,7 @@ import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { requireAdminPage } from "@/modules/admin/guard";
 import { dealKeys, pipelineKeys, pipelinesQuery } from "./api";
@@ -327,7 +328,7 @@ export function PipelinesPage() {
       <PageHeader title={t("title")} description={t("description")} actions={newButton} />
       {pipelines.isPending ? (
         <LoadingState />
-      ) : pipelines.isError ? (
+      ) : loadFailed(pipelines) ? (
         <ErrorState error={pipelines.error} onRetry={() => void pipelines.refetch()} />
       ) : pipelines.data.length === 0 ? (
         <EmptyState

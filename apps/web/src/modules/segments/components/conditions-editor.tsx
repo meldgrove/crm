@@ -11,7 +11,7 @@ import { recordMessages } from "@/components/records/messages";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
-import { cleanFilter } from "@/lib/records";
+import { loadFailed, cleanFilter } from "@/lib/records";
 import { useSegmentPreview } from "../api";
 import { segmentMessages } from "../messages";
 
@@ -61,7 +61,7 @@ export function ConditionsEditor(props: { value: FilterState; onChange: (value: 
   const fields = useMemo(() => catalog.data?.fields ?? [], [catalog.data]);
   const clean = useMemo(() => cleanFilter(props.value, fields), [props.value, fields]);
   if (catalog.isPending) return <LoadingState />;
-  if (catalog.isError) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
+  if (loadFailed(catalog)) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
   return (
     <div className="flex flex-col gap-4">
       <FilterBuilder fields={fields} value={props.value} onChange={props.onChange} />

@@ -12,6 +12,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
+import { loadFailed } from "@/lib/records";
 import { useDeliveries, useWebhook } from "./api";
 import { messages } from "./messages";
 import { webhookDetailRoute } from "./routes";
@@ -168,7 +169,7 @@ export function WebhookDetailPage() {
   const test = useTestAction();
 
   if (webhook.isPending) return <LoadingState />;
-  if (webhook.isError) {
+  if (loadFailed(webhook)) {
     return (
       <Page>
         <ErrorState error={webhook.error} onRetry={() => void webhook.refetch()} />

@@ -12,6 +12,7 @@ import { useT } from "@/i18n";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useTeams } from "@/modules/admin/api";
 import { ApiError } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { messages } from "./messages";
 import { useAttendance, useSave } from "./api";
 import { SourceCard } from "./source-card";
@@ -163,7 +164,7 @@ export function AttendancePage() {
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(20);
   if (data.isPending) return <LoadingState />;
-  if (data.isError) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />;
+  if (loadFailed(data)) return <ErrorState error={data.error} onRetry={() => void data.refetch()} />;
   const { sources, occurrences } = data.data;
   const events = occurrences.filter((o) => o.provider === "event");
   const matches = occurrences.filter((o) =>

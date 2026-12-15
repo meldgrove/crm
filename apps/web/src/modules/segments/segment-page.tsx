@@ -31,7 +31,7 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
-import { cleanFilter, type Ref } from "@/lib/records";
+import { loadFailed, cleanFilter, type Ref } from "@/lib/records";
 import {
   useChangeMembers,
   useDeleteSegment,
@@ -440,7 +440,7 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
   const [dialog, setDialog] = useState<"edit" | "share" | "snapshot" | "delete" | null>(null);
 
   if (segment.isPending) return <LoadingState />;
-  if (segment.isError) {
+  if (loadFailed(segment)) {
     return (
       <Page>
         {segment.error instanceof ApiError && segment.error.status === 404 ? (

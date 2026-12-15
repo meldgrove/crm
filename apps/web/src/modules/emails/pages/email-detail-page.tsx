@@ -10,6 +10,7 @@ import { Button } from "@meldgrove/ui/button";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { ApiError } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { common } from "@/i18n/common";
 import { cn } from "@meldgrove/ui/utils";
 import { useEmail } from "../api";
@@ -197,7 +198,7 @@ export function EmailDetailPage({ id }: { id: string }) {
       </div>
       {email.isPending ? (
         <LoadingState />
-      ) : email.isError ? (
+      ) : loadFailed(email) ? (
         email.error instanceof ApiError && email.error.status === 404 ? (
           <ErrorState error={new Error(tc("notFoundText"))} />
         ) : (

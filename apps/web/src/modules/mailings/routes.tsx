@@ -6,6 +6,7 @@ import { Page } from "@meldgrove/ui/page";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { useMailing } from "./api";
 import { MAILING_STEPS, MailingEditor, type MailingStep } from "./mailing-editor";
@@ -35,12 +36,12 @@ const newMailingRoute = createRoute({
 type MailingSearch = ReportSearch & { step?: MailingStep };
 
 /** A draft opens in the editor; anything else shows its report. */
-function MailingPage(props: { id: string; search: MailingSearch }) {
+export function MailingPage(props: { id: string; search: MailingSearch }) {
   const tc = useT(common);
   const navigate = useNavigate();
   const mailing = useMailing(props.id);
   if (mailing.isPending) return <LoadingState />;
-  if (mailing.isError) {
+  if (loadFailed(mailing)) {
     return (
       <Page>
         {mailing.error instanceof ApiError && mailing.error.status === 404 ? (

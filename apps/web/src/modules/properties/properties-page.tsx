@@ -54,6 +54,7 @@ import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
 import { appRoute } from "@/routes/app";
 import {
@@ -346,8 +347,8 @@ function EntityProperties({ entityType }: { entityType: CustomFieldEntity }) {
   );
 
   if (fields.isPending || groups.isPending) return <LoadingState />;
-  if (fields.isError) return <ErrorState error={fields.error} onRetry={() => void fields.refetch()} />;
-  if (groups.isError) return <ErrorState error={groups.error} onRetry={() => void groups.refetch()} />;
+  if (loadFailed(fields)) return <ErrorState error={fields.error} onRetry={() => void fields.refetch()} />;
+  if (loadFailed(groups)) return <ErrorState error={groups.error} onRetry={() => void groups.refetch()} />;
 
   const sortedGroups = [...groups.data].sort((a, b) => a.displayOrder - b.displayOrder);
   const visible = [...fields.data]

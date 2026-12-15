@@ -30,6 +30,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import type { Ref } from "@/lib/records";
+import { loadFailed } from "@/lib/records";
 import { useUpdateForm } from "../api";
 import { messages } from "../messages";
 import { publicBase } from "../lib";
@@ -299,7 +300,7 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
                   <FieldDescription>{t("mappingText")}</FieldDescription>
                   {catalog.isPending ? (
                     <LoadingState />
-                  ) : catalog.isError ? (
+                  ) : loadFailed(catalog) ? (
                     <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
                   ) : (
                     <MappingEditor

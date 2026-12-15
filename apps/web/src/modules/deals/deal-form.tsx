@@ -32,7 +32,7 @@ import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
+import { loadFailed, recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { dealKeys, dealQuery, pipelinesQuery } from "./api";
 import { dealMessages } from "./messages";
@@ -602,7 +602,7 @@ function NewDealPage() {
   const pipelines = useQuery(pipelinesQuery);
   if (!isMember) return <NotAllowed back="/deals" />;
   if (pipelines.isPending) return <LoadingState />;
-  if (pipelines.isError)
+  if (loadFailed(pipelines))
     return <ErrorState error={pipelines.error} onRetry={() => void pipelines.refetch()} />;
   if (!pipelines.data.some((pipeline) => pipeline.isActive)) {
     return (

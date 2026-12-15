@@ -22,7 +22,7 @@ import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { api, errorMessage } from "@/lib/api";
-import { detailValues, isEmptyValue, type Ref } from "@/lib/records";
+import { loadFailed, detailValues, isEmptyValue, type Ref } from "@/lib/records";
 import { organizationMessages } from "./messages";
 import { SimilarOrganizations } from "./similar-organizations";
 
@@ -151,7 +151,7 @@ function Compare({
     },
   });
   if (catalog.isPending) return <LoadingState />;
-  if (catalog.isError) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
+  if (loadFailed(catalog)) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">

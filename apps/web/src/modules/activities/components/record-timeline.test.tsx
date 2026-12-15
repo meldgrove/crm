@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Activity } from "@crm/shared/api/activities";
 import { unfinishedDate } from "@/components/records/test-utils";
@@ -186,5 +186,34 @@ describe("RecordTimeline", () => {
     await user.click(await screen.findByRole("button", { name: "Delete entry" }));
     await user.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls.some((call) => call.method === "DELETE")).toBe(true));
+  });
+
+  it("keeps an entry that is being edited when a background read fails", async () => {
+    const own = activity({ title: "Draft", body: "First version", canEdit: true });
+    let down = false;
+    mockApi({
+      "GET /activities": () =>
+        down ? new Response("{}", { status: 503 }) : { items: [own], nextCursor: null },
+    });
+    const user = userEvent.setup();
+    const { queryClient } = renderInApp(
+      <RecordTimeline entityType="contact" entityId={CONTACT_ID} canWrite />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Edit entry" }));
+    const editor = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    await user.type(within(editor).getByLabelText("Text"), ", longer");
+
+    down = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ["activities"] }));
+    await waitFor(() =>
+      expect(
+        queryClient
+          .getQueryCache()
+          .findAll({ queryKey: ["activities"] })
+          .some((query) => query.state.status === "error"),
+      ).toBe(true),
+    );
+    expect(within(editor).getByLabelText("Text")).toHaveValue("First version, longer");
+    expect(editor).toBeInTheDocument();
   });
 });

@@ -32,6 +32,7 @@ import { ShareDialog } from "@/components/records/share-dialog";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { useDeleteForm, useForm, useFormAction } from "./api";
 import { messages } from "./messages";
@@ -212,7 +213,7 @@ function FormPage() {
       </Page>
     );
   }
-  if (form.isError) {
+  if (loadFailed(form)) {
     return (
       <Page>
         <ErrorState error={form.error} onRetry={() => void form.refetch()} />

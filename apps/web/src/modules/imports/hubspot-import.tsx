@@ -23,6 +23,7 @@ import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { loadFailed } from "@/lib/records";
 import { hubSpotMessages } from "./messages";
 
 function Properties({
@@ -294,7 +295,7 @@ export function HubSpotImport() {
       <CardContent className="flex flex-col items-start gap-4">
         {status.isPending ? (
           <LoadingState />
-        ) : status.isError ? (
+        ) : loadFailed(status) ? (
           <ErrorState error={status.error} onRetry={() => void status.refetch()} />
         ) : (
           <>

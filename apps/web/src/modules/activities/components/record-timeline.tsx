@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
+import { loadFailed } from "@/lib/records";
 import { messages } from "../messages";
 import { useTimeline } from "../api";
 import { zonedDay } from "../lib/zoned-time";
@@ -107,7 +108,7 @@ export function RecordTimeline(props: RecordTimelineProps) {
 
       {query.isPending ? (
         <LoadingState />
-      ) : query.isError ? (
+      ) : loadFailed(query) ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : groups.length === 0 ? (
         <EmptyState
