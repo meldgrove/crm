@@ -171,7 +171,8 @@ too).
   recipients who didn't get it yet become **Cancelled**; messages already sent
   stay sent. A cancelled mailing can't be resumed.
 - Deleting a mailing removes it and its report (not while it is scheduled or
-  sending); the sent messages stay in the email log.
+  sending); the sent messages stay in the email log. The links in these
+  messages keep working; opens and clicks are no longer counted.
 
 ### Failures and retries
 
