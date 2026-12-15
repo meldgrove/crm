@@ -503,13 +503,13 @@ Coolify, see [Coolify](coolify.md#settings-in-a-terminal).
 
 ## Backups and restore
 
-### With Meldgrove Backups
+### With Meldgrove Backup
 
 The `backup-agent` service in `compose.yaml` sends the database to
-[Meldgrove Backups](https://github.com/meldgrove/backups) when Backups asks.
+[Meldgrove Backup](https://github.com/meldgrove/backup) when Backup asks.
 While `BACKUP_URL` is empty, it idles.
 
-1. In Backups, add a source of the kind **Meldgrove app**, and put the two
+1. In Backup, add a source of the kind **Meldgrove app**, and put the two
    lines it shows (`BACKUP_URL`, `BACKUP_TOKEN`) into `.env`.
 2. Run `docker compose up -d`, then check the agent:
    `docker compose exec backup-agent backup-agent check`.
@@ -517,7 +517,7 @@ While `BACKUP_URL` is empty, it idles.
    updates run migrations without anyone present.
 
 Keep `AUTH_SECRET`, `ENCRYPTION_KEY` and `OIDC_CLIENT_SECRET` separate from backups.
-Backups lists their names on the source page. A restore needs the first two
+Backup lists their names on the source page. A restore needs the first two
 keys for stored credentials and the provider secret for staff sign-in.
 
 With [automatic updates](#automatic-updates), run the updater's host setup
@@ -530,7 +530,7 @@ Graphile Worker's private queues use row-level security. A separate reader
 can pass the check yet fail to dump those tables. Use an account that can
 read the entire CRM database. Check for a successful run without warnings.
 
-Follow the [restore guide](https://github.com/meldgrove/backups/blob/main/docs/restore.md)
+Follow the [restore guide](https://github.com/meldgrove/backup/blob/main/docs/restore.md)
 in a clean, isolated installation. Recover `db.dump` and retrieve the
 matching keys and OIDC settings separately. Start just the web process
 with the image's `web` command. The default `app` service also starts jobs.
@@ -540,7 +540,7 @@ Verify fresh sign-in and the owner of a private contact. Check that another
 user without access cannot read it. Confirm that encrypted settings are
 readable without sending test mail. Invalidate old sessions, reconcile
 revoked grants and review queued jobs before reconnecting. Repeat the
-[recovery drill](https://github.com/meldgrove/backups/blob/main/docs/recovery-drill.md)
+[recovery drill](https://github.com/meldgrove/backup/blob/main/docs/recovery-drill.md)
 after changes to storage, keys or the schema. Record versions, row counts,
 restore time and snapshot age without secret values.
 
