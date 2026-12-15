@@ -72,6 +72,11 @@ It has its own sidebar. **Back to CRM** returns to the previous page.
 button at the top left opens it. The top of each page shows where you are,
 for example **Contacts › Ada Example**; the links lead back.
 
+If you leave a page with unsaved text, for example a note, an email or a
+record you are editing, the CRM asks first. If your session ends meanwhile,
+your text stays on the page: choose **Sign in (new tab)**, then come back
+and continue.
+
 **Overview** shows quick actions (new contact, deal), your
 open deals, the pipeline, recent activity and
 the records you own. In a new, empty CRM it suggests first steps.

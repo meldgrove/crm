@@ -16,6 +16,7 @@ import { ShareDialog } from "@/components/records/share-dialog";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { cn } from "@meldgrove/ui/utils";
 import { mailingKeys, useAudiencePreview, useCreateMailing, useDeleteMailing, useUpdateMailing } from "./api";
 import { audienceFromDraft, countedAudience, draftFromAudience, type AudienceDraft } from "./audience-draft";
@@ -177,6 +178,8 @@ export function MailingEditor(props: {
   if (audienceChanged && apiAudience) patch.audience = apiAudience;
   const edited = contentChanged || audienceChanged;
 
+  useUnsavedChanges(edited);
+
   const newer = saved !== undefined && base !== undefined && saved.updatedAt > base.updatedAt;
   if (newer && !edited && !rejected) setDraft(draftOf(saved));
   const conflict = !busy && (rejected || (newer && edited));
@@ -227,7 +230,12 @@ export function MailingEditor(props: {
       if (!base) {
         const created = await create.mutateAsync({ ...content, name: content.name.trim() });
         toast.success(t("draftCreated"));
-        void navigate({ to: "/mailings/$id", params: { id: created.id }, search: { step: "audience" } });
+        void navigate({
+          to: "/mailings/$id",
+          params: { id: created.id },
+          search: { step: "audience" },
+          ignoreBlocker: true,
+        });
         return "failed";
       }
       if (Object.keys(patch).length > 0) {
@@ -430,7 +438,7 @@ export function MailingEditor(props: {
               try {
                 await remove.mutateAsync(mailing.id);
                 toast.success(t("deleted"));
-                void navigate({ to: "/mailings" });
+                void navigate({ to: "/mailings", ignoreBlocker: true });
               } catch (error) {
                 toast.error(errorMessage(error));
                 throw error;

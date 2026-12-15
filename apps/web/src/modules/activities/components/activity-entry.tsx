@@ -40,6 +40,7 @@ import { useFormatter, useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { messages } from "../messages";
 import { useDeleteActivity, useUpdateActivity } from "../api";
 import { entityPath } from "../lib/entity-links";
@@ -180,6 +181,10 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
   const [when, setWhen] = useState(initialWhen);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const update = useUpdateActivity(props.owner.entityType, props.owner.entityId);
+  useUnsavedChanges(
+    title !== (props.activity.title ?? "") || body !== (props.activity.body ?? "") || when !== initialWhen,
+    { inTab: true },
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

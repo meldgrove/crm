@@ -15,6 +15,7 @@ import { useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { messages } from "../messages";
 import { useCreateActivity } from "../api";
 import { fromZonedInput, toZonedInput } from "../lib/zoned-time";
@@ -44,6 +45,7 @@ export function ActivityComposer(props: { entityType: RecordType; entityId: stri
   const [whenChanged, setWhenChanged] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const create = useCreateActivity(props.entityType, props.entityId);
+  useUnsavedChanges(Boolean(title.trim() || body.trim()), { inTab: true });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

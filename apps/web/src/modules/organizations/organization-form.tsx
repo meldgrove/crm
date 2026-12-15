@@ -119,7 +119,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function OrganizationForm({
+export function OrganizationForm({
   organization,
   parent,
   onReload,
@@ -206,12 +206,12 @@ function OrganizationForm({
           await api.patch(`/organizations/${organization.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-        await navigate({ to: "/organizations/$id", params: { id: organization.id } });
+        await navigate({ to: "/organizations/$id", params: { id: organization.id }, ignoreBlocker: true });
       } else {
         const created = await api.post<Organization>("/organizations", organizationBody(values));
         toast.success(t("created"));
         void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
-        await navigate({ to: "/organizations/$id", params: { id: created.id } });
+        await navigate({ to: "/organizations/$id", params: { id: created.id }, ignoreBlocker: true });
       }
     } catch (error) {
       const fieldErrors = errorsOf(error);

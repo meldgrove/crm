@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/f
 import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
 import { api, ApiError, errorMessage } from "@/lib/api";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { activityKeys } from "../activities/api";
@@ -32,6 +33,7 @@ function MeetingForm({ contactId, close }: { contactId: string; close: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
+  useUnsavedChanges(Boolean(title.trim() || text.trim()), { inTab: true });
   async function review(event: FormEvent) {
     event.preventDefault();
     const occurredAt = fromZonedInput(when, zone);

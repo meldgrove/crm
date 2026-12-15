@@ -135,7 +135,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => Promise<Contact> }) {
+export function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => Promise<Contact> }) {
   const t = useT(contactMessages);
   const tc = useT(common);
   const tr = useT(recordMessages);
@@ -208,12 +208,12 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
         if (Object.keys(body).length) await api.patch(`/contacts/${contact.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: contactKeys.all });
-        await navigate({ to: "/contacts/$id", params: { id: contact.id } });
+        await navigate({ to: "/contacts/$id", params: { id: contact.id }, ignoreBlocker: true });
       } else {
         const created = await api.post<Contact>("/contacts", contactBody(values));
         toast.success(t("created"));
         void queryClient.invalidateQueries({ queryKey: contactKeys.all });
-        await navigate({ to: "/contacts/$id", params: { id: created.id } });
+        await navigate({ to: "/contacts/$id", params: { id: created.id }, ignoreBlocker: true });
       }
     } catch (error) {
       if (isVersionConflict(error)) reject();

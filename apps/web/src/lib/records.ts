@@ -28,9 +28,12 @@ import { ApiError, apiUrl } from "@/lib/api";
 
 // ── Query keys ──────────────────────────────────────────────────────────
 
-/** Keep a cached editor mounted on a transient refetch failure, but honor lost access. */
+/**
+ * Keep a cached editor mounted on a transient refetch failure, but honor lost
+ * access. An ended session (401) is handled for the whole app, see `lib/unsaved.ts`.
+ */
 export function recordUnavailable(error: unknown) {
-  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+  return error instanceof ApiError && [403, 404].includes(error.status);
 }
 
 /**

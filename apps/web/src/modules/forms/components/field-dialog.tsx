@@ -26,6 +26,7 @@ import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { sameValues, useUnsavedChanges } from "@/lib/unsaved";
 import { cn } from "@meldgrove/ui/utils";
 import { messages } from "../messages";
 import {
@@ -179,6 +180,7 @@ export function FieldDialog({ field, isNew, typeLocked, onApply, onClose }: Fiel
   const id = useId();
   const [draft, setDraft] = useState<DraftField | null>(field);
   const [showErrors, setShowErrors] = useState(false);
+  useUnsavedChanges(field !== null && draft !== null && !sameValues(draft, field));
   useEffect(() => {
     setDraft(field);
     setShowErrors(false);

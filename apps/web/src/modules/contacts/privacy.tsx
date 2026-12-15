@@ -176,7 +176,7 @@ function Review({ id, preview, close }: { id: string; preview: PrivacyPreview; c
     onSuccess: async () => {
       close();
       toast.success(t(action === "delete" ? "deleted" : "anonymized"));
-      await navigate({ to: "/contacts" });
+      await navigate({ to: "/contacts", ignoreBlocker: true });
       client.removeQueries({ queryKey: ["contacts"], type: "inactive" });
       await client.invalidateQueries();
     },

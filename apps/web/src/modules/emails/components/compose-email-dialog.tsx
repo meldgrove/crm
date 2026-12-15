@@ -25,6 +25,7 @@ import { LoadingState } from "@meldgrove/ui/states";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { useUnsavedChanges } from "@/lib/unsaved";
 import { usePreview, useRecipientSuggestions, useSendEmail, useSenderAccounts, useTemplates } from "../api";
 import { messages } from "../messages";
 import { EmailFrame } from "./email-frame";
@@ -122,6 +123,7 @@ function ComposeForm(props: {
   }, [initial.data]);
 
   const dirty = subject !== (props.options.subject ?? "") || bodyHtml !== (props.options.bodyHtml ?? "");
+  useUnsavedChanges(dirty);
   const { onDirtyChange } = props;
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 

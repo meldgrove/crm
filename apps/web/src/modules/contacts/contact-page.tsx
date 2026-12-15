@@ -107,7 +107,7 @@ function ContactPage() {
     toast.success(t("deleted", { name: record.name }), {
       action: isAdmin ? { label: t("undo"), onClick: () => void restore() } : undefined,
     });
-    await navigate({ to: "/contacts" });
+    await navigate({ to: "/contacts", ignoreBlocker: true });
   };
 
   const canEmail = Boolean(record.email) && !record.deletedAt && isMember;

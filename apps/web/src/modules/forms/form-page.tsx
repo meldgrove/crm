@@ -82,7 +82,7 @@ function FormHeader({ form, canWrite }: { form: Form; canWrite: boolean }) {
       throw error;
     }
     toast.success(t("deleted"));
-    await navigate({ to: "/forms" });
+    await navigate({ to: "/forms", ignoreBlocker: true });
   };
 
   return (

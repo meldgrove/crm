@@ -198,7 +198,18 @@ export function DealForm({
     pipelines.find((pipeline) => pipeline.isActive);
   const startStage =
     startPipeline?.stages.find((stage) => stage.id === prefill?.stageId)?.id ?? firstOpenStage(startPipeline);
-  const { initial, values, setValues, version, errors, setErrors, conflict, reject, reload } = useRecordDraft(
+  const {
+    initial,
+    values,
+    setValues,
+    prefill: fillIn,
+    version,
+    errors,
+    setErrors,
+    conflict,
+    reject,
+    reload,
+  } = useRecordDraft(
     deal,
     (source) =>
       dealFormValues(source, {
@@ -227,14 +238,14 @@ export function DealForm({
     const id = prefill?.organizationId;
     const label = id ? organizationLabels.data?.[id] : undefined;
     if (id && label)
-      setValues((current) => (current.organization ? current : { ...current, organization: { id, label } }));
-  }, [prefill?.organizationId, organizationLabels.data, setValues]);
+      fillIn((current) => (current.organization ? current : { ...current, organization: { id, label } }));
+  }, [prefill?.organizationId, organizationLabels.data, fillIn]);
   useEffect(() => {
     const id = prefill?.contactId;
     const label = id ? contactLabels.data?.[id] : undefined;
     if (id && label)
-      setValues((current) => (current.contact ? current : { ...current, contact: { id, label } }));
-  }, [prefill?.contactId, contactLabels.data, setValues]);
+      fillIn((current) => (current.contact ? current : { ...current, contact: { id, label } }));
+  }, [prefill?.contactId, contactLabels.data, fillIn]);
 
   const pipeline = pipelines.find((candidate) => candidate.id === values.pipelineId);
   const stage = pipeline?.stages.find((candidate) => candidate.id === values.stageId);
@@ -285,12 +296,12 @@ export function DealForm({
         if (Object.keys(body).length) await api.patch(`/deals/${deal.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: dealKeys.all });
-        await navigate({ to: "/deals/$id", params: { id: deal.id } });
+        await navigate({ to: "/deals/$id", params: { id: deal.id }, ignoreBlocker: true });
       } else {
         const created = await api.post<Deal>("/deals", dealBody(values, { closedStage }));
         toast.success(t("created"));
         void queryClient.invalidateQueries({ queryKey: dealKeys.all });
-        await navigate({ to: "/deals/$id", params: { id: created.id } });
+        await navigate({ to: "/deals/$id", params: { id: created.id }, ignoreBlocker: true });
       }
     } catch (failure) {
       if (isVersionConflict(failure)) reject();
