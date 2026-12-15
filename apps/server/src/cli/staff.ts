@@ -31,6 +31,7 @@ const mapping = z.strictObject({
       ...provider,
       mode: z.literal("groups"),
       native: z.literal(true).optional(),
+      pilot: z.url().optional(),
       claim: z.string().min(1),
       roles: z.array(z.strictObject({ group, role: z.enum(ROLES) })).min(1),
       teams: z.array(z.strictObject({ group, teamId: id, role: z.enum(TEAM_ROLES) })),
@@ -183,6 +184,12 @@ export async function staffCommand(args: string[], io: CliIo) {
       return { revision: current?.id ?? null, mode: current?.policy.mode ?? "locked", people, counts };
     if (config().IAM_NATIVE && people.length && (current?.policy.mode !== "groups" || !current.policy.native))
       throw conflict("Native IAM requires a fresh installation.");
+    if (
+      current &&
+      (config().IAM_ZITADEL_TOKEN || (current.policy.mode === "groups" && current.policy.pilot)) &&
+      !configured(current.policy)
+    )
+      throw conflict("Keep the original pilot authority.");
     let next;
     if (command === "rollback") {
       if (!current?.previousId || current.id !== value) throw conflict("No matching policy to roll back.");

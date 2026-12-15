@@ -74,6 +74,8 @@ const schema = z
     /** Legacy setup only. A token never unlocks a new staff installation. */
     SETUP_TOKEN: optional(z.string().min(16)),
     /** Provider credentials. The active staff policy separately pins its issuer and client. */
+    IAM_ORIGIN: optional(z.url()),
+    IAM_ZITADEL_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((v) => v === "1"),
     OIDC_ISSUER: optional(z.url()),
     OIDC_CLIENT_ID: optional(z.string()),
@@ -133,6 +135,23 @@ const schema = z
     const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
+    }
+    if (value.IAM_ZITADEL_TOKEN || value.IAM_ORIGIN) {
+      const port = URL.parse(value.OIDC_ISSUER ?? "")?.port;
+      const suffix = port ? ":" + port : "";
+      if (
+        !value.IAM_NATIVE ||
+        !value.IAM_ZITADEL_TOKEN ||
+        value.IAM_ZITADEL_TOKEN === value.OIDC_CLIENT_SECRET ||
+        value.OIDC_ISSUER !== "https://login.localhost" + suffix ||
+        value.APP_URL !== "https://crm.localhost" + suffix ||
+        value.IAM_ORIGIN !== "https://iam.localhost" + suffix
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_ZITADEL_TOKEN"],
+          message: "Only for the isolated IAM pilot",
+        });
     }
     if (value.HUB_ORIGIN || value.OIDC_ISSUER) {
       const url = URL.parse(value.APP_URL);
@@ -213,7 +232,11 @@ export function config(): Config {
     APP_URL: value.APP_URL.replace(/\/+$/, ""),
     publicUrl: (value.PUBLIC_URL ?? value.APP_URL).replace(/\/+$/, ""),
     DISABLE_PASSWORD_LOGIN: value.IAM_NATIVE || value.DISABLE_PASSWORD_LOGIN,
-    OIDC_SCOPES: value.IAM_NATIVE ? "openid profile email groups" : value.OIDC_SCOPES,
+    OIDC_SCOPES: value.IAM_ZITADEL_TOKEN
+      ? "openid profile email"
+      : value.IAM_NATIVE
+        ? "openid profile email groups"
+        : value.OIDC_SCOPES,
     oidcEnabled: Boolean(value.OIDC_ISSUER),
   };
   return cached;

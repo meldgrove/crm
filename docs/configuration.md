@@ -154,6 +154,8 @@ for every process. Without them public pages remain available.
 | `OIDC_ISSUER`            | unset                  | web     | yes             | The issuer URL of the provider. The CRM reads `<OIDC_ISSUER>/.well-known/openid-configuration`.                  |
 | `OIDC_CLIENT_ID`         | unset                  | web     | yes             | The client id the provider issued for the CRM.                                                                   |
 | `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                                               |
+| `IAM_ORIGIN`             | unset                  | all     | yes             | HTTPS IAM origin for the isolated ZITADEL pilot only.                                                            |
+| `IAM_ZITADEL_TOKEN`      | unset                  | all     | yes             | Dedicated 32-byte hex secret for pilot access checks. Requires `IAM_NATIVE=1` and `IAM_ORIGIN`.                  |
 | `IAM_NATIVE`             | `0`                    | all     | yes             | Set to `1` for [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys). Only for fresh installations. |
 | `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                                     |
 | `OIDC_SCOPES`            | `openid email profile` | web     | no              | External provider scopes. Native IAM always requests `openid profile email groups`.                              |

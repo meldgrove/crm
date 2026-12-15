@@ -49,6 +49,70 @@ export function unchanged(left: string[] | null, right: string[]) {
 
 // A browser check includes the provider session. Background work and personal
 // grants have no browser and must check the person independently of sign-out.
+async function accessStatus(sub: string, sid: string | undefined, maxAgeSeconds: number) {
+  const {
+    OIDC_ISSUER: issuer,
+    OIDC_CLIENT_ID: client_id,
+    OIDC_CLIENT_SECRET,
+    IAM_ZITADEL_TOKEN,
+    IAM_ORIGIN,
+  } = config();
+  const validUntil = new Date(Date.now() + Math.min(maxAgeSeconds, 600) * 1000);
+  try {
+    const response = await fetch(
+      IAM_ZITADEL_TOKEN ? IAM_ORIGIN + "/pilot/status" : issuer + "/native/status",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(IAM_ZITADEL_TOKEN && { authorization: "Bearer " + IAM_ZITADEL_TOKEN }),
+        },
+        body: JSON.stringify(
+          IAM_ZITADEL_TOKEN
+            ? { issuer, client_id, sub, sid }
+            : { client_id, client_secret: OIDC_CLIENT_SECRET, sub, sid },
+        ),
+        signal: AbortSignal.timeout(4000),
+        redirect: "error",
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (
+      IAM_ZITADEL_TOKEN &&
+      !z.object({ issuer: z.literal(issuer), client_id: z.literal(client_id) }).safeParse(data).success
+    )
+      return null;
+    const current = status.parse(data);
+    return current.sub === sub && validUntil > new Date() ? { current, validUntil } : null;
+  } catch {
+    // Network failures and incomplete responses must never renew access.
+    return null;
+  }
+}
+
+// ZITADEL verifies the identity. Only IAM supplies the pilot's access claims.
+export async function approvedIdentity(
+  claims: Record<string, unknown>,
+  fresh: boolean,
+  maxAgeSeconds: number,
+) {
+  const login = identity.pick({ sub: true, sid: true }).safeParse(claims);
+  if (!login.success) return null;
+  const result = await accessStatus(login.data.sub, login.data.sid, maxAgeSeconds);
+  if (!result) return null;
+  const { current, validUntil } = result;
+  const native = nativeIdentity(
+    config().IAM_ZITADEL_TOKEN
+      ? { ...claims, mg_rev: current.revision, mg_protected: current.protected, groups: current.groups }
+      : claims,
+    fresh,
+  );
+  if (!native || native.mg_rev !== current.revision || !unchanged(native.groups, current.groups)) return null;
+  return { native, validUntil, protected: current.protected };
+}
+
 export async function verifyNative(
   sub: string,
   sid: string | undefined,
@@ -57,27 +121,15 @@ export async function verifyNative(
   maxAgeSeconds: number,
   privileged = false,
 ) {
-  const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET } = config();
-  const validUntil = new Date(Date.now() + Math.min(maxAgeSeconds, 600) * 1000);
-  try {
-    const response = await fetch(OIDC_ISSUER + "/native/status", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client_id: OIDC_CLIENT_ID, client_secret: OIDC_CLIENT_SECRET, sub, sid }),
-      signal: AbortSignal.timeout(4000),
-      redirect: "error",
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const current = status.parse(await response.json());
-    if (privileged && !current.protected) return null;
-    if (current.sub !== sub || current.revision !== revision || !unchanged(current.groups, expectedGroups))
-      return null;
-    return validUntil > new Date() ? validUntil : null;
-  } catch {
-    // Network failures and incomplete responses must never renew access.
+  const result = await accessStatus(sub, sid, maxAgeSeconds);
+  if (
+    !result ||
+    (privileged && !result.current.protected) ||
+    result.current.revision !== revision ||
+    !unchanged(result.current.groups, expectedGroups)
+  )
     return null;
-  }
+  return result.validUntil;
 }
 
 // Session and directory deadlines are separate. A second browser or a Hub
