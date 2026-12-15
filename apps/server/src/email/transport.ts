@@ -38,6 +38,8 @@ export function accountSender(account: EmailAccount): Sender {
   return { account, systemUrl: null, fromEmail: account.fromEmail, fromName: account.fromName };
 }
 
+export const isSwitchedOff = ({ account }: Sender): boolean => account !== null && !account.isActive;
+
 /** Whether there is a mail server for the message. */
 export function canSend(sender: Sender): boolean {
   return sender.account !== null || sender.systemUrl !== null;
@@ -153,8 +155,10 @@ export function loginOf(sender: Sender): SmtpLogin {
 }
 
 /**
- * The account for a team: the team's default account, else the
- * organization's default, else null (the system email).
+ * Who sends: the chosen account, else the team's default account, the
+ * organization's default or the system email. A chosen account is returned
+ * also when it is switched off: callers must not send then (`isSwitchedOff`),
+ * and no other account takes over.
  */
 export async function resolveSender(
   db: DbOrTx,
@@ -163,10 +167,7 @@ export async function resolveSender(
 ): Promise<Sender> {
   let account: EmailAccount | undefined;
   if (accountId) {
-    [account] = await db
-      .select()
-      .from(emailAccounts)
-      .where(and(eq(emailAccounts.id, accountId), eq(emailAccounts.isActive, true)));
+    [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
   }
   if (!account) {
     const candidates = await db

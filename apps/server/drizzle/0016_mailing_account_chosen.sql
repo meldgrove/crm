@@ -1,0 +1,1 @@
+ALTER TABLE "mailings" ADD COLUMN "account_chosen" boolean;

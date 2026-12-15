@@ -160,7 +160,8 @@ export const messages = defineMessages({
     accountSaved: "Account saved",
     accountDeleted: "Account deleted",
     deleteAccountTitle: "Delete the account “{name}”?",
-    deleteAccountText: "Mail queued for it goes out through the default account. Logged emails stay.",
+    deleteAccountText:
+      "Single emails queued for it go out through the default account. Logged emails stay. An account that a scheduled or sending mailing uses can't be deleted.",
     testSmtp: "Send test email",
     testImap: "Test IMAP",
     testOk: "Test passed",
@@ -381,7 +382,7 @@ export const messages = defineMessages({
     accountDeleted: "Konto gelöscht",
     deleteAccountTitle: "Das Konto „{name}“ löschen?",
     deleteAccountText:
-      "Dafür eingereihte Mails gehen über das Standardkonto hinaus. Protokollierte E-Mails bleiben.",
+      "Dafür eingereihte einzelne E-Mails gehen über das Standardkonto hinaus. Protokollierte E-Mails bleiben. Ein Konto, das ein geplantes oder laufendes Mailing verwendet, kann nicht gelöscht werden.",
     testSmtp: "Test-E-Mail senden",
     testImap: "IMAP testen",
     testOk: "Test erfolgreich",

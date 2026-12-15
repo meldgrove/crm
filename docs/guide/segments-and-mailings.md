@@ -182,6 +182,12 @@ too).
   other recipients go first. After about half an hour without any message
   getting through, the remaining recipients of that batch fail and can be
   retried with **Retry failed**.
+- When the mailing's **email account is switched off**, the mailing stops: the
+  recipients left fail with that reason, and no other account takes over.
+  Switch the account on and choose **Retry failed**. If nobody chose an account
+  for the mailing, **Retry failed** uses the default account of that moment. An
+  account can't be deleted while a scheduled or sending mailing uses it. Once
+  it is deleted, the mailings it was chosen for can't be retried.
 - Nobody gets the same mailing twice: a recipient is marked before its message
   is handed over and after it was accepted. If the CRM stops in between, or the
   mail server got the message but its answer is missing (none within 10

@@ -13,6 +13,7 @@ import { newMessageId } from "../../email/outbox";
 import { mailErrorMessage } from "../../email/errors";
 import { reserveSendSlot, retryAt } from "../../email/throttle";
 import {
+  isSwitchedOff,
   resolveSender,
   sendMessage,
   SystemEmailUnreadableError,
@@ -43,7 +44,8 @@ import { buildMessage } from "./render";
  * and the job continues later with backoff (the failing recipient last, an
  * `unknown` one not at all). After
  * MAX_ROUNDS continuations without progress, the batch's remaining recipients
- * fail. When nothing is `pending` or `sending` any more, the mailing is
+ * fail. When the mailing's account is switched off, its remaining recipients
+ * fail at once: no other account takes over. When nothing is `pending` or `sending` any more, the mailing is
  * complete: `sent`, or `failed` when recipients were attempted and none was
  * sent; the `mailing.sent` webhook fires and the owner is notified.
  */
@@ -59,6 +61,20 @@ export type DeliveryPayload = { mailingId: string; recipientIds: string[]; batch
 
 export function queueFor(accountId: string | null): string {
   return `mailings:${accountId ?? "smtp"}`;
+}
+
+/** The sender of a started mailing, or why it has none: no other account takes over. */
+export async function senderOf(
+  db: DbOrTx,
+  mailing: Pick<MailingRow, "teamId" | "accountId" | "accountChosen">,
+): Promise<{ sender: Sender } | { problem: string }> {
+  if (!mailing.accountId && mailing.accountChosen) {
+    return { problem: "The email account of this mailing was deleted" };
+  }
+  const sender = await resolveSender(db, mailing.teamId, mailing.accountId);
+  return isSwitchedOff(sender)
+    ? { problem: "The email account of this mailing is switched off" }
+    : { sender };
 }
 
 /** Queues delivery jobs for recipients (in this order), in the caller's transaction. */
@@ -370,7 +386,16 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
   );
   const queue = ids.filter((id) => pendingIds.has(id));
 
-  const sender = await resolveSender(db, mailing.teamId, mailing.accountId);
+  /** Fails recipients that can't be sent to without the mailing's account. */
+  const stop = async (recipientIds: string[], problem: string) => {
+    logger.warn({ mailingId, accountId: mailing.accountId }, "mailing stopped: its account is not usable");
+    await fail(db, mailingId, recipientIds, problem, "pending");
+    await db.update(mailings).set({ lastError: problem }).where(eq(mailings.id, mailingId));
+    await completeIfDone(mailingId);
+  };
+  const found = await senderOf(db, mailing);
+  if ("problem" in found) return stop(queue, found.problem);
+  const { sender } = found;
   const settings = await getSettings(db);
   const continueLater = async (remaining: string[], round: number, runAt: Date) => {
     await enqueue(
@@ -388,13 +413,12 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
 
   let progressed = false;
   for (let index = 0; index < queue.length; index++) {
-    // Cancelled meanwhile? Stop early.
+    // Cancelled, or its account switched off meanwhile? Stop early.
     if (index > 0 && index % 10 === 0) {
-      const [current] = await db
-        .select({ status: mailings.status })
-        .from(mailings)
-        .where(eq(mailings.id, mailingId));
+      const [current] = await db.select().from(mailings).where(eq(mailings.id, mailingId));
       if (current?.status !== "sending") return;
+      const still = await senderOf(db, current);
+      if ("problem" in still) return stop(queue.slice(index), still.problem);
     }
     const recipient = await claim(db, mailingId, queue[index]!);
     if (!recipient) continue;

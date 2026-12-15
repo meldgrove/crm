@@ -46,7 +46,7 @@ import { checkAudience, previewAudience } from "./audience";
 import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
-import { checkContent, launchMailing } from "./start";
+import { accountForRetry, checkContent, launchMailing } from "./start";
 import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
@@ -564,10 +564,12 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
       .where(and(eq(mailingRecipients.mailingId, id), eq(mailingRecipients.status, "failed")))
       .returning({ id: mailingRecipients.id, email: mailingRecipients.email });
     if (requeued.length === 0) return { requeued: 0 };
+    const accountId = await accountForRetry(tx, row);
     await tx
       .update(mailings)
       .set({
         status: "sending",
+        accountId,
         completedAt: null,
         lastError: null,
         failedCount: sql`greatest(${mailings.failedCount} - ${requeued.length}, 0)`,
@@ -577,7 +579,7 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
     const ordered = [...requeued]
       .sort((a, b) => a.email.localeCompare(b.email))
       .map((recipient) => recipient.id);
-    await enqueueDelivery(tx, row, ordered, `retry-${Date.now()}-`);
+    await enqueueDelivery(tx, { id, accountId }, ordered, `retry-${Date.now()}-`);
     await audit(tx, ctx, {
       action: "retry",
       entityType: "mailing",

@@ -11,7 +11,7 @@ import { contextFor, createUser, resetDatabase, runTask, setSystemEmail } from "
 import { queueMessage } from "./outbox";
 import { readSystemEmail, sealSmtpUrl, systemEmailView } from "./system-email";
 import { insertAccount, insertContact, jobsOf, mailTo, runJobs, uniqueAddress } from "./test-support";
-import { clearTransportCache, resolveSender } from "./transport";
+import { clearTransportCache, isSwitchedOff, resolveSender } from "./transport";
 
 const OTHER_KEY = Buffer.alloc(32, 9).toString("base64");
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY!;
@@ -95,7 +95,11 @@ describe("the system email", () => {
       fromEmail: "office@example.org",
     });
     await db.update(emailAccounts).set({ isActive: false }).where(eq(emailAccounts.id, account.id));
-    expect(await resolveSender(db, null, account.id)).toMatchObject({ account: null });
+    expect(await resolveSender(db, null)).toMatchObject({ account: null });
+    // A chosen account is not replaced: the caller sees that it is switched off.
+    const chosen = await resolveSender(db, null, account.id);
+    expect(chosen).toMatchObject({ account: { id: account.id } });
+    expect(isSwitchedOff(chosen)).toBe(true);
   });
 
   it("fails messages when nothing is set up, as before", async () => {

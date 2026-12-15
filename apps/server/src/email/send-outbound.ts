@@ -6,6 +6,7 @@ import { outboundMessages, users } from "../db/schema";
 import { enqueue } from "../jobs/queue";
 import { logger } from "../logger";
 import {
+  isSwitchedOff,
   resolveSender,
   sendMessage,
   SystemEmailUnreadableError,
@@ -66,6 +67,8 @@ const MAX_ATTEMPTS = 8;
 /**
  * Sends one queued message (task `email.send-outbound`). Within the account's
  * send rate; when the rate is used up the job is rescheduled, not failed.
+ * While its account is switched off, a message is tried again like after any
+ * other failure, but never goes out through another account.
  * Messages with `logToTimeline` are stored in the email log when sent, or
  * when the last attempt failed. A message the mail server got but did not
  * confirm becomes `unknown`: it may have arrived, so it is not sent again.
@@ -78,7 +81,8 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
   // Given up already: a job rescheduled for the send rate starts its own attempt count.
   if (message.status === "failed" || message.status === "unknown") return;
   const sender = await resolveSender(db, message.teamId, message.accountId);
-  if (sender.account) {
+  const switchedOff = isSwitchedOff(sender);
+  if (sender.account && !switchedOff) {
     const slot = await reserveSendSlot(db, sender.account);
     if (!slot.allowed) {
       await enqueue(
@@ -100,6 +104,7 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
     headers.References ??= message.inReplyTo;
   }
   try {
+    if (switchedOff) throw new Error("The email account of this message is switched off");
     await sendMessage(
       { ...sender, fromName: message.fromName ?? sender.fromName },
       {

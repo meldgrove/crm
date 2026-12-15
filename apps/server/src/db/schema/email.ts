@@ -188,6 +188,11 @@ export const mailings = pgTable(
     bodyHtml: text("body_html").notNull(),
     templateId: uuid("template_id").references(() => emailTemplates.id, { onDelete: "set null" }),
     accountId: uuid("account_id").references(() => emailAccounts.id, { onDelete: "set null" }),
+    /**
+     * Set when the mailing starts: a person chose its account (true), or the
+     * default applied (false). With true and no account, the account was deleted.
+     */
+    accountChosen: boolean("account_chosen"),
     audience: jsonb("audience").$type<MailingAudience>(),
     status: text("status", { enum: ["draft", "scheduled", "sending", "sent", "failed", "cancelled"] })
       .notNull()
