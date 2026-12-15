@@ -15,7 +15,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
+import {
+  FieldInput,
+  NumberInput,
+  customFieldPatch,
+  customFieldErrors,
+} from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -36,9 +41,9 @@ export type DealFormValues = {
   description: string;
   pipelineId: string;
   stageId: string;
-  amount: string;
+  amount: number | null;
   currency: string;
-  probability: string;
+  probability: number | null;
   expectedCloseDate: string;
   closedAt: string;
   organization: Ref | null;
@@ -64,10 +69,9 @@ export function dealFormValues(
     description: deal?.description ?? "",
     pipelineId: deal?.pipelineId ?? defaults.pipelineId ?? "",
     stageId: deal?.stageId ?? defaults.stageId ?? "",
-    amount: deal?.amount === null || deal?.amount === undefined ? "" : String(deal.amount),
+    amount: deal?.amount ?? null,
     currency: deal?.currency ?? defaults.currency,
-    probability:
-      deal?.probability === null || deal?.probability === undefined ? "" : String(deal.probability),
+    probability: deal?.probability ?? null,
     expectedCloseDate: deal?.expectedCloseDate ?? "",
     closedAt: deal?.closedAt ?? "",
     organization: deal?.organization ?? null,
@@ -90,10 +94,11 @@ export function validateDeal(
   const errors: Errors = {};
   if (!values.title.trim()) errors.title = t("titleRequired");
   if (!values.pipelineId || !values.stageId) errors.stageId = t("stageRequired");
-  const amount = values.amount.trim();
-  if (amount && (!Number.isFinite(Number(amount)) || Number(amount) < 0)) errors.amount = t("invalidAmount");
-  const probability = values.probability.trim();
-  if (probability && !/^(100|[1-9]?\d)$/.test(probability)) errors.probability = t("invalidProbability");
+  const { amount, probability } = values;
+  if (Number.isNaN(amount)) errors.amount = t("unclearAmount");
+  else if (amount !== null && amount < 0) errors.amount = t("invalidAmount");
+  if (probability !== null && !(Number.isInteger(probability) && probability >= 0 && probability <= 100))
+    errors.probability = t("invalidProbability");
   if (!/^[A-Za-z]{3}$/.test(values.currency.trim())) errors.currency = t("invalidCurrency");
   return errors;
 }
@@ -111,8 +116,6 @@ export function dealBody(
   const set = (key: string, value: unknown, before: unknown) => {
     if (initial ? !sameValue(value, before) : !isEmptyValue(value)) body[key] = value;
   };
-  const amount = (text: string) => (text.trim() ? Number(text.trim()) : null);
-  const probability = (text: string) => (text.trim() ? Number(text.trim()) : null);
   set("title", values.title.trim(), initial?.title.trim());
   set(
     "description",
@@ -121,9 +124,9 @@ export function dealBody(
   );
   set("pipelineId", values.pipelineId, initial?.pipelineId);
   set("stageId", values.stageId, initial?.stageId);
-  set("amount", amount(values.amount), initial ? amount(initial.amount) : undefined);
+  set("amount", values.amount, initial?.amount);
   set("currency", values.currency.trim().toUpperCase(), initial?.currency);
-  set("probability", probability(values.probability), initial ? probability(initial.probability) : undefined);
+  set("probability", values.probability, initial?.probability);
   set(
     "expectedCloseDate",
     values.expectedCloseDate || null,
@@ -170,7 +173,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 type Prefill = { pipelineId?: string; stageId?: string; organizationId?: string; contactId?: string };
 
-function DealForm({
+export function DealForm({
   deal,
   pipelines,
   prefill,
@@ -414,15 +417,11 @@ function DealForm({
       <Section title={t("moneySection")}>
         <Field data-invalid={!!errors.amount}>
           <FieldLabel htmlFor="deal-amount">{t("amount")}</FieldLabel>
-          <Input
+          <NumberInput
             {...control("amount")}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="0.01"
             value={values.amount}
             disabled={!writable("amount")}
-            onChange={(event) => set("amount", event.target.value)}
+            onChange={(amount) => set("amount", amount)}
           />
           {error("amount")}
         </Field>
@@ -441,13 +440,9 @@ function DealForm({
         </Field>
         <Field data-invalid={!!errors.probability}>
           <FieldLabel htmlFor="deal-probability">{t("probability")}</FieldLabel>
-          <Input
+          <NumberInput
             id="deal-probability"
-            type="number"
             inputMode="numeric"
-            min={0}
-            max={100}
-            step={1}
             value={values.probability}
             placeholder={
               stage?.probability !== null && stage?.probability !== undefined ? String(stage.probability) : ""
@@ -455,7 +450,7 @@ function DealForm({
             disabled={!writable("probability")}
             aria-invalid={errors.probability ? true : undefined}
             aria-describedby={errors.probability ? "deal-probability-error" : "deal-probability-hint"}
-            onChange={(event) => set("probability", event.target.value)}
+            onChange={(probability) => set("probability", probability)}
           />
           <FieldDescription id="deal-probability-hint">{probabilityHint}</FieldDescription>
           {error("probability")}

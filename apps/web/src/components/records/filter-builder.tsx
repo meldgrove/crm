@@ -222,30 +222,35 @@ function RuleValue({
     case "days":
       return (
         <div className="flex items-center gap-2">
-          <NumberInput
-            aria-label={label}
-            className="w-24"
-            value={numberOf(rule.value)}
-            onChange={(value) => set(value ?? "")}
-          />
+          <div className="w-24">
+            <NumberInput
+              aria-label={label}
+              value={numberOf(rule.value)}
+              onChange={(value) => set(value ?? "")}
+            />
+          </div>
           <span className="text-muted-foreground text-sm">{t("days")}</span>
         </div>
       );
     case "number_range":
       return (
-        <div className="flex items-center gap-2">
-          <NumberInput
-            aria-label={t("from")}
-            placeholder={t("from")}
-            value={numberOf(pair[0])}
-            onChange={(value) => set([value ?? "", pair[1]])}
-          />
-          <NumberInput
-            aria-label={t("to")}
-            placeholder={t("to")}
-            value={numberOf(pair[1])}
-            onChange={(value) => set([pair[0], value ?? ""])}
-          />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <NumberInput
+              aria-label={t("from")}
+              placeholder={t("from")}
+              value={numberOf(pair[0])}
+              onChange={(value) => set([value ?? "", pair[1]])}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <NumberInput
+              aria-label={t("to")}
+              placeholder={t("to")}
+              value={numberOf(pair[1])}
+              onChange={(value) => set([pair[0], value ?? ""])}
+            />
+          </div>
         </div>
       );
     case "date":

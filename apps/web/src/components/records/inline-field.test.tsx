@@ -236,4 +236,25 @@ describe("InlineField", () => {
     expect(await screen.findByLabelText("You can't edit Email")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit Email/ })).not.toBeInTheDocument();
   });
+
+  it("saves an amount as the person writes it and keeps the editor for an unclear one", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderWithApp(
+      <Editable
+        descriptor={field({ key: "amount", kind: "currency", label: "Amount" })}
+        initial={null}
+        onSave={onSave}
+      />,
+      { preferences: { numberFormat: "1.234,56" } },
+    );
+    await user.click(await screen.findByRole("button", { name: /^Edit Amount/ }));
+    const input = screen.getByRole("textbox", { name: "Edit Amount" });
+    await user.type(input, "12,500.00{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter a number in your number format");
+    expect(onSave).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.type(input, "12.500{Enter}");
+    expect(onSave).toHaveBeenCalledWith(12500);
+  });
 });

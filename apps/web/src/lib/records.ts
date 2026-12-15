@@ -277,13 +277,10 @@ function filledScalar(value: unknown): value is string | number {
   return typeof value === "string" && value.trim() !== "";
 }
 
+/** Inputs report numbers; text comes from saved filters and links, written as the API expects it. */
 function asNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string" && value.trim() !== "") {
-    const number = Number(value.trim().replace(/^(-?\d+),(\d+)$/, "$1.$2"));
-    return Number.isFinite(number) ? number : undefined;
-  }
-  return undefined;
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) ? number : undefined;
 }
 
 function stringsOf(value: unknown): string[] {

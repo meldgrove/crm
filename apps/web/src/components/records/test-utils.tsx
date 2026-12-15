@@ -56,11 +56,15 @@ export function testMe(role: Role = "member"): Me {
 }
 
 /** Renders inside a memory router and a query client that knows the signed-in person. */
-export function renderWithApp(ui: ReactNode, options: { role?: Role } = {}) {
+export function renderWithApp(
+  ui: ReactNode,
+  options: { role?: Role; preferences?: Partial<Me["preferences"]> } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  queryClient.setQueryData(["me"], testMe(options.role));
+  const me = testMe(options.role);
+  queryClient.setQueryData(["me"], { ...me, preferences: { ...me.preferences, ...options.preferences } });
   const root = createRootRoute({ component: () => <>{ui}</> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
   const result = render(

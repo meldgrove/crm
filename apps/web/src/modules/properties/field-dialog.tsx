@@ -31,6 +31,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { NumberInput } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
@@ -84,8 +85,8 @@ export function fieldInputOf(draft: Draft): CustomFieldInput {
   const numeric = draft.type === "number" || draft.type === "currency";
   const textual = draft.type === "text" || draft.type === "textarea" || draft.type === "phone";
   const validation: CustomFieldInput["validation"] = {
-    ...(numeric && draft.min !== null && !Number.isNaN(draft.min) ? { min: draft.min } : {}),
-    ...(numeric && draft.max !== null && !Number.isNaN(draft.max) ? { max: draft.max } : {}),
+    ...(numeric && draft.min !== null ? { min: draft.min } : {}),
+    ...(numeric && draft.max !== null ? { max: draft.max } : {}),
     ...(textual && draft.maxLength ? { maxLength: Math.round(draft.maxLength) } : {}),
     ...(textual && draft.pattern.trim() ? { pattern: draft.pattern.trim() } : {}),
   };
@@ -160,6 +161,7 @@ export function FieldDialog({
 }: FieldDialogProps) {
   const t = useT(propertyMessages);
   const tc = useT(common);
+  const tr = useT(recordMessages);
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>(() => draftOf(field, defaultGroupId));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -190,6 +192,9 @@ export function FieldDialog({
       .map(([index, message]) => [Number(index), message]),
   );
 
+  const numeric = draft.type === "number" || draft.type === "currency";
+  const textual = draft.type === "text" || draft.type === "textarea" || draft.type === "phone";
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const local: Record<string, string> = {};
@@ -197,6 +202,8 @@ export function FieldDialog({
     if (!field && !/^[a-z][a-z0-9_]*$/.test(draft.key)) local.key = t("keyInvalid");
     if (hasOptions(draft.type) && (optionIssues.list || Object.keys(optionIssues.byIndex).length))
       local.options = t("noOptions");
+    for (const key of numeric ? (["min", "max"] as const) : textual ? (["maxLength"] as const) : [])
+      if (Number.isNaN(draft[key])) local[`validation.${key}`] = tr("invalidNumber");
     if (Object.keys(local).length) {
       setErrors(local);
       return;
@@ -228,8 +235,6 @@ export function FieldDialog({
     }
   };
 
-  const numeric = draft.type === "number" || draft.type === "currency";
-  const textual = draft.type === "text" || draft.type === "textarea" || draft.type === "phone";
   const error = (key: string) =>
     errors[key] ? <FieldError id={`property-${key}-error`}>{errors[key]}</FieldError> : null;
   const toggle = (

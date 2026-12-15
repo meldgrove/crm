@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { isRecordType } from "@crm/shared/entities";
+import { numberText, parseNumber, understoodNumber } from "@crm/shared/numbers";
 import { Checkbox } from "@meldgrove/ui/checkbox";
 import { Input } from "@meldgrove/ui/input";
 import { Textarea } from "@meldgrove/ui/textarea";
@@ -22,15 +23,6 @@ import { TagInput } from "./tag-input";
 import { recordMessages } from "./messages";
 
 type InputProps = Omit<ComponentProps<"input">, "value" | "onChange" | "type">;
-
-/** Parses typed text as a number: null when empty, NaN when invalid. */
-export function parseNumberInput(text: string): number | null {
-  const clean = text.trim().replace(/\s/g, "");
-  if (!clean) return null;
-  // Accept a decimal comma when there is no other separator ("12,5").
-  const normalized = /^-?\d+,\d+$/.test(clean) ? clean.replace(",", ".") : clean;
-  return Number(normalized);
-}
 
 /** Validate before comparing or encoding. Non-finite numbers serialize as null.
  * DateTimeInput uses an empty string for a nonexistent time and null for a clear. */
@@ -66,31 +58,45 @@ export function customFieldPatch(values: Record<string, unknown>, initial?: Reco
   return patch;
 }
 
-/** A number as text; reports a number, null (empty) or NaN (invalid) while typing. */
+/**
+ * A number as text in the person's number format; reports a number, null
+ * (empty) or NaN (invalid or unclear) while typing. It shows the number it
+ * understood below the input, unless the text is a usual way to write it.
+ */
 export function NumberInput({
   value,
   onChange,
   ...props
 }: InputProps & { value: number | null | undefined; onChange: (value: number | null) => void }) {
-  const [text, setText] = useState(value == null ? "" : String(value));
+  const t = useT(recordMessages);
+  const { numberFormat } = useMe().preferences;
+  const [text, setText] = useState(numberText(value, numberFormat));
+  const parsed = parseNumber(text, numberFormat);
   useEffect(() => {
-    const parsed = parseNumberInput(text);
-    // A partial number ("-", "1,") reports NaN and gets it back as the value: keep the text.
-    if (!Object.is(value ?? null, parsed)) setText(value == null ? "" : String(value));
+    // A partial number ("-") reports NaN and gets it back as the value: keep the text.
+    if (!Object.is(value ?? null, parsed)) setText(numberText(value, numberFormat));
     // Only follow outside changes of the value, not every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  const understood = understoodNumber(text, numberFormat);
   return (
-    <Input
-      {...props}
-      type="text"
-      inputMode="decimal"
-      value={text}
-      onChange={(event) => {
-        setText(event.target.value);
-        onChange(parseNumberInput(event.target.value));
-      }}
-    />
+    <>
+      <Input
+        inputMode="decimal"
+        {...props}
+        type="text"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(parseNumber(event.target.value, numberFormat));
+        }}
+      />
+      {understood ? (
+        <p role="status" className="text-muted-foreground text-xs">
+          {t("readAs", { value: understood })}
+        </p>
+      ) : null}
+    </>
   );
 }
 

@@ -188,7 +188,7 @@ describe("public form pages", () => {
     expect(result.html).toContain('role="alert"');
     expect(result.html).toContain('href="#f-email"');
     expect(result.html).toContain("Enter a valid email address.");
-    expect(result.html).toContain("Enter a number.");
+    expect(result.html).toContain("Enter a number, for example 1,234.56.");
     expect(result.html).toContain("Choose one of the options.");
     expect(result.html).toContain('value="Ada &lt;b&gt;Example&lt;/b&gt;"');
     expect(result.html).toMatch(/value="many"/);

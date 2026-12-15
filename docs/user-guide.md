@@ -41,8 +41,11 @@ tabs:
 
 - **Profile**: your name. An administrator changes your email address.
 - **Preferences**: language (English or German), date and number formats
-  and time zone, saved with **Save preferences**. They only change what you
-  see; exports, emails and the API keep standard formats. Below them:
+  and time zone, saved with **Save preferences**. They change what you see
+  and how the app reads the numbers you type: with `1.234,56`, an amount of
+  `1.500` is one thousand five hundred. The app says how it read a number
+  that is written differently, and refuses an unclear one. Exports, emails
+  and the API keep standard formats. Below them:
   **Appearance**, the same choice as in the menu, which applies at once;
   **Keyboard shortcuts**, where you can turn off the shortcuts with single
   letters; and **About**.

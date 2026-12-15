@@ -14,7 +14,6 @@ const INPUT_TYPES: Partial<Record<DraftField["type"], string>> = {
   short_text: "text",
   email: "email",
   phone: "tel",
-  number: "number",
   date: "date",
 };
 

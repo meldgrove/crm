@@ -254,7 +254,7 @@ describe("filter rules", () => {
             rules: [
               { field: "email", operator: "contains", value: "  example.org " },
               { field: "email", operator: "contains", value: "" },
-              { field: "custom.budget", operator: "between", value: ["10", "2,5"] },
+              { field: "custom.budget", operator: "between", value: ["10", "2.5"] },
               { field: "custom.budget", operator: "gt", value: "x" },
             ],
           },
