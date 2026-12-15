@@ -34,9 +34,9 @@ export type QueuedMessage = {
   attachments?: { filename: string; contentType: string; content: string }[];
 };
 
-/** A Message-ID for a message sent from the CRM: `<uuid@app-host>`. */
-export function newMessageId(): string {
-  return `<${randomUUID()}@${new URL(config().APP_URL).hostname}>`;
+/** A Message-ID for a message sent from the CRM: `<uuid@app-host>`. The same `id` gives the same one. */
+export function newMessageId(id: string = randomUUID()): string {
+  return `<${id}@${new URL(config().APP_URL).hostname}>`;
 }
 
 /**

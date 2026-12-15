@@ -150,15 +150,15 @@ Members see a note instead and can **share** the draft with a manager.
 A mailing's page shows its progress (it refreshes by itself while sending),
 the counters and every recipient with their status:
 
-| Status              | Meaning                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Waiting / Sending   | not sent yet / being handed to the mail server                                                                   |
-| Sent                | the mail server accepted it                                                                                      |
-| Bounced             | reported back as undeliverable (by [delivery events](../email.md#delivery-events))                               |
-| Failed              | refused by the mail server, or still refused after retries                                                       |
-| Skipped (opted out) | the address is on the suppression list                                                                           |
-| Unclear             | sending was interrupted; it is unclear whether the message went out, so it is **never sent again** automatically |
-| Cancelled           | the mailing was cancelled before this recipient's turn                                                           |
+| Status              | Meaning                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Waiting / Sending   | not sent yet / being handed to the mail server                                                                                             |
+| Sent                | the mail server accepted it                                                                                                                |
+| Bounced             | reported back as undeliverable (by [delivery events](../email.md#delivery-events))                                                         |
+| Failed              | refused by the mail server, or still refused after retries                                                                                 |
+| Skipped (opted out) | the address is on the suppression list                                                                                                     |
+| Unclear             | sending was interrupted, or the mail server did not confirm the message; it may have gone out, so it is **never sent again** automatically |
+| Cancelled           | the mailing was cancelled before this recipient's turn                                                                                     |
 
 With tracking on, the report also counts **unique opens and clicks**: the
 first open and the first click of each recipient (a click counts as an open,
@@ -183,8 +183,11 @@ too).
   getting through, the remaining recipients of that batch fail and can be
   retried with **Retry failed**.
 - Nobody gets the same mailing twice: a recipient is marked before its message
-  is handed over and after it was accepted. If the CRM stops in between, the
-  recipient becomes **Unclear** instead of being sent again.
+  is handed over and after it was accepted. If the CRM stops in between, or the
+  mail server got the message but its answer is missing (none within 10
+  minutes, or the connection closed), the recipient becomes **Unclear** instead
+  of being sent again. The other recipients of the batch then wait as after a
+  temporary problem.
 
 ## For integrators
 

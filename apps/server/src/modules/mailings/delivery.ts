@@ -16,6 +16,7 @@ import {
   resolveSender,
   sendMessage,
   SystemEmailUnreadableError,
+  UnconfirmedDeliveryError,
   unreadableRetryAt,
   type Sender,
 } from "../../email/transport";
@@ -32,12 +33,15 @@ import { buildMessage } from "./render";
  * Never twice: a recipient is claimed (`pending → sending`) right before its
  * message is handed to the mail server, and marked `sent` right after. A
  * recipient a job finds still `sending` was interrupted (crash, restart) after
- * the claim: it becomes `unknown` and is never sent again automatically.
+ * the claim: it becomes `unknown` and is never sent again automatically. The
+ * same goes for a recipient whose message the mail server got but did not
+ * confirm (connection lost or no answer after the body).
  *
  * Outcomes: accepted → `sent` (email log, `mailing` timeline entry, the
  * recipient's `email_id` for delivery events); a permanent refusal (5xx) →
  * `failed`; a temporary one (4xx, connection problems) → back to `pending`
- * and the job continues later with backoff (the failing recipient last). After
+ * and the job continues later with backoff (the failing recipient last, an
+ * `unknown` one not at all). After
  * MAX_ROUNDS continuations without progress, the batch's remaining recipients
  * fail. When nothing is `pending` or `sending` any more, the mailing is
  * complete: `sent`, or `failed` when recipients were attempted and none was
@@ -230,6 +234,7 @@ export async function completeIfDone(mailingId: string, db?: DbOrTx): Promise<bo
     const sent = count("sent") + count("bounced");
     const failed = count("failed") + count("unknown");
     const status = sent === 0 && failed > 0 ? "failed" : "sent";
+    const unclear = count("unknown") > 0;
     const [done] = await tx
       .update(mailings)
       .set({
@@ -241,7 +246,10 @@ export async function completeIfDone(mailingId: string, db?: DbOrTx): Promise<bo
         suppressedCount: count("suppressed"),
         bouncedCount: count("bounced"),
         lastError:
-          status === "failed" ? (mailing.lastError ?? "No message could be sent") : mailing.lastError,
+          status === "failed"
+            ? (mailing.lastError ??
+              (unclear ? "It is unclear whether any message went out" : "No message could be sent"))
+            : mailing.lastError,
         updatedAt: new Date(),
       })
       .where(eq(mailings.id, mailingId))
@@ -260,7 +268,9 @@ export async function completeIfDone(mailingId: string, db?: DbOrTx): Promise<bo
         body:
           status === "sent"
             ? `Sent to ${sent} of ${dto!.counts.recipients} recipients.`
-            : "No message of this mailing could be sent.",
+            : unclear
+              ? "It is unclear whether any message of this mailing went out."
+              : "No message of this mailing could be sent.",
         entity: { type: "mailing", id: mailingId },
       });
     }
@@ -412,7 +422,8 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
       await fail(db, mailingId, [recipient.id], "The message could not be built", "sending");
       continue;
     }
-    const messageId = newMessageId();
+    // The same for every attempt, so a mail program recognizes a copy.
+    const messageId = newMessageId(recipient.id);
     try {
       await sendMessage(sender, {
         to: [{ email: recipient.email, name: recipient.mergeData["contact.name"] || null }],
@@ -434,12 +445,24 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
         await fail(db, mailingId, [recipient.id], reason, "sending");
         continue;
       }
-      // Temporary: try again later, this recipient after the others.
-      await release(db, recipient, { countAttempt: true, error: reason });
+      const remaining = queue.slice(index + 1);
+      let problem = `The mail server kept refusing: ${reason}`;
+      if (error instanceof UnconfirmedDeliveryError) {
+        // It may have arrived: never again. The others wait, as the mail server has a problem.
+        await db
+          .update(mailingRecipients)
+          .set({ status: "unknown", lastError: reason, updatedAt: new Date() })
+          .where(and(eq(mailingRecipients.id, recipient.id), eq(mailingRecipients.status, "sending")));
+        if (remaining.length === 0) break;
+        problem = "The mail server kept losing the connection before it confirmed a message";
+      } else {
+        // Temporary: try again later, this recipient after the others.
+        await release(db, recipient, { countAttempt: true, error: reason });
+        remaining.push(recipient.id);
+      }
       const nextRound = progressed ? 1 : payload.round + 1;
-      const remaining = [...queue.slice(index + 1), recipient.id];
       if (nextRound > MAX_ROUNDS) {
-        await fail(db, mailingId, remaining, `The mail server kept refusing: ${reason}`, "pending");
+        await fail(db, mailingId, remaining, problem, "pending");
         break;
       }
       logger.warn({ mailingId, recipientId: recipient.id, err: error }, "mailing send failed temporarily");

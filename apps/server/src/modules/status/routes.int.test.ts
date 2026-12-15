@@ -39,6 +39,14 @@ describe("status", () => {
         bodyText: "",
         status: "failed",
       },
+      {
+        kind: "invitation",
+        toEmail: "b@example.org",
+        subject: "s",
+        bodyHtml: "",
+        bodyText: "",
+        status: "unknown",
+      },
     ]);
 
     const response = await request("GET", "/api/v1/status", { cookie });
@@ -57,7 +65,7 @@ describe("status", () => {
     expect(status.worker.recentFailures[0]).toMatchObject({ task: "maintenance.cleanup", permanent: true });
     expect(status.worker.recentFailures[0]!.lastError).toBeNull();
     expect(status.worker.schedules.map((schedule) => schedule.identifier)).toContain("audit.retention");
-    expect(status.email).toMatchObject({ failedTransactional: 1 });
+    expect(status.email).toMatchObject({ failedTransactional: 1, unclearTransactional: 1 });
     // The invitation of the admin's sign-in is not queued; the setup enqueued nothing else.
     expect(status.configuration).toMatchObject({
       appUrl: "http://localhost:3000",

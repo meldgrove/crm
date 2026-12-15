@@ -23,7 +23,7 @@ function status(worker: Partial<SystemStatus["worker"]>): SystemStatus {
       schedules: [],
       ...worker,
     },
-    email: { pendingTransactional: 0, failedTransactional: 0, failedInbound: 0 },
+    email: { pendingTransactional: 0, failedTransactional: 0, unclearTransactional: 0, failedInbound: 0 },
     webhooks: { failedDeliveries: 0, pendingDeliveries: 0 },
     configuration: {
       appUrl: "https://crm.example.org",

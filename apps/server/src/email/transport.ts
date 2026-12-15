@@ -3,6 +3,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { emailAccounts } from "../db/schema";
 import { decryptSecret } from "../core/crypto";
+import { failureWithCode } from "./errors";
 import type { SmtpLogin } from "./smtp-reply";
 import { readSystemEmail, systemSender } from "./system-email";
 
@@ -56,6 +57,42 @@ export class SystemEmailUnreadableError extends Error {
   }
 }
 
+/**
+ * The mail server got the whole message, but the connection ended before its
+ * answer: the message may have been delivered. Sending it again could reach
+ * people twice, so callers record the outcome as unclear.
+ */
+export class UnconfirmedDeliveryError extends Error {
+  constructor(cause: unknown) {
+    super(
+      failureWithCode(
+        "The mail server did not confirm the message. It is unclear whether the message went out",
+        cause,
+      ),
+      { cause },
+    );
+    this.name = "UnconfirmedDeliveryError";
+  }
+}
+
+/** Travels with a message through nodemailer: set once the mail server has the whole body. */
+type Handover = { complete: boolean };
+
+/** Marks a message as handed over when the connection has read its body to the end (only after `354`). */
+function watchHandover(transport: Transporter) {
+  transport.use("stream", (mail, done) => {
+    const { handover } = mail.data as { handover?: Handover };
+    if (handover) {
+      mail.message.processFunc((body) =>
+        body.once("end", () => {
+          handover.complete = true;
+        }),
+      );
+    }
+    done();
+  });
+}
+
 /** When to try again while the system email can't be read. */
 export const unreadableRetryAt = () => new Date(Date.now() + 10 * 60_000);
 
@@ -91,7 +128,8 @@ function transportFor({ account, systemUrl }: Sender): Transporter {
       maxConnections: 3,
       connectionTimeout: 30_000,
       greetingTimeout: 30_000,
-      socketTimeout: 60_000,
+      // Mail servers may check a message for minutes before they answer (RFC 5321, 4.5.3.2.6).
+      socketTimeout: 10 * 60_000,
     });
   } else {
     if (systemUrl === null) throw new Error("No email account and no system email is set up");
@@ -103,6 +141,7 @@ function transportFor({ account, systemUrl }: Sender): Transporter {
     }
     transport = nodemailer.createTransport(url);
   }
+  watchHandover(transport);
   transports.set(cacheKey, transport);
   return transport;
 }
@@ -161,10 +200,15 @@ export async function systemEmailSender(db: DbOrTx): Promise<Sender> {
   };
 }
 
-/** Sends one message now. Returns the Message-ID. Throws on SMTP errors. */
+/**
+ * Sends one message now. Returns the Message-ID. Throws on SMTP errors, and
+ * `UnconfirmedDeliveryError` when the message may have been delivered anyway.
+ */
 export async function sendMessage(sender: Sender, message: OutgoingMessage): Promise<{ messageId: string }> {
   const transport = transportFor(sender);
-  const info = await transport.sendMail({
+  const handover: Handover = { complete: false };
+  const mail = {
+    handover,
     from: { address: sender.fromEmail, name: sender.fromName ?? "" },
     to: message.to.map((to) => ({ address: to.email, name: to.name ?? "" })),
     cc: message.cc?.map((cc) => ({ address: cc.email, name: cc.name ?? "" })),
@@ -182,8 +226,15 @@ export async function sendMessage(sender: Sender, message: OutgoingMessage): Pro
           ? Buffer.from(attachment.content, "base64")
           : attachment.content,
     })),
-  });
-  return { messageId: info.messageId };
+  };
+  try {
+    const info = await transport.sendMail(mail);
+    return { messageId: info.messageId };
+  } catch (error) {
+    const answered = typeof (error as { responseCode?: unknown }).responseCode === "number";
+    if (handover.complete && !answered) throw new UnconfirmedDeliveryError(error);
+    throw error;
+  }
 }
 
 /** Tests only. */

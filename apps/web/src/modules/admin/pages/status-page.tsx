@@ -103,6 +103,7 @@ function Overview({ status }: { status: SystemStatus }) {
               [
                 ["pendingEmails", email.pendingTransactional, false],
                 ["failedEmails", email.failedTransactional, true],
+                ["unclearEmails", email.unclearTransactional, true],
                 ["failedInbound", email.failedInbound, true],
                 ["pendingWebhooks", webhooks.pendingDeliveries, false],
                 ["failedWebhooks", webhooks.failedDeliveries, true],

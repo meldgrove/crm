@@ -114,7 +114,11 @@ with merge fields, and a preview.
 - Messages are queued and sent by the worker with retries. Once sent, the
   message appears in the email log and as an `email` entry on each recipient
   contact's timeline. A message that still fails after its last attempt is
-  logged with the status _failed_.
+  logged with the status _failed_. When the mail server got the whole message
+  but did not confirm it (no answer within 10 minutes, or the connection
+  closed), the message may have arrived: it is logged as _unknown_ and not sent
+  again. Ask the recipient before sending it once more. **Administration →
+  Status** counts these messages, also invitations and password links.
 - Addresses that unsubscribed or bounced still receive one-to-one mail; the
   dialog warns about them. Only mailings skip suppressed addresses.
 - **Reply** on a received message keeps the conversation: the answer carries

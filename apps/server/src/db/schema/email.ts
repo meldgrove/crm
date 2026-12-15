@@ -316,7 +316,8 @@ export const outboundMessages = pgTable(
     /** The person who wrote the message; the logged email belongs to them. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     templateId: uuid("template_id").references(() => emailTemplates.id, { onDelete: "set null" }),
-    status: text("status", { enum: ["pending", "sent", "failed"] })
+    /** `unknown`: the mail server got the message but did not confirm it; it is never sent again. */
+    status: text("status", { enum: ["pending", "sent", "failed", "unknown"] })
       .notNull()
       .default("pending"),
     attempts: integer("attempts").notNull().default(0),
