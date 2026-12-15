@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Send, TriangleAlert } from "lucide-react";
 import { MERGE_FIELDS } from "@crm/shared/api/email-merge";
@@ -160,8 +160,7 @@ function ComposeForm(props: {
     }
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     setFields({});
     const payload = (list: Recipient[]) =>
       list.map((recipient) =>
@@ -193,7 +192,8 @@ function ComposeForm(props: {
   const templateItems = templates.data?.items ?? [];
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4" noValidate>
+    // Only the Send button sends: Enter in a field must not, as an email can't be taken back.
+    <form onSubmit={(event) => event.preventDefault()} className="grid min-w-0 gap-4" noValidate>
       <DialogHeader>
         <DialogTitle>{t("composeTitle")}</DialogTitle>
         <DialogDescription>{t("composeDescription")}</DialogDescription>
@@ -372,7 +372,7 @@ function ComposeForm(props: {
         <Button type="button" variant="outline" onClick={props.onCancel}>
           {tc("cancel")}
         </Button>
-        <Button type="submit" disabled={send.isPending || to.length === 0}>
+        <Button type="button" disabled={send.isPending || to.length === 0} onClick={() => void submit()}>
           {send.isPending ? <Spinner /> : <Send />}
           {send.isPending ? t("sending") : t("send")}
         </Button>

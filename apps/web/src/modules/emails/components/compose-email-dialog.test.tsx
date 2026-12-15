@@ -139,4 +139,36 @@ describe("ComposeEmailDialog", () => {
     expect(within(dialog).getByText("Enter a valid email address")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Send" })).toBeDisabled();
   });
+
+  it("sends only with the Send button, not with Enter in a field", async () => {
+    const calls = stubApi({
+      ...baseRoutes(),
+      "POST /emails/send": () => ({
+        id: "00000000-0000-4000-8000-0000000000f1",
+        status: "queued",
+        recipients: [],
+      }),
+    });
+    const onSent = vi.fn();
+    renderWithApp(
+      <ComposeEmailDialog
+        open
+        onOpenChange={() => undefined}
+        onSent={onSent}
+        options={{ subject: "Draft", bodyHtml: "<p>Hello</p>" }}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Write email" });
+    const user = userEvent.setup();
+    const sent = () => calls.filter((call) => call.path === "/emails/send").length;
+    await user.type(within(dialog).getByLabelText("To"), "grace@example.net{Enter}{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove grace@example.net" })).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText("Subject"), "{Enter}");
+    expect(sent()).toBe(0);
+
+    within(dialog).getByRole("button", { name: "Send" }).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(sent()).toBe(1);
+  });
 });
