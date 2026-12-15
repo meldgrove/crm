@@ -11,9 +11,19 @@ const same = (a: unknown, b: unknown) =>
 export type CustomValuesResult = {
   /** The record's custom field values after the change (empty values removed). */
   values: Record<string, unknown>;
-  /** Field keys (`custom.<key>`) whose value changed. */
-  changed: string[];
+  changes: Record<string, [unknown, unknown]>;
 };
+
+/** Compare complete, normalized values. An absent key here is a clear, unlike in a patch. */
+export function customChanges(before: Record<string, unknown>, after: Record<string, unknown>) {
+  const changes: CustomValuesResult["changes"] = {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const from = Object.hasOwn(before, key) ? before[key] : null;
+    const to = Object.hasOwn(after, key) ? after[key] : null;
+    if (!same(from, to)) changes[customKey(key)] = [from ?? null, to ?? null];
+  }
+  return changes;
+}
 
 /**
  * Validates submitted custom field values against the definitions and merges
@@ -31,7 +41,6 @@ export function applyCustomValues(
   const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
   const errors: Record<string, string[]> = {};
   const values: Record<string, unknown> = { ...previous };
-  const changed: string[] = [];
   for (const [key, raw] of Object.entries(input ?? {})) {
     const definition = byKey.get(key);
     const path = `customFields.${key}`;
@@ -51,7 +60,6 @@ export function applyCustomValues(
     if (same(result.value, previous[key])) continue;
     if (isEmpty(result.value)) delete values[key];
     else values[key] = result.value;
-    changed.push(customKey(key));
   }
   if (mode === "create") {
     for (const definition of definitions) {
@@ -63,5 +71,5 @@ export function applyCustomValues(
     }
   }
   if (Object.keys(errors).length > 0) throw validationError(errors);
-  return { values, changed };
+  return { values, changes: customChanges(previous, values) };
 }

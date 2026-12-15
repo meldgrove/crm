@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RecordFields, type EditableRecord } from "./properties-panel";
 import { field, renderWithApp, stubApi } from "./test-utils";
@@ -53,4 +53,27 @@ it("saves with the version of the record shown, also after showing another one",
     path: `/organizations/${parent.id}`,
     body: { version: 3 },
   });
+});
+
+it("keeps a detail draft at its original version when the same record refreshes", async () => {
+  const user = userEvent.setup();
+  const calls = stubApi({});
+  let refresh: () => void;
+  function Detail() {
+    const [record, setRecord] = useState(child);
+    refresh = () => setRecord({ ...child, version: 13, values: { name: "New name" } });
+    return <RecordFields entityType="organization" record={record} fields={[name]} />;
+  }
+  renderWithApp(<Detail />);
+  await user.click(await screen.findByRole("button", { name: /Edit Name Acme Berlin/ }));
+  const input = screen.getByRole("textbox", { name: "Edit Name" });
+  await user.clear(input);
+  await user.type(input, "Draft");
+  act(() => refresh());
+  await user.keyboard("{Enter}");
+  expect(input).toHaveValue("Draft");
+  expect(screen.getByRole("alert")).toHaveTextContent(/changed this record/);
+  await user.click(screen.getByRole("button", { name: "Reload" }));
+  expect(await screen.findByRole("button", { name: "Edit Name New name" })).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "PATCH")).toBe(false);
 });

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { toast } from "sonner";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { Button } from "@meldgrove/ui/button";
 import { Checkbox } from "@meldgrove/ui/checkbox";
@@ -14,7 +13,8 @@ import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import { customKeyOf, isCustomKey, isRef, sameValue } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
-import { DateTimeInput, NumberInput } from "./field-input";
+import { isVersionConflict, RecordConflict } from "./record-draft";
+import { DateTimeInput, NumberInput, inputErrorKey } from "./field-input";
 import { FieldValue } from "./field-value";
 import { OptionChecklist, SingleOptionSelect, choosableOptions } from "./option-select";
 import { TeamPicker, UserPicker } from "./pickers";
@@ -43,26 +43,28 @@ export type InlineFieldProps = {
   /** Show a lock: the record is writable but this field is not. */
   locked?: boolean;
   /** Saves the value; throws ApiError on failure. */
-  onSave: (value: unknown) => Promise<void>;
-  /** Called after a 409 (edited elsewhere), e.g. to reload. */
-  onConflict?: () => void;
+  onSave: (value: unknown, version: number) => Promise<void>;
+  version: number;
+  onReload: () => Promise<unknown>;
   /** `cell`: one line in a list; `field`: a property row on a detail page. */
   variant?: "cell" | "field";
   className?: string;
 };
 
-type Mode = "view" | "edit" | "saving" | "failed";
+type Mode = "view" | "edit" | "saving" | "failed" | "conflict";
 
 /**
  * A value that turns into its editor: Enter or Space (or a click) edits,
  * Enter saves simple inputs, Escape discards, leaving the editor saves.
- * Failed saves keep the draft with Retry and Discard; a 409 reloads.
+ * Failed saves keep the draft with Retry and Discard; a version conflict needs an explicit reload.
  */
 export function InlineField(props: InlineFieldProps) {
   const { field, value, editable, variant = "cell" } = props;
   const t = useT(recordMessages);
   const tc = useT(common);
   const [mode, setMode] = useState<Mode>("view");
+  const [original, setOriginal] = useState({ value, version: props.version });
+  const stale = mode !== "view" && props.version > original.version;
   const [draft, setDraft] = useState<unknown>(value);
   const [error, setError] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
@@ -89,6 +91,7 @@ export function InlineField(props: InlineFieldProps) {
 
   const start = (initial: unknown = value) => {
     if (!editable) return;
+    if (mode === "view") setOriginal({ value, version: props.version });
     setDraft(initial);
     setInputError(null);
     setMode("edit");
@@ -104,8 +107,15 @@ export function InlineField(props: InlineFieldProps) {
   };
 
   const commit = async (next: unknown, focus = false) => {
-    if (busy.current) return;
-    if (sameValue(next, value)) {
+    if (busy.current || stale) return;
+    const base = mode === "view" ? { value, version: props.version } : original;
+    if (mode === "view") setOriginal(base);
+    const invalid = inputErrorKey(field.kind, next);
+    if (invalid) {
+      setInputError(t(invalid));
+      return;
+    }
+    if (sameValue(next, base.value)) {
       cancel(focus);
       return;
     }
@@ -115,15 +125,11 @@ export function InlineField(props: InlineFieldProps) {
     setError(null);
     setMode("saving");
     try {
-      await props.onSave(next);
+      await props.onSave(next, base.version);
       setMode("view");
     } catch (failure) {
-      // Only a 409 without field errors means the record changed meanwhile.
-      if (failure instanceof ApiError && failure.status === 409 && !failure.fields) {
-        toast.error(t("conflict"));
-        props.onConflict?.();
-        setDraft(value);
-        setMode("view");
+      if (isVersionConflict(failure)) {
+        setMode("conflict");
       } else {
         refocus.current = false;
         setError(fieldErrorMessage(failure, field.key));
@@ -138,6 +144,23 @@ export function InlineField(props: InlineFieldProps) {
   const display = (shown: unknown, plain = true) => (
     <FieldValue field={field} value={shown} values={props.values} plain={plain} compact={compact} />
   );
+
+  const warning = (
+    <RecordConflict
+      onReload={async () => {
+        await props.onReload();
+        cancel();
+      }}
+    />
+  );
+  if (mode === "conflict" || (mode === "failed" && stale)) {
+    return (
+      <div className="min-w-0 space-y-1">
+        {display(draft)}
+        {warning}
+      </div>
+    );
+  }
 
   // Booleans toggle and save directly.
   if (field.kind === "boolean" && editable && mode !== "failed") {
@@ -249,19 +272,24 @@ export function InlineField(props: InlineFieldProps) {
     );
   }
 
+  const popover = field.kind === "tags" || field.kind === "multi_select";
   return (
-    <InlineEditor
-      field={field}
-      original={value}
-      draft={draft}
-      setDraft={setDraft}
-      inputError={inputError}
-      setInputError={setInputError}
-      commit={(next, focus) => void commit(next, focus)}
-      cancel={() => cancel(true)}
-      className={props.className}
-      anchor={<div className="min-h-7 min-w-0">{display(draft)}</div>}
-    />
+    <>
+      <InlineEditor
+        warning={stale && popover ? warning : null}
+        field={field}
+        original={original.value}
+        draft={draft}
+        setDraft={setDraft}
+        inputError={inputError}
+        setInputError={setInputError}
+        commit={(next, focus) => void commit(next, focus)}
+        cancel={() => cancel(true)}
+        className={props.className}
+        anchor={<div className="min-h-7 min-w-0">{display(draft)}</div>}
+      />
+      {stale && !popover ? warning : null}
+    </>
   );
 }
 
@@ -276,6 +304,7 @@ type EditorProps = {
   commit: (value: unknown, focus?: boolean) => void;
   cancel: () => void;
   anchor: ReactNode;
+  warning: ReactNode;
   className?: string;
 };
 
@@ -289,6 +318,7 @@ function InlineEditor({
   commit,
   cancel,
   anchor,
+  warning,
   className,
 }: EditorProps) {
   const t = useT(recordMessages);
@@ -367,18 +397,12 @@ function InlineEditor({
       );
     case "number":
     case "currency": {
-      const submit = (focus: boolean) => {
-        if (typeof draft === "number" && Number.isNaN(draft)) {
-          setInputError(t("invalidNumber"));
-          return;
-        }
-        commit(draft ?? null, focus);
-      };
+      const submit = (focus: boolean) => commit(draft ?? null, focus);
       return (
         <div className={className}>
           <NumberInput
             {...inputProps}
-            value={typeof draft === "number" && !Number.isNaN(draft) ? draft : null}
+            value={typeof draft === "number" ? draft : null}
             onChange={(next) => {
               setInputError(null);
               setDraft(next);
@@ -391,18 +415,12 @@ function InlineEditor({
       );
     }
     case "datetime": {
-      const submit = (focus: boolean) => {
-        if (draft === "") {
-          setInputError(t("invalidTime"));
-          return;
-        }
-        commit(draft ?? null, focus);
-      };
+      const submit = (focus: boolean) => commit(draft ?? null, focus);
       return (
         <div className={className}>
           <DateTimeInput
             {...inputProps}
-            value={typeof draft === "string" && draft ? draft : null}
+            value={typeof draft === "string" ? draft : null}
             onChange={(next) => {
               setInputError(null);
               setDraft(next);
@@ -473,6 +491,9 @@ function InlineEditor({
             className="w-72 p-0"
             align="start"
             aria-label={label}
+            onInteractOutside={(event) => {
+              if (warning) event.preventDefault();
+            }}
             onKeyDown={(event) => {
               if (event.key === "Escape") event.stopPropagation();
             }}
@@ -498,11 +519,12 @@ function InlineEditor({
                 />
               )}
             </div>
+            {warning}
             <div className="flex justify-end gap-2 border-t p-2">
               <Button type="button" size="sm" variant="outline" onClick={cancel}>
                 {tc("cancel")}
               </Button>
-              <Button type="button" size="sm" onClick={() => commit(items, true)}>
+              <Button type="button" size="sm" disabled={!!warning} onClick={() => commit(items, true)}>
                 {t("apply")}
               </Button>
             </div>

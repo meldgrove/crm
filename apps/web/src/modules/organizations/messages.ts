@@ -34,9 +34,6 @@ export const organizationMessages = defineMessages({
     restore: "Restore",
     deletedNotice:
       "This organization is deleted. Only administrators can see it. Its contact links and child organizations stay until it is restored.",
-    conflict:
-      "Someone else changed this organization while you were editing. Reload to see their changes; your input stays here.",
-    reload: "Reload",
     nameRequired: "Enter a name.",
     website: "Website",
     openWebsite: "Open the website {domain} in a new tab",
@@ -153,9 +150,6 @@ export const organizationMessages = defineMessages({
     restore: "Wiederherstellen",
     deletedNotice:
       "Diese Organisation ist gelöscht. Nur Administratoren sehen sie. Verknüpfte Kontakte und untergeordnete Organisationen bleiben erhalten, bis sie wiederhergestellt wird.",
-    conflict:
-      "Jemand anderes hat diese Organisation geändert, während du sie bearbeitet hast. Lade neu, um die Änderungen zu sehen; deine Eingaben bleiben erhalten.",
-    reload: "Neu laden",
     nameRequired: "Gib einen Namen ein.",
     website: "Website",
     openWebsite: "Website {domain} in neuem Tab öffnen",

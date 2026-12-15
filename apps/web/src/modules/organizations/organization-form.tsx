@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { createRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -6,16 +6,15 @@ import { z } from "zod";
 import type { Organization } from "@crm/shared/api/organizations";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { isVersionConflict, RecordFormActions, useRecordDraft } from "@/components/records/record-draft";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
-import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -25,7 +24,7 @@ import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
+import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { organizationKeys, organizationQuery } from "./api";
 import { organizationMessages } from "./messages";
@@ -78,12 +77,6 @@ export function organizationFormValues(
   };
 }
 
-function cleanCustom(value: unknown): unknown {
-  if (typeof value === "string") return value.trim() || null;
-  if (typeof value === "number" && Number.isNaN(value)) return value;
-  return isEmptyValue(value) && !Array.isArray(value) ? null : value;
-}
-
 /**
  * The API body: every field for a new organization (empty ones left out),
  * only the changed fields for an edit.
@@ -101,12 +94,7 @@ export function organizationBody(
   set("ownerId", values.owner?.id ?? null, initial?.owner?.id ?? null);
   set("teamId", values.team?.id ?? null, initial?.team?.id ?? null);
   set("tags", values.tags, initial?.tags);
-  const custom: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(values.customFields)) {
-    const clean = cleanCustom(value);
-    if (initial ? !sameValue(clean, cleanCustom(initial.customFields[key])) : !isEmptyValue(clean))
-      custom[key] = clean;
-  }
+  const custom = customFieldPatch(values.customFields, initial?.customFields);
   if (Object.keys(custom).length) body.customFields = custom;
   return body;
 }
@@ -139,7 +127,7 @@ function OrganizationForm({
   organization?: Organization;
   /** Preselected parent of a new organization. */
   parent?: Ref | null;
-  onReload?: () => void;
+  onReload?: () => Promise<Organization>;
 }) {
   const t = useT(organizationMessages);
   const tc = useT(common);
@@ -147,12 +135,11 @@ function OrganizationForm({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("organization");
-  const initial = useRef(organization ? organizationFormValues(organization) : undefined);
-  const [values, setValues] = useState<OrganizationFormValues>(() =>
-    organizationFormValues(organization, parent),
+  const { initial, values, setValues, version, errors, setErrors, conflict, reject, reload } = useRecordDraft(
+    organization,
+    (source) => organizationFormValues(source, parent),
+    onReload,
   );
-  const [errors, setErrors] = useState<Errors>({});
-  const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState(false);
   const fields = catalog.data?.fields ?? [];
   const writable = (key: string) => fields.find((field) => field.key === key)?.writable ?? true;
@@ -197,12 +184,13 @@ function OrganizationForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (conflict || pending) return;
     if (!values.name.trim()) {
       setErrors({ name: t("nameRequired") });
       document.getElementById("organization-name")?.focus();
       return;
     }
-    const invalid = invalidNumberErrors(values.customFields, tr("invalidNumber"));
+    const invalid = customFieldErrors(values.customFields, fields, tr);
     const firstInvalid = Object.keys(invalid)[0];
     if (firstInvalid) {
       setErrors(invalid);
@@ -213,9 +201,9 @@ function OrganizationForm({
     setErrors({});
     try {
       if (organization) {
-        const body = organizationBody(values, initial.current);
+        const body = organizationBody(values, initial);
         if (Object.keys(body).length)
-          await api.patch(`/organizations/${organization.id}`, { ...body, version: organization.version });
+          await api.patch(`/organizations/${organization.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: organizationKeys.all });
         await navigate({ to: "/organizations/$id", params: { id: organization.id } });
@@ -227,8 +215,7 @@ function OrganizationForm({
       }
     } catch (error) {
       const fieldErrors = errorsOf(error);
-      // A version conflict has no field errors; a parent that would form a cycle does.
-      if (error instanceof ApiError && error.status === 409 && !error.fields) setConflict(true);
+      if (isVersionConflict(error)) reject();
       else {
         setErrors(fieldErrors);
         toast.error(errorMessage(error));
@@ -278,24 +265,6 @@ function OrganizationForm({
   const parentError = errors.parentId;
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-6">
-      {conflict ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            {t("conflict")}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setConflict(false);
-                onReload?.();
-              }}
-            >
-              {t("reload")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <Section title={t("general")}>
         {text("name", { required: true })}
         {text("legalName")}
@@ -375,17 +344,11 @@ function OrganizationForm({
           {section.fields.map(customInput)}
         </Section>
       ))}
-      <div className="bg-background/95 sticky bottom-0 flex justify-end gap-2 border-t py-3 backdrop-blur">
-        <Button asChild variant="outline">
-          <Link to={organization ? `/organizations/${organization.id}` : "/organizations"}>
-            {tc("cancel")}
-          </Link>
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Spinner /> : null}
-          {pending ? tc("saving") : tc("save")}
-        </Button>
-      </div>
+      <RecordFormActions
+        back={organization ? `/organizations/${organization.id}` : "/organizations"}
+        pending={pending}
+        onReload={conflict ? reload : undefined}
+      />
     </form>
   );
 }
@@ -429,7 +392,7 @@ function EditOrganizationPage() {
   const { id } = editOrganizationRoute.useParams();
   const organization = useQuery(organizationQuery(id));
   if (organization.isPending) return <LoadingState />;
-  if (organization.isError)
+  if (!organization.data || recordUnavailable(organization.error))
     return <ErrorState error={organization.error} onRetry={() => void organization.refetch()} />;
   if (!isMember || !levelAtLeast(organization.data.access, "write") || organization.data.deletedAt)
     return <NotAllowed back={`/organizations/${id}`} />;
@@ -439,7 +402,7 @@ function EditOrganizationPage() {
       <OrganizationForm
         key={organization.data.id}
         organization={organization.data}
-        onReload={() => void organization.refetch()}
+        onReload={async () => (await organization.refetch({ throwOnError: true })).data!}
       />
     </Page>
   );

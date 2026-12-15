@@ -2,7 +2,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { invalidNumberErrors, NumberInput } from "./field-input";
+import { field } from "./test-utils";
+import { customFieldErrors, customFieldPatch, NumberInput } from "./field-input";
 
 afterEach(() => cleanup());
 
@@ -20,11 +21,24 @@ describe("NumberInput", () => {
   });
 });
 
-describe("invalidNumberErrors", () => {
-  it("names custom numbers that don't parse, which would otherwise clear the field", () => {
-    expect(
-      invalidNumberErrors({ budget: Number.NaN, size: 12, note: "500k", empty: null }, "Enter a number"),
-    ).toEqual({ "customFields.budget": "Enter a number" });
-    expect(invalidNumberErrors({ budget: 500 }, "Enter a number")).toEqual({});
+it("reports invalid custom values without confusing empty text or zero with an error", () => {
+  const fields = [
+    field({ key: "custom.budget", kind: "number" }),
+    field({ key: "custom.visit", kind: "datetime" }),
+    field({ key: "custom.note", kind: "text" }),
+  ];
+  expect(customFieldErrors({ budget: NaN, visit: "", note: "" }, fields, (key) => key)).toEqual({
+    "customFields.budget": "invalidNumber",
+    "customFields.visit": "invalidTime",
   });
+  expect(customFieldErrors({ budget: 0, visit: null }, fields, (key) => key)).toEqual({});
+});
+
+it("keeps explicit clears, zero and false and leaves untouched fields out", () => {
+  expect(
+    customFieldPatch(
+      { note: "  ", topics: [], score: 0, active: false, unchanged: " same " },
+      { note: "yes", topics: ["one"], score: 1, active: true, unchanged: "same", omitted: 1 },
+    ),
+  ).toEqual({ note: null, topics: [], score: 0, active: false });
 });

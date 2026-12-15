@@ -6,7 +6,15 @@ import { Input } from "@meldgrove/ui/input";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { isRef, isoToZonedInput, zonedInputToIso, type Ref } from "@/lib/records";
+import {
+  customKeyOf,
+  isEmptyValue,
+  sameValue,
+  isRef,
+  isoToZonedInput,
+  zonedInputToIso,
+  type Ref,
+} from "@/lib/records";
 import { FieldValue } from "./field-value";
 import { MultiOptionSelect, SingleOptionSelect } from "./option-select";
 import { RecordPicker, TeamPicker, UserPicker } from "./pickers";
@@ -24,19 +32,38 @@ export function parseNumberInput(text: string): number | null {
   return Number(normalized);
 }
 
-/**
- * Field errors (`customFields.<key>`) for custom numbers that don't parse.
- * Sent, NaN becomes null and would clear the stored value.
- */
-export function invalidNumberErrors(
-  customFields: Record<string, unknown>,
-  message: string,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(customFields)
-      .filter(([, value]) => typeof value === "number" && !Number.isFinite(value))
-      .map(([key]) => [`customFields.${key}`, message]),
-  );
+/** Validate before comparing or encoding. Non-finite numbers serialize as null.
+ * DateTimeInput uses an empty string for a nonexistent time and null for a clear. */
+export function inputErrorKey(kind: FieldDescriptor["kind"], value: unknown) {
+  if (typeof value === "number" && !Number.isFinite(value)) return "invalidNumber";
+  if (kind === "datetime" && value === "") return "invalidTime";
+  return null;
+}
+
+export function customFieldErrors(
+  values: Record<string, unknown>,
+  fields: FieldDescriptor[],
+  t: (key: "invalidNumber" | "invalidTime") => string,
+) {
+  const errors: Record<string, string> = {};
+  for (const field of fields) {
+    if (field.source !== "custom" || field.archived) continue;
+    const key = customKeyOf(field.key);
+    const error = inputErrorKey(field.kind, values[key]);
+    if (error) errors["customFields." + key] = t(error);
+  }
+  return errors;
+}
+
+/** Omit unchanged values. Preserve false, zero and explicit empty selections. */
+export function customFieldPatch(values: Record<string, unknown>, initial?: Record<string, unknown>) {
+  const clean = (value: unknown) => (typeof value === "string" ? value.trim() || null : (value ?? null));
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const next = clean(value);
+    if (initial ? !sameValue(next, clean(initial[key])) : !isEmptyValue(next)) patch[key] = next;
+  }
+  return patch;
 }
 
 /** A number as text; reports a number, null (empty) or NaN (invalid) while typing. */
@@ -49,8 +76,7 @@ export function NumberInput({
   useEffect(() => {
     const parsed = parseNumberInput(text);
     // A partial number ("-", "1,") reports NaN and gets it back as the value: keep the text.
-    if ((value ?? null) !== parsed && !(Number.isNaN(parsed) && (value == null || Number.isNaN(value))))
-      setText(value == null ? "" : String(value));
+    if (!Object.is(value ?? null, parsed)) setText(value == null ? "" : String(value));
     // Only follow outside changes of the value, not every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
@@ -81,7 +107,7 @@ export function DateTimeInput({
   const [local, setLocal] = useState(isoToZonedInput(value, preferences.timeZone));
   useEffect(() => {
     const current = local ? zonedInputToIso(local, preferences.timeZone) : null;
-    if ((value ?? null) !== current) setLocal(isoToZonedInput(value, preferences.timeZone));
+    if (value !== "" && (value ?? null) !== current) setLocal(isoToZonedInput(value, preferences.timeZone));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, preferences.timeZone]);
   return (

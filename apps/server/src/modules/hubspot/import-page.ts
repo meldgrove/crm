@@ -16,7 +16,8 @@ import {
 import { suppress } from "../../email/suppression";
 import { AppError } from "../../http/errors";
 import { parseInput } from "../../http/openapi";
-import { addOrganizationLink, createContact, loadContactRow, updateContact } from "../contacts/service";
+import { addOrganizationLink } from "../contacts/links";
+import { createContact, loadContactRow, updateContact } from "../contacts/service";
 import { createOrganization, loadOrganizationRow, updateOrganization } from "../organizations/service";
 import type { HubSpotRecord } from "./client";
 import { valuesFor, type Current } from "./mapping";

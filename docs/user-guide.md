@@ -162,9 +162,10 @@ has a page with:
 The bottom of the details says who created the record and who changed it
 last: a person, an API key, an import or a public form.
 
-If someone else saved the record while you were editing, your change is not
-saved: the CRM loads the latest version and asks you to make your change
-again.
+If someone else saves the record while you edit it, the CRM warns you
+and keeps your draft on screen. Copy any text you want to keep. Choose
+**Reload** to discard your draft and load the latest version, then
+make your changes again.
 
 **Deleting** a record hides it from lists and search; administrators can
 open it, read-only, and restore it. Deleting needs manage access (see

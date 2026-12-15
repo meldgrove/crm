@@ -359,6 +359,31 @@ describe("organizations API", () => {
     expect(byKey.body.createdBy.kind).toBe("api_key");
   });
 
+  it("shares primary selection and duplicate checks between both link directions", async () => {
+    const { user, cookie } = await session();
+    await subscribe();
+    const contact = await insertContact({ firstName: "Example", ownerId: user.id });
+    const first = await insertOrganization({ name: "First", ownerId: user.id });
+    const next = await insertOrganization({
+      id: "abcdef01-abcd-4123-beef-000000000022",
+      name: "Next",
+      ownerId: user.id,
+    });
+    const fromContact = "/api/v1/contacts/" + contact.id + "/organizations";
+    const fromOrg = "/api/v1/organizations/" + next.id.toUpperCase() + "/contacts";
+    const add = (path: string, body: Record<string, unknown>) => request("POST", path, { cookie, body });
+    const created = await add(fromContact, { organizationId: first.id, isPrimary: false });
+    expect(created.body.organizations[0].isPrimary).toBe(false);
+    const primary = await add(fromOrg, { contactId: contact.id, isPrimary: true });
+    expect(primary.status).toBe(200);
+    expect((await add(fromOrg, { contactId: contact.id })).status).toBe(409);
+    expect((await add(fromContact, { organizationId: next.id.toUpperCase() })).status).toBe(409);
+    const result = await request("DELETE", fromContact + "/" + primary.body.linkId, { cookie });
+    expect(result.body.version).toBe(contact.version + 3);
+    expect(result.body.organizations).toMatchObject([{ organization: { id: first.id }, isPrimary: true }]);
+    expect(await topics()).toEqual(Array(3).fill("contact.updated"));
+  });
+
   it("links contacts from the organization with access checks and one primary organization", async () => {
     await subscribe();
     const { user, cookie } = await session();

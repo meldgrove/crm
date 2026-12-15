@@ -248,13 +248,12 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
       ),
       parentId: target.parentId ?? source.parentId,
       tags: await ensureTags(tx, [...target.tags, ...source.tags]),
-      customFields: custom.values,
     };
-    const changes = diff(target, values);
+    const changes = { ...diff(target, values), ...custom.changes };
     await assertFieldsWritable(tx, ctx.principal, "organization", Object.keys(changes));
     const [kept] = await tx
       .update(organizations)
-      .set({ ...values, ...stamp })
+      .set({ ...values, customFields: custom.values, ...stamp })
       .where(eq(organizations.id, target.id))
       .returning();
     await refreshSearchText(tx, "organization", [target.id]);

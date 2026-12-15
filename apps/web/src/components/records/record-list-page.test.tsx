@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FieldCatalog, RecordList } from "@crm/shared/api/records";
 import type { SavedView } from "@crm/shared/api/views";
@@ -68,6 +68,39 @@ describe("RecordListPage", () => {
       expect(onSearchChange).toHaveBeenCalledWith({ view: VIEW_ID, preview: undefined }, { replace: true }),
     );
     expect(calls.some((call) => call.path === "/contacts")).toBe(false);
+  });
+
+  it("keeps an active cell through refreshes and reloads only when asked", async () => {
+    const user = userEvent.setup();
+    let current = list;
+    const calls = stubApi({
+      "GET /metadata/contact/fields": () => catalog,
+      "GET /views": () => [],
+      "GET /contacts": () => current,
+    });
+    const { queryClient } = renderWithApp(
+      <RecordListPage
+        entityType="contact"
+        title="Contacts"
+        search={{ view: "all" }}
+        onSearchChange={vi.fn()}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: /Edit Email ada/ }));
+    const input = screen.getByRole("textbox", { name: "Edit Email" });
+    await user.clear(input);
+    await user.type(input, "draft@example.org");
+    current = {
+      ...list,
+      items: [{ ...list.items[0]!, version: 4, values: { name: "Ada Example", email: "new@example.org" } }],
+    };
+    await act(() => queryClient.refetchQueries({ queryKey: ["contacts", "list"] }));
+    const reload = await screen.findByRole("button", { name: "Reload" });
+    expect(input).toHaveValue("draft@example.org");
+    await user.keyboard("{Enter}");
+    await user.click(reload);
+    expect(await screen.findByRole("button", { name: /Edit Email new/ })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("lists, sorts, selects and edits records from the URL state", async () => {

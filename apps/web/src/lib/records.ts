@@ -27,6 +27,11 @@ import { ApiError, apiUrl } from "@/lib/api";
 
 // ── Query keys ──────────────────────────────────────────────────────────
 
+/** Keep a cached editor mounted on a transient refetch failure, but honor lost access. */
+export function recordUnavailable(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
 /** Query keys of record data. Lists and details start with the module path (`contacts`). */
 export const recordKeys = {
   all: (type: RecordType) => [RECORD_PATHS[type]] as const,

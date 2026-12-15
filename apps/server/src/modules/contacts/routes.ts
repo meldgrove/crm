@@ -21,16 +21,14 @@ import { ctx } from "../../http/context";
 import { listRecords } from "../../records/listing";
 import { exportRecords } from "../../records/export";
 import {
-  addOrganizationLink,
   bulkContacts,
   createContact,
   deleteContact,
   getContact,
-  removeOrganizationLink,
   restoreContact,
   updateContact,
-  updateOrganizationLink,
 } from "./service";
+import { addOrganizationLink, updateOrganizationLink, removeOrganizationLink } from "./links";
 import { findDuplicates } from "./duplicates";
 import { mergeContacts } from "./merge";
 

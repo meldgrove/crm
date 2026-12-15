@@ -66,7 +66,7 @@ test.describe("contacts", () => {
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(`Another contact uses ${email}`).first()).toBeVisible();
-    await expect(page.getByText(/changed this contact while you were editing/)).toHaveCount(0);
+    await expect(page.getByText(/changed this record/)).toHaveCount(0);
     await expect(page).toHaveURL(/\/contacts\/new$/);
   });
   test("inline cell edits of text, choice, date and tags, and a conflict", async ({ page, browser }) => {
@@ -126,12 +126,14 @@ test.describe("contacts", () => {
       customFields: { [status.key]: "active" },
     });
 
-    // Someone else edits the contact meanwhile: the cell edit reports the conflict and reloads.
+    // Someone else edits the contact meanwhile: the cell keeps our draft until we reload.
     await api.patch(`/contacts/${contact.id}`, { jobTitle: "Dispatcher", version: saved.version });
     await row.getByRole("button", { name: "Edit Job title" }).click();
     await row.getByRole("textbox", { name: "Edit Job title" }).fill("Mechanic");
     await row.getByRole("textbox", { name: "Edit Job title" }).press("Enter");
     await expect(page.getByText("Someone else changed this record.", { exact: false })).toBeVisible();
+    await expect(row.getByText("Mechanic", { exact: true })).toBeVisible();
+    await row.getByRole("button", { name: "Reload" }).click();
     await expect(row.getByRole("button", { name: "Edit Job title" })).toHaveText("Dispatcher");
     expect((await api.get(`/contacts/${contact.id}`)).jobTitle).toBe("Dispatcher");
 

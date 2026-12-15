@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { ApiError } from "@/lib/api";
@@ -15,12 +15,12 @@ function Editable({
   descriptor = email,
   initial,
   onSave,
-  onConflict,
+  onReload,
 }: {
   descriptor?: FieldDescriptor;
   initial: unknown;
   onSave: (value: unknown) => Promise<void>;
-  onConflict?: () => void;
+  onReload?: () => void;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -28,7 +28,8 @@ function Editable({
       field={descriptor}
       value={value}
       editable
-      onConflict={onConflict}
+      version={1}
+      onReload={async () => onReload?.()}
       onSave={async (next) => {
         await onSave(next);
         setValue(next);
@@ -124,31 +125,73 @@ describe("InlineField", () => {
     expect(onSave).toHaveBeenCalledWith("robin@example.org");
   });
 
-  it("reloads after a conflict", async () => {
+  it("keeps the draft until the person reloads after a conflict", async () => {
     const user = userEvent.setup();
-    const onConflict = vi.fn();
+    const onReload = vi.fn();
     const onSave = vi.fn().mockRejectedValue(new ApiError(409, "conflict", "Changed elsewhere"));
-    renderWithApp(<Editable initial="ada@example.org" onSave={onSave} onConflict={onConflict} />);
+    renderWithApp(<Editable initial="ada@example.org" onSave={onSave} onReload={onReload} />);
 
     await user.click(await screen.findByRole("button", { name: /^Edit Email/ }));
     const input = screen.getByRole("textbox", { name: "Edit Email" });
     await user.clear(input);
     await user.type(input, "new@example.org{Enter}");
 
-    await waitFor(() => expect(onConflict).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/changed this record/);
+    expect(screen.getByText("new@example.org")).toBeInTheDocument();
+    expect(onReload).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(onReload).toHaveBeenCalled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Edit Email/ })).toHaveTextContent("ada@example.org");
   });
 
+  it("keeps a multi-select draft open when reloading a newer version fails", async () => {
+    const user = userEvent.setup();
+    const topics = field({
+      kind: "multi_select",
+      key: "custom.topics",
+      label: "Topics",
+      options: [{ label: "Water", value: "water", archived: false, color: "blue" }],
+    });
+    const onReload = vi.fn().mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(undefined);
+    const onSave = vi.fn();
+    let refresh: () => void;
+    function Editor() {
+      const [version, setVersion] = useState(1);
+      refresh = () => setVersion(2);
+      return (
+        <InlineField
+          editable
+          field={topics}
+          value={[]}
+          version={version}
+          onReload={onReload}
+          onSave={onSave}
+        />
+      );
+    }
+    renderWithApp(<Editor />);
+    await user.click(await screen.findByRole("button", { name: /Edit Topics/ }));
+    const choice = await screen.findByRole("checkbox", { name: "Water" });
+    await user.click(choice);
+    act(() => refresh());
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(onReload).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("checkbox", { name: "Water" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("shows a field error of a 409 (an address another record uses) instead of reloading", async () => {
     const user = userEvent.setup();
-    const onConflict = vi.fn();
+    const onReload = vi.fn();
     const onSave = vi.fn().mockRejectedValue(
       new ApiError(409, "conflict", "Another contact uses bo@example.org", {
         email: ["Another contact uses bo@example.org"],
       }),
     );
-    renderWithApp(<Editable initial="ada@example.org" onSave={onSave} onConflict={onConflict} />);
+    renderWithApp(<Editable initial="ada@example.org" onSave={onSave} onReload={onReload} />);
 
     await user.click(await screen.findByRole("button", { name: /^Edit Email/ }));
     const input = screen.getByRole("textbox", { name: "Edit Email" });
@@ -156,11 +199,11 @@ describe("InlineField", () => {
     await user.type(input, "bo@example.org{Enter}");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Another contact uses bo@example.org");
-    expect(onConflict).not.toHaveBeenCalled();
+    expect(onReload).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
-  it("rejects an invalid number without saving", async () => {
+  it.each(["12a", "1e400"])("rejects %s without saving", async (invalid) => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
     const amount = field({ key: "custom.budget", kind: "number", label: "Budget" });
@@ -169,7 +212,7 @@ describe("InlineField", () => {
     await user.click(await screen.findByRole("button", { name: /^Edit Budget/ }));
     const input = screen.getByRole("textbox", { name: "Edit Budget" });
     await user.clear(input);
-    await user.type(input, "12a{Enter}");
+    await user.type(input, invalid + "{Enter}");
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a number");
     expect(onSave).not.toHaveBeenCalled();
 
@@ -180,7 +223,15 @@ describe("InlineField", () => {
 
   it("shows a lock instead of an editor for locked fields", async () => {
     renderWithApp(
-      <InlineField field={email} value="ada@example.org" editable={false} locked onSave={vi.fn()} />,
+      <InlineField
+        version={1}
+        onReload={vi.fn()}
+        field={email}
+        value="ada@example.org"
+        editable={false}
+        locked
+        onSave={vi.fn()}
+      />,
     );
     expect(await screen.findByLabelText("You can't edit Email")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Edit Email/ })).not.toBeInTheDocument();

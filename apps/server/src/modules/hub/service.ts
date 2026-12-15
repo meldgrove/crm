@@ -3,14 +3,12 @@ import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { HubDecision } from "@crm/shared/api/hub";
 import { visibleWhere } from "../../access/records";
 import type { UserPrincipal } from "../../auth/principal";
-import { staffAccess } from "../../auth/staff";
-import { hasPasswordAccount, loadUserPrincipal } from "../../auth/resolve";
+import { resolveStaff, staffPrincipal } from "../../auth/resolve";
 import { config } from "../../config";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
 import { randomToken, safeEqual, sha256, signValue, verifySignedValue } from "../../core/crypto";
 import { searchCondition } from "../../core/search-text";
-import { getSetting } from "../../core/settings";
 import { getDb, type DbOrTx } from "../../db/client";
 import { contacts, hubGrants, hubRefreshTokens, hubRequests, sessions, users } from "../../db/schema";
 import { forbidden, notFound, unauthorized } from "../../http/errors";
@@ -115,30 +113,6 @@ export async function decideConsent(context: ServiceContext, input: HubDecision)
   });
 }
 
-/** Apply the current password-account enrollment rule even to old grants. */
-async function eligibleAccount(db: DbOrTx, userId: string) {
-  const [user] = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      twoFactorEnabled: users.twoFactorEnabled,
-      hasPassword: hasPasswordAccount,
-    })
-    .from(users)
-    .where(and(eq(users.id, userId), eq(users.isActive, true)));
-  const access = await staffAccess(db, userId);
-  if (
-    !user ||
-    !access ||
-    (!access.revision &&
-      user.hasPassword &&
-      !user.twoFactorEnabled &&
-      (await getSetting(db, "requireTwoFactor")))
-  )
-    return null;
-  return { id: user.id, name: user.name };
-}
-
 function grantForRefresh(db: DbOrTx, hash: string) {
   return inArray(
     hubGrants.id,
@@ -166,8 +140,8 @@ export async function issueTokens(input: TokenRequest) {
         return null;
     }
     const replay = byCode ? grant.refreshHash !== null : grant.refreshHash !== hash;
-    const account = await eligibleAccount(tx, grant.userId);
-    if (replay || !account) {
+    const account = await resolveStaff(tx, grant.userId);
+    if (replay || !account || account.twoFactorEnrollmentRequired) {
       await tx.update(hubGrants).set({ revokedAt: new Date() }).where(eq(hubGrants.id, grant.id));
       return null;
     }
@@ -193,7 +167,7 @@ export async function issueTokens(input: TokenRequest) {
       expires_in: expiresIn,
       refresh_token: refresh,
       scope: grant.followUps ? COMBINED : SCOPE,
-      account,
+      account: { id: account.user.id, name: account.user.name },
     };
   });
 }
@@ -262,10 +236,9 @@ export async function lookupAccess(token: string, needsFollowUps = false) {
   if ((needsFollowUps && !grant.followUps) || grant.revokedAt || !sameInstallation(grant)) throw forbidden();
   const now = new Date();
   if (!grant.accessExpiresAt || grant.accessExpiresAt <= now || grant.expiresAt <= now) throw unauthorized();
-  if (!(await eligibleAccount(db, grant.userId))) throw forbidden();
-  const principal = await loadUserPrincipal(db, grant.userId);
-  if (!principal) throw forbidden();
-  return principal;
+  const account = await resolveStaff(db, grant.userId);
+  if (!account || account.twoFactorEnrollmentRequired) throw forbidden();
+  return staffPrincipal(db, account);
 }
 
 export async function lookupContacts(principal: UserPrincipal, query: string) {

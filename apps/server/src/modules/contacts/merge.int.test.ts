@@ -186,6 +186,39 @@ describe("contact merge", () => {
     expect(same.status).toBe(422);
   });
 
+  it("validates changes and leaves archived fields on their original contacts", async () => {
+    const { user, cookie } = await session();
+    const db = getDb();
+    await db.insert(customFieldDefinitions).values([
+      { entityType: "contact", key: "region", label: "Region", type: "text", isRequired: true },
+      { entityType: "contact", key: "old", label: "Old", type: "text", isArchived: true },
+      { entityType: "contact", key: "score", label: "Score", type: "number" },
+    ]);
+    const [target, source] = await db
+      .insert(contacts)
+      .values([
+        { firstName: "Kept", ownerId: user.id, customFields: { region: "East" } },
+        { firstName: "Source", ownerId: user.id, customFields: { old: "History", score: 0 } },
+      ])
+      .returning();
+    const merge = (takeFromSource: string[]) =>
+      request("POST", "/api/v1/contacts/merge", {
+        cookie,
+        body: { sourceId: source!.id, targetId: target!.id, takeFromSource },
+      });
+    for (const key of ["region", "old"]) {
+      const result = await merge(["custom." + key]);
+      expect(result.status).toBe(422);
+      expect(result.body.error.fields["customFields." + key]).toBeDefined();
+    }
+    const read = async (id: string) => (await db.select().from(contacts).where(eq(contacts.id, id)))[0]!;
+    expect(await read(source!.id)).toEqual(source);
+    expect(await read(target!.id)).toEqual(target);
+    expect((await merge([])).status).toBe(200);
+    expect((await read(target!.id)).customFields).toEqual({ region: "East", score: 0 });
+    expect((await read(source!.id)).customFields).toEqual(source!.customFields);
+  });
+
   it("needs write permission on a custom field it clears", async () => {
     const { user, cookie } = await session();
     await getDb()

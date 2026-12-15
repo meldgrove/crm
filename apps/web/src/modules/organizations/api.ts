@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type {
   Organization,
   OrganizationChildren,
@@ -16,6 +16,15 @@ export const organizationKeys = {
   children: (id: string) => ["organizations", "children", id] as const,
   similar: (query: SimilarOrganizationsQuery) => ["organizations", "similar", query] as const,
 };
+
+/** Changing the primary link also changes the badge on the previous organization's page. */
+export async function refreshContactLinks(client: QueryClient, contactId: string) {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: recordKeys.detail("contact", contactId) }),
+    client.invalidateQueries({ queryKey: recordKeys.lists("contact") }),
+    client.invalidateQueries({ queryKey: ["organizations", "contacts"] }),
+  ]);
+}
 
 export function organizationQuery(id: string) {
   return queryOptions({
