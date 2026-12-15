@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { contactCreateSchema, contactPatchSchema } from "@crm/shared/api/contacts";
 import { organizationCreateSchema, organizationPatchSchema } from "@crm/shared/api/organizations";
 import type { HubSpotIssue, HubSpotObject } from "@crm/shared/api/hubspot";
@@ -83,19 +84,21 @@ async function save(
   const held = new Set(contact.organizations.map((link) => link.organization.id));
   for (const organizationId of ids)
     if (!held.has(organizationId)) await addOrganizationLink(ctx, contact.id, { organizationId });
-  const p = row.properties;
-  const reason = p.hs_email_hard_bounce_reason
-    ? "bounced"
-    : p.hs_email_optout === "true"
-      ? "unsubscribed"
-      : null;
-  if (
-    reason &&
-    p.email &&
-    [contact.email, ...contact.additionalEmails].includes(p.email.trim().toLowerCase())
-  )
-    await suppress(ctx.db, { email: p.email, reason, source: "hubspot" }, ctx);
   return { id: contact.id, missingCompany: ids.length !== sources.length };
+}
+
+/** Keep every reported opt-out and hard bounce, also of records that end up in review. */
+async function suppressReported(ctx: ServiceContext, rows: HubSpotRecord[]) {
+  for (const { properties: p } of rows) {
+    const reason = p.hs_email_hard_bounce_reason
+      ? "bounced"
+      : p.hs_email_optout === "true"
+        ? "unsubscribed"
+        : null;
+    const email = z.email().max(320).safeParse(p.email?.trim());
+    if (reason && email.success)
+      await suppress(ctx.db, { email: email.data, reason, source: "hubspot" }, ctx);
+  }
 }
 
 export async function importPage(
@@ -108,6 +111,8 @@ export async function importPage(
   const principal = { ...admin, via: { kind: "import" as const, id: admin.id, label: admin.name } };
   // Record services nest their own transactions under the page and row savepoints.
   const context = (db: Tx): ServiceContext => ({ db: db as unknown as Db, principal });
+  // Before matching: suppressing raises the version of the contacts it marks.
+  if (object === "contacts") await suppressReported(context(tx), rows);
   const matcher = await pageMatcher(context(tx), object, run.hubId, rows);
   const active = new Set(
     (await tx.select({ id: users.id }).from(users).where(eq(users.isActive, true))).map((u) => u.id),
