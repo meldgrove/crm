@@ -8,6 +8,7 @@ import { switcher } from "../modules/switcher/service";
 import { createApp } from "../http/app";
 import {
   accounts,
+  settings,
   auditLog,
   contacts,
   forms,
@@ -201,6 +202,30 @@ async function login(success: boolean) {
 }
 
 describe("staff identity", () => {
+  it("applies the same enrollment decision to sessions and Hub across a staff migration", async () => {
+    const user = await createUser({ role: "admin", password: "legacy-password" });
+    const old = await signIn(user.email, "legacy-password");
+    const previous = await grant(user.id);
+    await getDb().insert(settings).values({ key: "requireTwoFactor", value: true });
+    expect((await me(old)).body.security.twoFactorRequired).toBe(true);
+    expect((await request("GET", "/api/v1/contacts", { cookie: old })).status).toBe(403);
+    await expect(lookupAccess(previous.access_token)).rejects.toMatchObject({ status: 403 });
+
+    await apply({ policy: local(), links: [{ userId: user.id, subject: "subject-1" }] });
+    expect((await me(old)).status).toBe(401);
+    const cookie = await login(true);
+    expect((await me(cookie)).body.security).toMatchObject({
+      twoFactorRequired: false,
+      hasPassword: false,
+      oidc: "local",
+    });
+    expect((await request("GET", "/api/v1/contacts", { cookie })).status).toBe(200);
+    await expect(lookupAccess(previous.access_token)).rejects.toMatchObject({ status: 403 });
+    const current = await grant(user.id);
+    expect(current.account).toEqual({ id: user.id, name: user.name });
+    expect((await lookupAccess(current.access_token)).id).toBe(user.id);
+  });
+
   it("locks a fresh install until explicit bootstrap and refuses a reused email", async () => {
     const db = getDb();
     await db.delete(staffPolicies);
@@ -807,6 +832,7 @@ async function logout(token: string) {
 }
 
 async function grant(userId: string) {
+  const code = randomUUID();
   const verifier = "abcdefgh".repeat(8),
     hubOrigin = "https://hub.example.org";
   await getDb()
@@ -816,13 +842,13 @@ async function grant(userId: string) {
       crmOrigin: ORIGIN.origin,
       hubOrigin,
       challenge: createHash("sha256").update(verifier).digest("base64url"),
-      codeHash: sha256("native-code"),
+      codeHash: sha256(code),
       expiresAt: new Date(Date.now() + 60_000),
     });
   const result = await issueTokens({
     client_id: "meldgrove-hub",
     grant_type: "authorization_code",
-    code: "native-code",
+    code,
     code_verifier: verifier,
     redirect_uri: callback(hubOrigin),
   });

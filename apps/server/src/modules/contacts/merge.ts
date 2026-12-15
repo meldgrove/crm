@@ -11,6 +11,7 @@ import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { roleAllows } from "../../access/rule";
 import { conflict, forbidden, validationError } from "../../http/errors";
+import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { ownerAndTeamProblems, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
@@ -191,22 +192,15 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
     const additional = [...new Set(addresses)].filter((email) => email !== primary);
     values.additionalEmails = additional;
     values.tags = await ensureTags(tx, [...target.tags, ...source.tags]);
-    const customFields = { ...target.customFields };
-    for (const definition of definitions) {
-      const fromSource = source.customFields[definition.key];
-      if (taken.has(`custom.${definition.key}`)) {
-        if (isEmpty(fromSource)) delete customFields[definition.key];
-        else customFields[definition.key] = fromSource;
-      } else if (isEmpty(customFields[definition.key]) && !isEmpty(fromSource)) {
-        customFields[definition.key] = fromSource;
-      }
+    const selected: Record<string, unknown> = {};
+    for (const { key, isArchived } of definitions) {
+      const fromSource = source.customFields[key];
+      const fill = !isArchived && isEmpty(target.customFields[key]) && !isEmpty(fromSource);
+      if (fill || taken.has(`custom.${key}`)) selected[key] = fromSource ?? null;
     }
-    values.customFields = customFields;
-    const changes = diff(target as unknown as Record<string, unknown>, values);
-    // diff misses custom values the merge clears.
-    for (const key of Object.keys(target.customFields)) {
-      if (!(key in customFields)) changes[`custom.${key}`] = [target.customFields[key] ?? null, null];
-    }
+    const custom = applyCustomValues(definitions, selected, target.customFields, "update");
+    const changes = { ...diff(target, values), ...custom.changes };
+    values.customFields = custom.values;
     await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
     await assertLinksMovable(tx, ctx, source.id, target.id);
     // Saving a follow-up locks its contact (locked above), but does not bump the version.

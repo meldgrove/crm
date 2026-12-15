@@ -105,8 +105,6 @@ export const dealMessages = defineMessages({
     invalidCurrency: "Use a three-letter code, e.g. EUR",
     created: "Deal created",
     saved: "Deal saved",
-    conflict: "Someone else changed this deal. Reload it to see their changes, then edit again.",
-    reload: "Reload",
     relatedTitle: "Deals",
     noRelated: "No deals yet.",
     relatedMore: "Showing {shown} of {total} deals.",
@@ -215,9 +213,6 @@ export const dealMessages = defineMessages({
     invalidCurrency: "Verwende einen Code aus drei Buchstaben, z. B. EUR",
     created: "Deal angelegt",
     saved: "Deal gespeichert",
-    conflict:
-      "Jemand anderes hat diesen Deal geändert. Lade ihn neu, um die Änderungen zu sehen, und bearbeite ihn dann erneut.",
-    reload: "Neu laden",
     relatedTitle: "Deals",
     noRelated: "Noch keine Deals.",
     relatedMore: "{shown} von {total} Deals werden angezeigt.",

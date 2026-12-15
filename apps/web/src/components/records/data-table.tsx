@@ -121,8 +121,7 @@ export type DataTableProps = {
   /** The person's role may edit records (viewers may not). */
   canEdit: boolean;
   onSaveCell: (row: RecordRow, field: FieldDescriptor, value: unknown) => Promise<void>;
-  /** After a 409 in a cell: reload. */
-  onConflict?: () => void;
+  onReload: () => Promise<unknown>;
   busy?: boolean;
 };
 
@@ -169,7 +168,7 @@ export function DataTable(props: DataTableProps) {
         />
       ),
     },
-    ...columns.map((column, index): RecordColumn => ({
+    ...columns.map((column): RecordColumn => ({
       id: column.key,
       header: () => {
         const field = byKey.get(column.key);
@@ -213,53 +212,55 @@ export function DataTable(props: DataTableProps) {
           </>
         );
       },
-      cell: ({ row }) => {
-        const record = row.original;
-        const field = byKey.get(column.key);
-        const value = record.values[column.key];
-        if (index === 0) {
-          const label = rowLabel(record);
-          return (
-            <div className="flex min-w-0 items-center gap-1">
-              <Link
-                to={props.detailHref?.(record) ?? recordPath(props.entityType, record.id)}
-                className="min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
-              >
-                {label}
-              </Link>
-              {props.onPreview ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  data-preview-trigger={record.id}
-                  aria-label={t("preview", { label })}
-                  onClick={() => props.onPreview?.(record.id)}
-                >
-                  <Eye />
-                </Button>
-              ) : null}
-            </div>
-          );
-        }
-        if (!field) return null;
-        const rowWritable = props.canEdit && levelAtLeast(record.access, "write");
-        const kindEditable = INLINE_EDIT_KINDS.includes(field.kind);
-        const editable = rowWritable && kindEditable && field.editable && field.writable;
-        return (
-          <InlineField
-            field={field}
-            value={value}
-            values={record.values}
-            editable={editable}
-            locked={rowWritable && kindEditable && !editable}
-            onSave={(next) => props.onSaveCell(record, field, next)}
-            onConflict={props.onConflict}
-          />
-        );
-      },
     })),
   ];
+
+  // A fresh component passed to flexRender on each render would remount the active editor.
+  const renderRecordCell = (record: RecordRow, key: string) => {
+    const field = byKey.get(key);
+    const value = record.values[key];
+    if (key === primaryKey) {
+      const label = rowLabel(record);
+      return (
+        <div className="flex min-w-0 items-center gap-1">
+          <Link
+            to={props.detailHref?.(record) ?? recordPath(props.entityType, record.id)}
+            className="min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
+          >
+            {label}
+          </Link>
+          {props.onPreview ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              data-preview-trigger={record.id}
+              aria-label={t("preview", { label })}
+              onClick={() => props.onPreview?.(record.id)}
+            >
+              <Eye />
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
+    if (!field) return null;
+    const rowWritable = props.canEdit && levelAtLeast(record.access, "write");
+    const kindEditable = INLINE_EDIT_KINDS.includes(field.kind);
+    const editable = rowWritable && kindEditable && field.editable && field.writable;
+    return (
+      <InlineField
+        field={field}
+        value={value}
+        values={record.values}
+        editable={editable}
+        locked={rowWritable && kindEditable && !editable}
+        version={record.version}
+        onSave={(next, version) => props.onSaveCell({ ...record, version }, field, next)}
+        onReload={props.onReload}
+      />
+    );
+  };
 
   const table = useTable({
     features,
@@ -330,7 +331,9 @@ export function DataTable(props: DataTableProps) {
                   )}
                   style={stickyStyle(cell.column.id)}
                 >
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  {cell.column.id === "__select"
+                    ? flexRender(cell.column.columnDef.cell, cell.getContext())
+                    : renderRecordCell(row.original, cell.column.id)}
                 </TableCell>
               ))}
             </TableRow>

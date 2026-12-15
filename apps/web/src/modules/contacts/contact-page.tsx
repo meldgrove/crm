@@ -22,7 +22,7 @@ import { RelatedSections } from "@/components/records/related-sections";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
-import { detailValues } from "@/lib/records";
+import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
 import { useComposeEmail } from "@/modules/emails/compose";
@@ -70,7 +70,7 @@ function ContactPage() {
       </Page>
     );
   }
-  if (contact.isError) {
+  if (!contact.data || recordUnavailable(contact.error)) {
     return (
       <Page>
         <ErrorState error={contact.error} onRetry={() => void contact.refetch()} />

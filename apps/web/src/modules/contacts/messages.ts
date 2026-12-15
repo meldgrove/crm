@@ -17,9 +17,6 @@ export const contactMessages = defineMessages({
     undo: "Undo",
     restore: "Restore",
     deletedNotice: "This contact is deleted. Only administrators can see it.",
-    conflict:
-      "Someone else changed this contact while you were editing. Reload to see their changes; your input stays here.",
-    reload: "Reload",
     nameRequired: "Enter a first name, last name or email address.",
 
     // Tabs
@@ -123,9 +120,6 @@ export const contactMessages = defineMessages({
     undo: "Rückgängig",
     restore: "Wiederherstellen",
     deletedNotice: "Dieser Kontakt ist gelöscht. Nur Administratoren sehen ihn.",
-    conflict:
-      "Jemand anderes hat diesen Kontakt geändert, während du ihn bearbeitet hast. Lade neu, um die Änderungen zu sehen; deine Eingaben bleiben erhalten.",
-    reload: "Neu laden",
     nameRequired: "Gib einen Vornamen, Nachnamen oder eine E-Mail-Adresse ein.",
 
     overview: "Übersicht",

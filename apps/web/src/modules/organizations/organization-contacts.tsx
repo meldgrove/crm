@@ -21,7 +21,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import type { Ref } from "@/lib/records";
-import { linkedContactsFilter, organizationContactsQuery, organizationKeys } from "./api";
+import { linkedContactsFilter, organizationContactsQuery, refreshContactLinks } from "./api";
 import { organizationMessages } from "./messages";
 
 type LinkDraft = {
@@ -91,10 +91,7 @@ function LinkDialog({
       else
         await api.post(`/organizations/${organizationId}/contacts`, { contactId: draft.contact.id, ...body });
       toast.success(link ? t("linkSaved") : t("linkAdded"));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: organizationKeys.contacts(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: ["contacts"] }),
-      ]);
+      await refreshContactLinks(queryClient, draft.contact.id);
       onOpenChange(false);
     } catch (error) {
       if (error instanceof ApiError && error.fields) {
@@ -230,10 +227,7 @@ export function OrganizationContacts({
     try {
       await api.delete(`/organizations/${organizationId}/contacts/${removing.linkId}`);
       toast.success(t("linkRemoved"));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: organizationKeys.contacts(organizationId) }),
-        queryClient.invalidateQueries({ queryKey: ["contacts"] }),
-      ]);
+      await refreshContactLinks(queryClient, removing.contact.id);
     } catch (error) {
       toast.error(errorMessage(error));
       throw error;

@@ -14,33 +14,72 @@ export const hasPasswordAccount = sql<boolean>`exists (
     and ${accounts.providerId} = 'credential' and ${accounts.password} is not null
 )`;
 
-/** Loads a user principal with active team memberships, or null for unknown or deactivated users. */
-export async function loadUserPrincipal(
-  db: DbOrTx,
-  userId: string,
-  sessionId?: string,
-  staffRevision?: string | null,
-): Promise<UserPrincipal | null> {
+/** Local credentials can survive a migration, but OIDC manages its own second factor. */
+export function passwordSecurity(oidc: boolean, hasPassword: boolean, enabled: boolean | null) {
+  const localPassword = !oidc && hasPassword;
+  const twoFactorEnabled = !oidc && Boolean(enabled);
+  return {
+    hasPassword: localPassword,
+    twoFactorEnabled,
+    needsEnrollment: localPassword && !twoFactorEnabled,
+  };
+}
+
+async function staffAccount(db: DbOrTx, userId: string, sessionId?: string, staffRevision?: string | null) {
   const [user] = await db
     .select({
       id: users.id,
       name: users.name,
       email: users.email,
       role: users.role,
-      isActive: users.isActive,
+      hasPassword: hasPasswordAccount,
+      twoFactorEnabled: users.twoFactorEnabled,
     })
     .from(users)
-    .where(eq(users.id, userId));
-  if (!user?.isActive) return null;
+    .where(and(eq(users.id, userId), eq(users.isActive, true)));
+  if (!user) return null;
   const access = await staffAccess(db, userId, user.role, sessionId);
   if (!access || (sessionId && access.revision !== (staffRevision ?? null))) return null;
+  return { user, access, sessionId };
+}
+
+/** One live decision per session or Hub credential. Never reuse it across requests. */
+export async function resolveStaff(
+  db: DbOrTx,
+  userId: string,
+  sessionId?: string,
+  staffRevision?: string | null,
+) {
+  const account = await staffAccount(db, userId, sessionId, staffRevision);
+  if (!account) return null;
+  const { user, access } = account;
+  const security = passwordSecurity(Boolean(access.revision), user.hasPassword, user.twoFactorEnabled);
+  const twoFactorEnrollmentRequired = security.needsEnrollment && (await getSetting(db, "requireTwoFactor"));
+  return { ...account, twoFactorEnrollmentRequired };
+}
+
+/** Background work needs current access and teams without interactive enrollment checks. */
+export async function loadUserPrincipal(
+  db: DbOrTx,
+  userId: string,
+  sessionId?: string,
+  staffRevision?: string | null,
+): Promise<UserPrincipal | null> {
+  const account = await staffAccount(db, userId, sessionId, staffRevision);
+  return account ? staffPrincipal(db, account) : null;
+}
+
+export async function staffPrincipal(
+  db: DbOrTx,
+  { user, access, sessionId }: NonNullable<Awaited<ReturnType<typeof staffAccount>>>,
+): Promise<UserPrincipal> {
   const memberships =
     access.memberships ??
     (await db
       .select({ teamId: teamMembers.teamId, role: teamMembers.role })
       .from(teamMembers)
       .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-      .where(and(eq(teamMembers.userId, userId), isNull(teams.archivedAt))));
+      .where(and(eq(teamMembers.userId, user.id), isNull(teams.archivedAt))));
   return {
     kind: "user",
     id: user.id,
@@ -93,20 +132,17 @@ export async function resolvePrincipal(
     .select({
       staffRevision: sessions.staffRevision,
       expiresAt: sessions.expiresAt,
-      twoFactorEnabled: users.twoFactorEnabled,
-      hasPassword: hasPasswordAccount,
+      userId: sessions.userId,
     })
     .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, session.session.id), gt(sessions.expiresAt, new Date())));
   if (!live) return null;
-  const principal = await loadUserPrincipal(db, session.user.id, session.session.id, live.staffRevision);
-  if (!principal) return null;
-  // Use the current user row so enrollment and disabling two-factor take effect immediately.
-  const twoFactorEnrollmentRequired =
-    !principal.oidc &&
-    !live.twoFactorEnabled &&
-    live.hasPassword &&
-    (await getSetting(db, "requireTwoFactor"));
-  return { principal, via: "session", twoFactorEnrollmentRequired, expiresAt: live.expiresAt };
+  const account = await resolveStaff(db, live.userId, session.session.id, live.staffRevision);
+  if (!account) return null;
+  return {
+    principal: await staffPrincipal(db, account),
+    via: "session",
+    twoFactorEnrollmentRequired: account.twoFactorEnrollmentRequired,
+    expiresAt: live.expiresAt,
+  };
 }

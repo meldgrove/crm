@@ -41,7 +41,7 @@ import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
-import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
+import { loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { isValidTimeZone, readableBy } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
@@ -465,7 +465,7 @@ export async function createDeal(ctx: ServiceContext, input: DealCreate): Promis
       ),
       ...(input.tags?.length ? ["tags"] : []),
       ...(links.length ? ["contactIds"] : []),
-      ...custom.changed,
+      ...Object.keys(custom.changes),
     ];
     await assertFieldsWritable(tx, ctx.principal, "deal", written);
     const placement = await resolvePlacement(tx, input.pipelineId, input.stageId, null);
@@ -584,7 +584,7 @@ export async function updateDeal(ctx: ServiceContext, id: string, patch: DealPat
     }
 
     const requested = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-    const checked = [...Object.keys(requested), ...custom.changed];
+    const checked = [...Object.keys(requested), ...Object.keys(custom.changes)];
     if (move) {
       checked.push("stageId");
       if (move.to.pipeline.id !== current.pipelineId) checked.push("pipelineId");
@@ -592,11 +592,8 @@ export async function updateDeal(ctx: ServiceContext, id: string, patch: DealPat
     }
     const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
     delete changes.stageChangedAt;
-    for (const fieldKey of custom.changed) {
-      const key = customKeyOf(fieldKey)!;
-      changes[fieldKey] = [current.customFields[key] ?? null, custom.values[key] ?? null];
-    }
-    if (custom.changed.length > 0) values.customFields = custom.values;
+    Object.assign(changes, custom.changes);
+    if (Object.keys(custom.changes).length) values.customFields = custom.values;
     if (Object.keys(changes).length === 0) return current;
     if ((changes.ownerId || changes.teamId) && !levelAtLeast(level, "manage")) {
       throw forbidden("Only people who manage this deal can change its owner or team");

@@ -1,20 +1,19 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { createRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { Contact } from "@crm/shared/api/contacts";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { isVersionConflict, RecordFormActions, useRecordDraft } from "@/components/records/record-draft";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
-import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -24,7 +23,7 @@ import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
+import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { contactKeys, contactQuery } from "./api";
 import { contactMessages } from "./messages";
@@ -77,12 +76,6 @@ export function contactFormValues(contact?: Contact): ContactFormValues {
   };
 }
 
-function cleanCustom(value: unknown): unknown {
-  if (typeof value === "string") return value.trim() || null;
-  if (typeof value === "number" && Number.isNaN(value)) return value;
-  return isEmptyValue(value) && !Array.isArray(value) ? null : value;
-}
-
 /**
  * The API body: every field for a new contact (empty ones left out), only
  * the changed fields for an edit.
@@ -106,12 +99,7 @@ export function contactBody(values: ContactFormValues, initial?: ContactFormValu
   set("ownerId", values.owner?.id ?? null, initial?.owner?.id ?? null);
   set("teamId", values.team?.id ?? null, initial?.team?.id ?? null);
   set("tags", values.tags, initial?.tags);
-  const custom: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(values.customFields)) {
-    const clean = cleanCustom(value);
-    if (initial ? !sameValue(clean, cleanCustom(initial.customFields[key])) : !isEmptyValue(clean))
-      custom[key] = clean;
-  }
+  const custom = customFieldPatch(values.customFields, initial?.customFields);
   if (Object.keys(custom).length) body.customFields = custom;
   if (!initial && values.organization) {
     body.organizations = [
@@ -141,17 +129,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => void }) {
+function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => Promise<Contact> }) {
   const t = useT(contactMessages);
   const tc = useT(common);
   const tr = useT(recordMessages);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("contact");
-  const initial = useRef(contact ? contactFormValues(contact) : undefined);
-  const [values, setValues] = useState<ContactFormValues>(() => contactFormValues(contact));
-  const [errors, setErrors] = useState<Errors>({});
-  const [conflict, setConflict] = useState(false);
+  const { initial, values, setValues, version, errors, setErrors, conflict, reject, reload } = useRecordDraft(
+    contact,
+    contactFormValues,
+    onReload,
+  );
   const [pending, setPending] = useState(false);
   const fields = catalog.data?.fields ?? [];
   const writable = (key: string) => fields.find((field) => field.key === key)?.writable ?? true;
@@ -187,12 +176,13 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (conflict || pending) return;
     if (!values.firstName.trim() && !values.lastName.trim() && !values.email.trim()) {
       setErrors({ firstName: t("nameRequired") });
       document.getElementById("contact-firstName")?.focus();
       return;
     }
-    const invalid = invalidNumberErrors(values.customFields, tr("invalidNumber"));
+    const invalid = customFieldErrors(values.customFields, fields, tr);
     const firstInvalid = Object.keys(invalid)[0];
     if (firstInvalid) {
       setErrors(invalid);
@@ -203,9 +193,8 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
     setErrors({});
     try {
       if (contact) {
-        const body = contactBody(values, initial.current);
-        if (Object.keys(body).length)
-          await api.patch(`/contacts/${contact.id}`, { ...body, version: contact.version });
+        const body = contactBody(values, initial);
+        if (Object.keys(body).length) await api.patch(`/contacts/${contact.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: contactKeys.all });
         await navigate({ to: "/contacts/$id", params: { id: contact.id } });
@@ -216,8 +205,7 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
         await navigate({ to: "/contacts/$id", params: { id: created.id } });
       }
     } catch (error) {
-      // A 409 with field errors (an email another contact uses) is not an edit conflict.
-      if (error instanceof ApiError && error.status === 409 && !error.fields) setConflict(true);
+      if (isVersionConflict(error)) reject();
       else {
         const fieldErrors = errorsOf(error);
         setErrors(fieldErrors);
@@ -264,24 +252,6 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
   const sections = catalog.data ? groupCustomFields(catalog.data.fields, catalog.data.groups) : [];
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-6">
-      {conflict ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            {t("conflict")}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setConflict(false);
-                onReload?.();
-              }}
-            >
-              {t("reload")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <Section title={t("name")}>
         {text("salutation")}
         <div className="hidden sm:block" />
@@ -388,15 +358,11 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
           {section.fields.map(customInput)}
         </Section>
       ))}
-      <div className="bg-background/95 sticky bottom-0 flex justify-end gap-2 border-t py-3 backdrop-blur">
-        <Button asChild variant="outline">
-          <Link to={contact ? `/contacts/${contact.id}` : "/contacts"}>{tc("cancel")}</Link>
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Spinner /> : null}
-          {pending ? tc("saving") : tc("save")}
-        </Button>
-      </div>
+      <RecordFormActions
+        back={contact ? `/contacts/${contact.id}` : "/contacts"}
+        pending={pending}
+        onReload={conflict ? reload : undefined}
+      />
     </form>
   );
 }
@@ -435,13 +401,18 @@ function EditContactPage() {
   const { id } = editContactRoute.useParams();
   const contact = useQuery(contactQuery(id));
   if (contact.isPending) return <LoadingState />;
-  if (contact.isError) return <ErrorState error={contact.error} onRetry={() => void contact.refetch()} />;
+  if (!contact.data || recordUnavailable(contact.error))
+    return <ErrorState error={contact.error} onRetry={() => void contact.refetch()} />;
   if (!isMember || !levelAtLeast(contact.data.access, "write") || contact.data.deletedAt)
     return <NotAllowed back={`/contacts/${id}`} />;
   return (
     <Page className="max-w-4xl">
       <PageHeader title={t("editContactTitle", { name: contact.data.name })} />
-      <ContactForm key={contact.data.id} contact={contact.data} onReload={() => void contact.refetch()} />
+      <ContactForm
+        key={contact.data.id}
+        contact={contact.data}
+        onReload={async () => (await contact.refetch({ throwOnError: true })).data!}
+      />
     </Page>
   );
 }

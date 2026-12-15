@@ -20,6 +20,7 @@ import {
   nextSearch,
   overridesView,
   resolveListState,
+  recordUnavailable,
   ruleCount,
   type ColumnSetting,
   type ListSearch,
@@ -204,7 +205,8 @@ export function RecordListPage(props: RecordListPageProps) {
 
   let body: ReactNode;
   if (catalog.isError) body = <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />;
-  else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+  else if (list.isError && (!list.data || recordUnavailable(list.error)))
+    body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   else if (!list.data) body = <LoadingState />;
   else if (rows.length === 0 && total === 0)
     body = filtered ? (
@@ -241,7 +243,7 @@ export function RecordListPage(props: RecordListPageProps) {
           detailHref={props.detailHref ? (row) => props.detailHref!(row.id) : undefined}
           canEdit={isMember}
           onSaveCell={onSaveCell}
-          onConflict={() => void list.refetch()}
+          onReload={() => list.refetch({ throwOnError: true })}
           busy={list.isFetching && list.isPlaceholderData}
         />
         <ListPagination

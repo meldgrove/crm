@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { resolvePreferences } from "@crm/shared/preferences";
 import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
 import { sessions, teams, users } from "../../db/schema";
-import { hasPasswordAccount } from "../../auth/resolve";
+import { hasPasswordAccount, passwordSecurity } from "../../auth/resolve";
 import { getSettings } from "../../core/settings";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
@@ -28,8 +28,11 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
         .orderBy(teams.name)
     : [];
   const org = await getSettings(ctx.db);
-  const twoFactorEnabled = !principal.oidc && Boolean(user.user.twoFactorEnabled);
-  const hasPassword = !principal.oidc && Boolean(user.hasPassword);
+  const { hasPassword, twoFactorEnabled, needsEnrollment } = passwordSecurity(
+    Boolean(principal.oidc),
+    user.hasPassword,
+    user.user.twoFactorEnabled,
+  );
   return {
     user: {
       id: user.user.id,
@@ -61,7 +64,7 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
       hasSso: Boolean(principal.oidc || user.hasSso),
       oidc: principal.oidc,
       // Single sign-on only accounts rely on the identity provider's own second factor.
-      twoFactorRequired: org.requireTwoFactor && hasPassword && !twoFactorEnabled,
+      twoFactorRequired: org.requireTwoFactor && needsEnrollment,
     },
   };
 }

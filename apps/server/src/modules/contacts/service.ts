@@ -2,18 +2,11 @@ import { roleAtLeast } from "@crm/shared/roles";
 import { addressHash } from "../../core/crypto";
 import { emailStatusFor, lockEmailAddress } from "../../email/suppression";
 import { grantCreatorAccess } from "../../access/records";
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
-import type {
-  Contact,
-  ContactCreate,
-  ContactOrganizationInput,
-  ContactPatch,
-  contactOrganizationPatchSchema,
-} from "@crm/shared/api/contacts";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import type { Contact, ContactCreate, ContactPatch } from "@crm/shared/api/contacts";
 import type { BulkAction, BulkResult } from "@crm/shared/api/records";
 import { ACTOR_KINDS, type Actor, type ActorKind } from "@crm/shared/attribution";
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
-import type { z } from "zod";
 import type { DbOrTx } from "../../db/client";
 import { contactOrganizations, contacts, teams, users } from "../../db/schema";
 import {
@@ -32,7 +25,7 @@ import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
-import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
+import { loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { readableBy } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
@@ -50,14 +43,12 @@ import { contactType } from "../../records/types/contact";
 import { notifyOwnerChange } from "../../core/notify";
 
 /**
- * Contacts: create, read, change, delete and restore, bulk actions and
- * organization links. Every write runs in one transaction with its audit
+ * Contacts: create, read, change, delete and restore, and bulk actions. Every write runs in one transaction with its audit
  * entry, timeline entry and webhook event.
  */
 
 export type ContactRow = typeof contacts.$inferSelect;
 type ContactValues = Partial<typeof contacts.$inferInsert>;
-export type ContactOrganizationPatch = z.infer<typeof contactOrganizationPatchSchema>;
 
 const READ_SCOPE = "contacts:read" as const;
 
@@ -296,16 +287,6 @@ export function snapshot(row: ContactRow): Record<string, unknown> {
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => !isEmptyValue(value)));
 }
 
-/** Bumps the version and attribution after a change that is not a column update (links). */
-async function touch(db: DbOrTx, ctx: ServiceContext, id: string): Promise<ContactRow> {
-  const [row] = await db
-    .update(contacts)
-    .set({ version: sql`${contacts.version} + 1`, ...updatedByColumns(actorOf(ctx.principal)) })
-    .where(eq(contacts.id, id))
-    .returning();
-  return row!;
-}
-
 // ── Create ───────────────────────────────────────────────────────────────
 
 /** `POST /contacts`. */
@@ -331,7 +312,7 @@ export async function createContact(
       ),
       ...(input.tags?.length ? ["tags"] : []),
       ...(input.organizations?.length ? ["organizationId"] : []),
-      ...custom.changed,
+      ...Object.keys(custom.changes),
     ];
     await assertFieldsWritable(tx, ctx.principal, "contact", written);
     const additional = cleanEmails(values.email, values.additionalEmails ?? []);
@@ -390,7 +371,9 @@ async function checkNewLinks(
   links: NonNullable<ContactCreate["organizations"]>,
 ) {
   const unique = links.filter(
-    (link, index) => links.findIndex((other) => other.organizationId === link.organizationId) === index,
+    (link, index) =>
+      links.findIndex((other) => other.organizationId.toLowerCase() === link.organizationId.toLowerCase()) ===
+      index,
   );
   for (const link of unique) await requireOrganization(ctx, db, link.organizationId);
   const primaryIndex = Math.max(
@@ -404,7 +387,7 @@ async function checkNewLinks(
   }));
 }
 
-async function requireOrganization(ctx: ServiceContext, db: DbOrTx, organizationId: string) {
+export async function requireOrganization(ctx: ServiceContext, db: DbOrTx, organizationId: string) {
   try {
     await requireAccess(ctx, "organization", organizationId, "read", db, true);
   } catch (error) {
@@ -439,17 +422,13 @@ export async function updateContact(ctx: ServiceContext, id: string, patch: Cont
     const definitions = await loadCustomDefinitions(tx, "contact");
     const custom = applyCustomValues(definitions, patch.customFields, current.customFields, "update");
     const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-    const coreChanged = Object.keys(changes);
-    for (const fieldKey of custom.changed) {
-      const key = customKeyOf(fieldKey)!;
-      changes[fieldKey] = [current.customFields[key] ?? null, custom.values[key] ?? null];
-    }
-    if (custom.changed.length > 0) values.customFields = custom.values;
+    Object.assign(changes, custom.changes);
+    if (Object.keys(custom.changes).length) values.customFields = custom.values;
     if (Object.keys(changes).length === 0) return current;
     if ((changes.ownerId || changes.teamId) && !levelAtLeast(level, "manage")) {
       throw forbidden("Only people who manage this contact can change its owner or team");
     }
-    await assertFieldsWritable(tx, ctx.principal, "contact", [...coreChanged, ...custom.changed]);
+    await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
     assertHasName(
       values.firstName !== undefined ? values.firstName : current.firstName,
       values.lastName !== undefined ? values.lastName : current.lastName,
@@ -543,146 +522,4 @@ export async function restoreContact(ctx: ServiceContext, id: string): Promise<C
  */
 export function bulkContacts(ctx: ServiceContext, input: BulkAction): Promise<BulkResult> {
   return bulkRecords(ctx, contactWriter, input);
-}
-
-// ── Organization links ───────────────────────────────────────────────────
-
-async function linkWrite(
-  ctx: ServiceContext,
-  contactId: string,
-  work: (tx: DbOrTx) => Promise<Record<string, unknown>>,
-): Promise<Contact> {
-  requireWriter(ctx);
-  const { row, level } = await ctx.db.transaction(async (tx) => {
-    const level = await requireAccess(ctx, "contact", contactId, "write", tx);
-    await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
-    await loadContactRow(tx, contactId, { forUpdate: true });
-    const changes = await work(tx);
-    const row = await touch(tx, ctx, contactId);
-    await audit(tx, ctx, { action: "update", entityType: "contact", entityId: contactId, changes });
-    await emitEvent(tx, "contact.updated", await eventRepresentation(tx, row));
-    return { row, level };
-  });
-  return presentContact(ctx.db, ctx.principal, row, level);
-}
-
-function checkDates(start: string | null | undefined, end: string | null | undefined) {
-  if (start && end && start > end)
-    throw validationError({ endDate: ["The end date is before the start date"] });
-}
-
-async function clearPrimary(tx: DbOrTx, contactId: string) {
-  await tx
-    .update(contactOrganizations)
-    .set({ isPrimary: false })
-    .where(and(eq(contactOrganizations.contactId, contactId), eq(contactOrganizations.isPrimary, true)));
-}
-
-async function hasLinks(tx: DbOrTx, contactId: string, exceptLinkId?: string) {
-  const rows = await tx
-    .select({ id: contactOrganizations.id })
-    .from(contactOrganizations)
-    .where(
-      and(
-        eq(contactOrganizations.contactId, contactId),
-        exceptLinkId ? ne(contactOrganizations.id, exceptLinkId) : undefined,
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
-/** `POST /contacts/{id}/organizations`: the first link becomes primary. */
-export async function addOrganizationLink(
-  ctx: ServiceContext,
-  contactId: string,
-  input: ContactOrganizationInput,
-): Promise<Contact> {
-  checkDates(input.startDate, input.endDate);
-  return linkWrite(ctx, contactId, async (tx) => {
-    await requireOrganization(ctx, tx, input.organizationId);
-    const [existing] = await tx
-      .select({ id: contactOrganizations.id })
-      .from(contactOrganizations)
-      .where(
-        and(
-          eq(contactOrganizations.contactId, contactId),
-          eq(contactOrganizations.organizationId, input.organizationId),
-        ),
-      );
-    if (existing) throw conflict("This contact is already linked to the organization");
-    const primary = input.isPrimary ?? !(await hasLinks(tx, contactId));
-    if (primary) await clearPrimary(tx, contactId);
-    await tx.insert(contactOrganizations).values({
-      contactId,
-      organizationId: input.organizationId,
-      role: cleanText(input.role) ?? null,
-      isPrimary: primary,
-      startDate: input.startDate ?? null,
-      endDate: input.endDate ?? null,
-    });
-    return { organizations: [null, { added: input.organizationId, isPrimary: primary }] };
-  });
-}
-
-async function loadLink(tx: DbOrTx, contactId: string, linkId: string) {
-  const [link] = await tx
-    .select()
-    .from(contactOrganizations)
-    .where(and(eq(contactOrganizations.id, linkId), eq(contactOrganizations.contactId, contactId)));
-  if (!link) throw notFound("This link no longer exists");
-  return link;
-}
-
-/** `PATCH /contacts/{id}/organizations/{linkId}`: role, dates, primary. */
-export async function updateOrganizationLink(
-  ctx: ServiceContext,
-  contactId: string,
-  linkId: string,
-  patch: ContactOrganizationPatch,
-): Promise<Contact> {
-  return linkWrite(ctx, contactId, async (tx) => {
-    const link = await loadLink(tx, contactId, linkId);
-    checkDates(
-      patch.startDate !== undefined ? patch.startDate : link.startDate,
-      patch.endDate !== undefined ? patch.endDate : link.endDate,
-    );
-    if (patch.isPrimary === true && !link.isPrimary) await clearPrimary(tx, contactId);
-    const values = {
-      ...(patch.role !== undefined ? { role: cleanText(patch.role) ?? null } : {}),
-      ...(patch.isPrimary !== undefined ? { isPrimary: patch.isPrimary } : {}),
-      ...(patch.startDate !== undefined ? { startDate: patch.startDate } : {}),
-      ...(patch.endDate !== undefined ? { endDate: patch.endDate } : {}),
-    };
-    if (Object.keys(values).length > 0) {
-      await tx.update(contactOrganizations).set(values).where(eq(contactOrganizations.id, linkId));
-    }
-    return { [`organizations.${link.organizationId}`]: diff(link, values) };
-  });
-}
-
-/** `DELETE /contacts/{id}/organizations/{linkId}`: the oldest other link becomes primary. */
-export async function removeOrganizationLink(
-  ctx: ServiceContext,
-  contactId: string,
-  linkId: string,
-): Promise<Contact> {
-  return linkWrite(ctx, contactId, async (tx) => {
-    const link = await loadLink(tx, contactId, linkId);
-    await tx.delete(contactOrganizations).where(eq(contactOrganizations.id, linkId));
-    if (link.isPrimary) {
-      const [next] = await tx
-        .select({ id: contactOrganizations.id })
-        .from(contactOrganizations)
-        .where(eq(contactOrganizations.contactId, contactId))
-        .orderBy(asc(contactOrganizations.createdAt), asc(contactOrganizations.id))
-        .limit(1);
-      if (next)
-        await tx
-          .update(contactOrganizations)
-          .set({ isPrimary: true })
-          .where(eq(contactOrganizations.id, next.id));
-    }
-    return { organizations: [{ removed: link.organizationId }, null] };
-  });
 }

@@ -5,7 +5,7 @@ import type { OrganizationContact, OrganizationContactList } from "@crm/shared/a
 import { renderWithApp, stubApi } from "@/components/records/test-utils";
 import { OrganizationContacts } from "./organization-contacts";
 import { organizationInitials } from "./organization-page";
-import { websiteDomain, websiteHref } from "./api";
+import { organizationKeys, websiteDomain, websiteHref } from "./api";
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 const ADA = "00000000-0000-4000-8000-000000000001";
@@ -93,7 +93,9 @@ describe("OrganizationContacts", () => {
         return link(GRACE, "Grace Example", { role: "Chair", isPrimary: true });
       },
     });
-    renderWithApp(<OrganizationContacts organizationId={ORG} canWrite />);
+    const { queryClient } = renderWithApp(<OrganizationContacts organizationId={ORG} canWrite />);
+    const previous = organizationKeys.contacts("previous");
+    queryClient.setQueryData(previous, list([link(GRACE, "Grace Example", { isPrimary: true })]));
 
     await user.click(await screen.findByRole("button", { name: "Add contact" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a contact" });
@@ -108,6 +110,7 @@ describe("OrganizationContacts", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(queryClient.getQueryState(previous)?.isInvalidated).toBe(true);
     const post = calls.find((call) => call.method === "POST");
     expect(post?.body).toEqual({
       contactId: GRACE,

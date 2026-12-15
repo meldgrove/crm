@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FieldCatalog, FieldDescriptor } from "@crm/shared/api/records";
 import type { RecordType } from "@crm/shared/entities";
@@ -83,10 +83,7 @@ function RecordFieldsOf({ entityType, record, fields, columns = 1, className }: 
   const queryClient = useQueryClient();
   const isMember = useHasRole("member");
   const patch = usePatchField(entityType);
-  const version = useRef(record.version);
-  useEffect(() => {
-    version.current = Math.max(version.current, record.version);
-  }, [record.version]);
+  const [savedVersion, setSavedVersion] = useState(record.version);
   const writable = isMember && levelAtLeast(record.access, "write");
   return (
     <dl className={cn("grid gap-x-6 gap-y-3", columns === 2 && "sm:grid-cols-2", className)}>
@@ -104,12 +101,16 @@ function RecordFieldsOf({ entityType, record, fields, columns = 1, className }: 
                 values={record.values}
                 editable={editable}
                 locked={writable && kindEditable && !editable}
-                onSave={async (value) => {
-                  const result = await patch({ id: record.id, version: version.current }, field, value);
-                  version.current = result.version;
+                version={Math.max(record.version, savedVersion)}
+                onSave={async (value, version) => {
+                  const result = await patch({ id: record.id, version }, field, value);
+                  setSavedVersion(result.version);
                 }}
-                onConflict={() =>
-                  void queryClient.invalidateQueries({ queryKey: recordKeys.detail(entityType, record.id) })
+                onReload={() =>
+                  queryClient.refetchQueries(
+                    { queryKey: recordKeys.detail(entityType, record.id) },
+                    { throwOnError: true },
+                  )
                 }
               />
             </dd>

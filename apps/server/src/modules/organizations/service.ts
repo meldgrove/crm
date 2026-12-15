@@ -28,7 +28,7 @@ import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { AppError, conflict, forbidden, notFound, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
-import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
+import { loadCustomDefinitions } from "../../records/fields";
 import { lockDefinitionsShared } from "../../records/locks";
 import { readableBy } from "../../records/sql";
 import { ensureTags } from "../../records/tags";
@@ -289,7 +289,7 @@ export async function createOrganization(
           !(key === "ownerId" && input.ownerId === undefined),
       ),
       ...(input.tags?.length ? ["tags"] : []),
-      ...custom.changed,
+      ...Object.keys(custom.changes),
     ];
     await assertFieldsWritable(tx, ctx.principal, "organization", written);
     await assertOwnerAndTeam(tx, values.ownerId, values.teamId);
@@ -357,17 +357,13 @@ export async function updateOrganization(
     const definitions = await loadCustomDefinitions(tx, "organization");
     const custom = applyCustomValues(definitions, patch.customFields, current.customFields, "update");
     const changes = diff(current as unknown as Record<string, unknown>, values as Record<string, unknown>);
-    const coreChanged = Object.keys(changes);
-    for (const fieldKey of custom.changed) {
-      const key = customKeyOf(fieldKey)!;
-      changes[fieldKey] = [current.customFields[key] ?? null, custom.values[key] ?? null];
-    }
-    if (custom.changed.length > 0) values.customFields = custom.values;
+    Object.assign(changes, custom.changes);
+    if (Object.keys(custom.changes).length) values.customFields = custom.values;
     if (Object.keys(changes).length === 0) return current;
     if ((changes.ownerId || changes.teamId) && !levelAtLeast(level, "manage")) {
       throw forbidden("Only people who manage this organization can change its owner or team");
     }
-    await assertFieldsWritable(tx, ctx.principal, "organization", [...coreChanged, ...custom.changed]);
+    await assertFieldsWritable(tx, ctx.principal, "organization", Object.keys(changes));
     if (changes.ownerId || changes.teamId) await assertOwnerAndTeam(tx, values.ownerId, values.teamId);
     if (changes.parentId && values.parentId) await assertParent(ctx, tx, id, values.parentId);
     const [updated] = await tx

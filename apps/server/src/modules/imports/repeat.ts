@@ -11,10 +11,12 @@ import {
 } from "@crm/shared/api/imports";
 import { filterAccessible } from "../../access/records";
 import { diff } from "../../core/audit";
+import { customChanges } from "../../records/custom-values";
 import type { ServiceContext } from "../../core/context";
 import { importIdentities } from "../../db/schema";
 import { conflict, fieldError, validationError } from "../../http/errors";
-import { addOrganizationLink, getContact, updateContact } from "../contacts/service";
+import { addOrganizationLink } from "../contacts/links";
+import { getContact, updateContact } from "../contacts/service";
 import { addDealContact, getDeal, updateDeal } from "../deals/service";
 import { getOrganization, updateOrganization } from "../organizations/service";
 import type { ImportAdapter, RowValues } from "./adapter";
@@ -118,7 +120,15 @@ async function patchRecord(ctx: ServiceContext, current: Current, raw: Record<st
 
 /** Compare normalized service results, including changes implied by a stage move. */
 function previewFields(record: Current) {
-  const { version: _version, updatedAt: _at, updatedBy: _by, owner, team, ...rest } = record;
+  const {
+    version: _version,
+    updatedAt: _at,
+    updatedBy: _by,
+    customFields: _customFields,
+    owner,
+    team,
+    ...rest
+  } = record;
   const fields: Record<string, unknown> = { ...rest, ownerId: owner?.label, teamId: team?.label };
   if ("contacts" in record) {
     for (const key of [
@@ -203,10 +213,9 @@ export async function repeatRow(
   if (after.version === current.version)
     return { ...(commit ? { row: row.row } : reviewed), status: "unchanged", id: after.id };
   if (commit) return { row: row.row, status: "updated", id: after.id };
-  const changes = diff(previewFields(current), previewFields(after));
-  // The write service removes cleared custom keys. diff only sees keys present afterward.
-  for (const [key, value] of Object.entries(current.customFields)) {
-    if (!Object.hasOwn(after.customFields, key)) changes[`custom.${key}`] = [value, null];
-  }
+  const changes = {
+    ...diff(previewFields(current), previewFields(after)),
+    ...customChanges(current.customFields, after.customFields),
+  };
   return { ...reviewed, status: "update", id: after.id, changes };
 }

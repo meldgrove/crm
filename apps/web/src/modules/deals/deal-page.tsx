@@ -19,7 +19,7 @@ import { RelatedSections } from "@/components/records/related-sections";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
-import { detailValues } from "@/lib/records";
+import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
 import { appRoute } from "@/routes/app";
@@ -54,7 +54,7 @@ function DealPage() {
       </Page>
     );
   }
-  if (deal.isError) {
+  if (!deal.data || recordUnavailable(deal.error)) {
     return (
       <Page>
         <ErrorState error={deal.error} onRetry={() => void deal.refetch()} />

@@ -23,7 +23,7 @@ import { RelatedSections } from "@/components/records/related-sections";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api, errorMessage } from "@/lib/api";
-import { detailValues } from "@/lib/records";
+import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
 import { appRoute } from "@/routes/app";
@@ -90,7 +90,7 @@ function OrganizationPage() {
       </Page>
     );
   }
-  if (organization.isError) {
+  if (!organization.data || recordUnavailable(organization.error)) {
     return (
       <Page>
         <ErrorState error={organization.error} onRetry={() => void organization.refetch()} />

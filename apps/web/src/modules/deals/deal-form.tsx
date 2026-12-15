@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -6,17 +6,16 @@ import { z } from "zod";
 import type { Deal, Pipeline } from "@crm/shared/api/deals";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { levelAtLeast } from "@crm/shared/roles";
-import { Alert, AlertDescription } from "@meldgrove/ui/alert";
+import { isVersionConflict, RecordFormActions, useRecordDraft } from "@/components/records/record-draft";
 import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { Input } from "@meldgrove/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
-import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { FieldInput, customFieldPatch, customFieldErrors } from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
@@ -26,7 +25,7 @@ import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
+import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
 import { appRoute } from "@/routes/app";
 import { dealKeys, dealQuery, pipelinesQuery } from "./api";
 import { dealMessages } from "./messages";
@@ -99,11 +98,6 @@ export function validateDeal(
   return errors;
 }
 
-function cleanCustom(value: unknown): unknown {
-  if (typeof value === "string") return value.trim() || null;
-  return isEmptyValue(value) && !Array.isArray(value) ? null : value;
-}
-
 /**
  * The API body: every filled-in field for a new deal, only the changed
  * fields for an edit. An empty probability on a new deal takes the stage's.
@@ -145,12 +139,7 @@ export function dealBody(
   set("ownerId", values.owner?.id ?? null, initial ? (initial.owner?.id ?? null) : undefined);
   set("teamId", values.team?.id ?? null, initial ? (initial.team?.id ?? null) : undefined);
   set("tags", values.tags, initial?.tags);
-  const custom: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(values.customFields)) {
-    const clean = cleanCustom(value);
-    if (initial ? !sameValue(clean, cleanCustom(initial.customFields[key])) : !isEmptyValue(clean))
-      custom[key] = clean;
-  }
+  const custom = customFieldPatch(values.customFields, initial?.customFields);
   if (Object.keys(custom).length) body.customFields = custom;
   if (!initial) {
     // A new deal always names its place.
@@ -190,7 +179,7 @@ function DealForm({
   deal?: Deal;
   pipelines: Pipeline[];
   prefill?: Prefill;
-  onReload?: () => void;
+  onReload?: () => Promise<Deal>;
 }) {
   const t = useT(dealMessages);
   const tc = useT(common);
@@ -204,18 +193,16 @@ function DealForm({
     pipelines.find((pipeline) => pipeline.isActive);
   const startStage =
     startPipeline?.stages.find((stage) => stage.id === prefill?.stageId)?.id ?? firstOpenStage(startPipeline);
-  const initial = useRef(
-    deal ? dealFormValues(deal, { currency: me.organization.defaultCurrency }) : undefined,
+  const { initial, values, setValues, version, errors, setErrors, conflict, reject, reload } = useRecordDraft(
+    deal,
+    (source) =>
+      dealFormValues(source, {
+        pipelineId: startPipeline?.id,
+        stageId: startStage,
+        currency: me.organization.defaultCurrency,
+      }),
+    onReload,
   );
-  const [values, setValues] = useState<DealFormValues>(() =>
-    dealFormValues(deal, {
-      pipelineId: startPipeline?.id,
-      stageId: startStage,
-      currency: me.organization.defaultCurrency,
-    }),
-  );
-  const [errors, setErrors] = useState<Errors>({});
-  const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState(false);
   const fields = catalog.data?.fields ?? [];
   const writable = (key: string) => fields.find((field) => field.key === key)?.writable ?? true;
@@ -236,13 +223,13 @@ function DealForm({
     const label = id ? organizationLabels.data?.[id] : undefined;
     if (id && label)
       setValues((current) => (current.organization ? current : { ...current, organization: { id, label } }));
-  }, [prefill?.organizationId, organizationLabels.data]);
+  }, [prefill?.organizationId, organizationLabels.data, setValues]);
   useEffect(() => {
     const id = prefill?.contactId;
     const label = id ? contactLabels.data?.[id] : undefined;
     if (id && label)
       setValues((current) => (current.contact ? current : { ...current, contact: { id, label } }));
-  }, [prefill?.contactId, contactLabels.data]);
+  }, [prefill?.contactId, contactLabels.data, setValues]);
 
   const pipeline = pipelines.find((candidate) => candidate.id === values.pipelineId);
   const stage = pipeline?.stages.find((candidate) => candidate.id === values.stageId);
@@ -269,9 +256,10 @@ function DealForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (conflict || pending) return;
     const local = {
       ...validateDeal(values, t),
-      ...invalidNumberErrors(values.customFields, tr("invalidNumber")),
+      ...customFieldErrors(values.customFields, fields, tr),
     };
     if (Object.keys(local).length) {
       setErrors(local);
@@ -282,9 +270,8 @@ function DealForm({
     setErrors({});
     try {
       if (deal) {
-        const body = dealBody(values, { initial: initial.current, closedStage });
-        if (Object.keys(body).length)
-          await api.patch(`/deals/${deal.id}`, { ...body, version: deal.version });
+        const body = dealBody(values, { initial, closedStage });
+        if (Object.keys(body).length) await api.patch(`/deals/${deal.id}`, { ...body, version });
         toast.success(t("saved"));
         await queryClient.invalidateQueries({ queryKey: dealKeys.all });
         await navigate({ to: "/deals/$id", params: { id: deal.id } });
@@ -295,7 +282,7 @@ function DealForm({
         await navigate({ to: "/deals/$id", params: { id: created.id } });
       }
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 409 && !failure.fields) setConflict(true);
+      if (isVersionConflict(failure)) reject();
       else {
         const fieldErrors = errorsOf(failure);
         if (fieldErrors.contacts) fieldErrors.contact = fieldErrors.contacts;
@@ -347,24 +334,6 @@ function DealForm({
 
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="flex flex-col gap-6">
-      {conflict ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex flex-wrap items-center gap-2">
-            {t("conflict")}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setConflict(false);
-                onReload?.();
-              }}
-            >
-              {t("reload")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <Section title={t("dealSection")}>
         <Field data-invalid={!!errors.title} className="sm:col-span-2">
           <FieldLabel htmlFor="deal-title">
@@ -600,15 +569,11 @@ function DealForm({
           {section.fields.map(customInput)}
         </Section>
       ))}
-      <div className="bg-background/95 sticky bottom-0 flex justify-end gap-2 border-t py-3 backdrop-blur">
-        <Button asChild variant="outline">
-          <Link to={deal ? `/deals/${deal.id}` : "/deals"}>{tc("cancel")}</Link>
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? <Spinner /> : null}
-          {pending ? tc("saving") : tc("save")}
-        </Button>
-      </div>
+      <RecordFormActions
+        back={deal ? `/deals/${deal.id}` : "/deals"}
+        pending={pending}
+        onReload={conflict ? reload : undefined}
+      />
     </form>
   );
 }
@@ -660,8 +625,9 @@ function EditDealPage() {
   const deal = useQuery(dealQuery(id));
   const pipelines = useQuery(pipelinesQuery);
   if (deal.isPending || pipelines.isPending) return <LoadingState />;
-  if (deal.isError) return <ErrorState error={deal.error} onRetry={() => void deal.refetch()} />;
-  if (pipelines.isError)
+  if (!deal.data || recordUnavailable(deal.error))
+    return <ErrorState error={deal.error} onRetry={() => void deal.refetch()} />;
+  if (!pipelines.data || recordUnavailable(pipelines.error))
     return <ErrorState error={pipelines.error} onRetry={() => void pipelines.refetch()} />;
   if (!isMember || !levelAtLeast(deal.data.access, "write") || deal.data.deletedAt)
     return <NotAllowed back={`/deals/${id}`} />;
@@ -669,10 +635,10 @@ function EditDealPage() {
     <Page className="max-w-4xl">
       <PageHeader title={t("editDealTitle", { name: deal.data.title })} />
       <DealForm
-        key={`${deal.data.id}:${deal.data.version}`}
+        key={deal.data.id}
         deal={deal.data}
         pipelines={pipelines.data}
-        onReload={() => void deal.refetch()}
+        onReload={async () => (await deal.refetch({ throwOnError: true })).data!}
       />
     </Page>
   );
