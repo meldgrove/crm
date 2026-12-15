@@ -155,9 +155,10 @@ async function poll(accountId: string, connector: ImapConnector): Promise<PollRe
             processedAt: new Date(),
           });
         }
+        // Starting fresh, the unread messages are read until none is left: no position yet.
         await tx
           .update(emailAccounts)
-          .set({ imapUidValidity: box.uidValidity, imapLastUid: uid })
+          .set({ imapUidValidity: box.uidValidity, imapLastUid: lastUid === null ? null : uid })
           .where(eq(emailAccounts.id, accountId));
       });
       stored++;

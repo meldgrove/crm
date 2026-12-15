@@ -47,7 +47,8 @@ import { common } from "@/i18n/common";
 import { useDeleteTemplate, usePreview, useSaveTemplate, useTemplateCategories, useTemplates } from "../api";
 import { messages } from "../messages";
 import { EmailFrame } from "../components/email-frame";
-import { RecipientInput, useDebounced, type Recipient } from "../components/recipient-input";
+import { RecipientInput, type Recipient } from "../components/recipient-input";
+import { useUrlSearchText } from "../components/url-search";
 import { useComposeEmail, useMergeFieldOptions } from "../components/compose-email-dialog";
 
 export type TemplatesSearch = { q?: string; category?: string; page?: number };
@@ -352,25 +353,20 @@ export function TemplatesPage({ search }: { search: TemplatesSearch }) {
   const t = useT(messages);
   const tc = useT(common);
   const navigate = useNavigate({ from: "/emails/templates" });
+  const [query, setQuery] = useUrlSearchText(search.q, (q) => {
+    void navigate({
+      search: (previous: typeof search) => ({ ...previous, q, page: undefined }),
+      replace: true,
+    });
+  });
   const canCreate = useHasRole("member");
   const compose = useComposeEmail();
-  const [query, setQuery] = useState(search.q ?? "");
-  const debounced = useDebounced(query, 300);
   const page = search.page ?? 1;
   const templates = useTemplates({ q: search.q, category: search.category, page, pageSize: PAGE_SIZE });
   const categories = useTemplateCategories();
   const remove = useDeleteTemplate();
   const [editing, setEditing] = useState<EmailTemplate | "new" | null>(null);
   const [deleting, setDeleting] = useState<EmailTemplate | null>(null);
-
-  useEffect(() => {
-    if ((debounced || undefined) !== search.q) {
-      void navigate({
-        search: (previous: typeof search) => ({ ...previous, q: debounced || undefined, page: undefined }),
-        replace: true,
-      });
-    }
-  }, [debounced, search.q, navigate]);
 
   const pages = templates.data ? Math.max(1, Math.ceil(templates.data.total / PAGE_SIZE)) : 1;
   const newButton = canCreate ? (

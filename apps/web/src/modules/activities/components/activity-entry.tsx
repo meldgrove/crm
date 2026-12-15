@@ -180,6 +180,8 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // Ctrl/⌘ + Enter submits even while the button is disabled.
+    if (update.isPending) return;
     if (!title.trim() && !body.trim()) {
       setErrors({ title: [t("contentRequired")] });
       return;

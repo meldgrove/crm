@@ -21,7 +21,7 @@ import {
 import { conflict, fieldError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { loadCustomDefinitions } from "../../records/fields";
-import { markDeleted } from "../../records/lifecycle";
+import { markDeleted, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
 import { eventRepresentation as contactEvent } from "../contacts/service";
@@ -69,8 +69,18 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
   await assertParent(ctx, tx, targetId, sourceId);
   if (source.parentId && target.parentId && target.parentId !== source.parentId)
     throw conflict("Choose the same parent on both organizations before merging.");
-  if (source.parentId && !target.parentId)
-    await requireAccess(ctx, "organization", source.parentId, "read", tx);
+  if (source.parentId && !target.parentId) {
+    const [parent] = await tx
+      .select({
+        id: organizations.id,
+        ownerId: organizations.ownerId,
+        teamId: organizations.teamId,
+        deletedAt: organizations.deletedAt,
+      })
+      .from(organizations)
+      .where(eq(organizations.id, source.parentId));
+    if (parent) await requireAccessOnRow(ctx, tx, "organization", parent, "read");
+  }
 
   // Saving a follow-up locks its organization, but does not bump the record version.
   const actions = await tx
@@ -89,23 +99,45 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
   const existing = new Map(
     affiliations.filter((l) => l.organizationId === targetId).map((l) => [l.contactId, l]),
   );
+  // Deleted records keep their links (for a restore): they move too, without update events.
   const children = await tx
-    .select({ id: organizations.id, version: organizations.version })
+    .select({
+      id: organizations.id,
+      version: organizations.version,
+      ownerId: organizations.ownerId,
+      teamId: organizations.teamId,
+      deletedAt: organizations.deletedAt,
+    })
     .from(organizations)
     .where(eq(organizations.parentId, sourceId))
     .orderBy(organizations.id)
     .for("update");
   const linkedDeals = await tx
-    .select({ id: deals.id, version: deals.version })
+    .select({
+      id: deals.id,
+      version: deals.version,
+      ownerId: deals.ownerId,
+      teamId: deals.teamId,
+      deletedAt: deals.deletedAt,
+    })
     .from(deals)
     .where(eq(deals.organizationId, sourceId))
     .orderBy(deals.id)
     .for("update");
+  const movingContacts = new Map<
+    string,
+    { id: string; ownerId: string | null; teamId: string | null; deletedAt: Date | null }
+  >();
   if (moving.length) {
     requireScope(ctx, "contacts:read");
     await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
-    await tx
-      .select({ id: contacts.id })
+    const rows = await tx
+      .select({
+        id: contacts.id,
+        ownerId: contacts.ownerId,
+        teamId: contacts.teamId,
+        deletedAt: contacts.deletedAt,
+      })
       .from(contacts)
       .where(
         inArray(
@@ -115,9 +147,10 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
       )
       .orderBy(contacts.id)
       .for("update");
+    for (const row of rows) movingContacts.set(row.id, row);
   }
   for (const link of moving) {
-    await requireAccess(ctx, "contact", link.contactId, "read", tx);
+    await requireAccessOnRow(ctx, tx, "contact", movingContacts.get(link.contactId)!, "read");
     const other = existing.get(link.contactId);
     const start = other?.startDate ?? link.startDate;
     const end = other?.endDate ?? link.endDate;
@@ -129,12 +162,12 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
       throw conflict("Resolve conflicting contact roles or dates before merging.");
   }
   if (children.length) await assertFieldsWritable(tx, ctx.principal, "organization", ["parentId"]);
-  for (const child of children) await requireAccess(ctx, "organization", child.id, "write", tx);
+  for (const child of children) await requireAccessOnRow(ctx, tx, "organization", child, "write");
   if (linkedDeals.length) {
     requireScope(ctx, "deals:write");
     await assertFieldsWritable(tx, ctx.principal, "deal", ["organizationId"]);
   }
-  for (const deal of linkedDeals) await requireAccess(ctx, "deal", deal.id, "write", tx);
+  for (const deal of linkedDeals) await requireAccessOnRow(ctx, tx, "deal", deal, "write");
   const timeline = await tx
     .select({ id: activities.id, updatedAt: activities.updatedAt })
     .from(activities)
@@ -156,7 +189,7 @@ async function inspect(ctx: ServiceContext, tx: Tx, pair: OrganizationPair) {
       timeline,
     ]),
   );
-  return { source, target, moving, existing, children, linkedDeals, timeline, revision };
+  return { source, target, moving, movingContacts, existing, children, linkedDeals, timeline, revision };
 }
 
 export async function previewOrganizationMerge(ctx: ServiceContext, pair: OrganizationPair) {
@@ -187,11 +220,8 @@ export async function previewOrganizationMerge(ctx: ServiceContext, pair: Organi
 
 export async function mergeOrganizations(ctx: ServiceContext, input: OrganizationMerge) {
   return ctx.db.transaction(async (tx) => {
-    const { source, target, moving, existing, children, linkedDeals, timeline, revision } = await inspect(
-      ctx,
-      tx,
-      input,
-    );
+    const { source, target, moving, movingContacts, existing, children, linkedDeals, timeline, revision } =
+      await inspect(ctx, tx, input);
     if (input.revision !== revision) throw conflict("The records changed. Review the merge again.");
     const actor = actorOf(ctx.principal);
     const stamp = { ...updatedByColumns(actor), version: sql`version + 1` };
@@ -249,9 +279,10 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
         action: "update",
         changes: { organizations: [source.id, target.id] },
       });
-      await emitEvent(tx, "contact.updated", await contactEvent(tx, row!));
+      if (!movingContacts.get(link.contactId)!.deletedAt)
+        await emitEvent(tx, "contact.updated", await contactEvent(tx, row!));
     }
-    for (const { id } of children) {
+    for (const { id, deletedAt } of children) {
       const [row] = await tx
         .update(organizations)
         .set({ ...stamp, parentId: target.id })
@@ -263,9 +294,9 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
         action: "update",
         changes: { parentId: [source.id, target.id] },
       });
-      await emitEvent(tx, "organization.updated", await eventRepresentation(tx, row!));
+      if (!deletedAt) await emitEvent(tx, "organization.updated", await eventRepresentation(tx, row!));
     }
-    for (const { id } of linkedDeals) {
+    for (const { id, deletedAt } of linkedDeals) {
       const [row] = await tx
         .update(deals)
         .set({ ...stamp, organizationId: target.id })
@@ -277,7 +308,7 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
         action: "update",
         changes: { organizationId: [source.id, target.id] },
       });
-      await emitEvent(tx, "deal.updated", await dealEvent(tx, row!));
+      if (!deletedAt) await emitEvent(tx, "deal.updated", await dealEvent(tx, row!));
     }
     await refreshSearchText(
       tx,

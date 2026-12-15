@@ -12,6 +12,7 @@ import type {
   SubmissionOutcomeFilter,
 } from "@crm/shared/api/forms";
 import { ApiError, api, apiUrl } from "@/lib/api";
+import { csvBlob } from "@/lib/records";
 
 export type FormListParams = { q?: string; status?: FormStatus; page: number };
 export type SubmissionParams = { q?: string; outcome?: SubmissionOutcomeFilter; page: number };
@@ -164,7 +165,7 @@ export async function downloadSubmissions(formId: string, body: SubmissionExport
       error?.fields,
     );
   }
-  const blob = await response.blob();
+  const blob = csvBlob(await response.text());
   const disposition = response.headers.get("content-disposition") ?? "";
   const name =
     /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ??

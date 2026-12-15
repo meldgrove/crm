@@ -39,6 +39,11 @@ export type AttemptOutcome =
 
 export type AttemptResult = { outcome: AttemptOutcome; responseStatus: number | null; error: string | null };
 
+/** PostgreSQL text can't hold NUL: storing a receiver's answer with one would fail and resend the event. */
+function withoutNul(text: string): string {
+  return text.replaceAll("\u0000", "");
+}
+
 function describe(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as NodeJS.ErrnoException).code;
@@ -136,7 +141,7 @@ export async function attemptDelivery(
     );
     responseStatus = response.status;
     responseBody = quotedParts(url)
-      .reduce((text, part) => text.replaceAll(part, "***"), response.body)
+      .reduce((text, part) => text.replaceAll(part, "***"), withoutNul(response.body))
       .slice(0, RESPONSE_BODY_LIMIT);
     if (response.status < 200 || response.status >= 300) {
       error =
@@ -146,7 +151,7 @@ export async function attemptDelivery(
     }
   } catch (cause) {
     permanent = cause instanceof RefusedTargetError;
-    error = describe(cause);
+    error = withoutNul(describe(cause));
   }
 
   const succeeded = error === null;

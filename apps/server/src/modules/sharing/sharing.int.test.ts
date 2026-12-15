@@ -164,4 +164,56 @@ describe("sharing", () => {
     const keys = await request("GET", "/api/v1/sharing/principals?types=api_key", { cookie: admin.cookie });
     expect(keys.body.map((entry: { label: string }) => entry.label)).toEqual(["Sync key"]);
   });
+
+  it("lists principals to API keys only with metadata:read", async () => {
+    const member = await createUser({ name: "Zoë Member" });
+    const formsOnly = await createApiKey({ scopes: ["forms:read"] });
+    expect(
+      (await request("GET", "/api/v1/sharing/principals?q=zoe", { token: formsOnly.token })).status,
+    ).toBe(403);
+    const metadata = await createApiKey({ scopes: ["metadata:read"] });
+    const people = await request("GET", "/api/v1/sharing/principals?q=zoe", { token: metadata.token });
+    expect(people.body).toMatchObject([{ principalType: "user", id: member.id }]);
+  });
+
+  it("answers a sharing change of a key without the read scope, also when it gives up its own access", async () => {
+    const key = await createApiKey({ scopes: ["contacts:write"] });
+    const created = await request("POST", "/api/v1/contacts", {
+      token: key.token,
+      body: { firstName: "Kai" },
+    });
+    expect(created.status).toBe(200);
+    const changed = await request("PUT", `/api/v1/sharing/contact/${created.body.id}`, {
+      token: key.token,
+      body: { grants: [] },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({ grants: [], canManage: false });
+  });
+
+  it("tells a key without the write scope that it can't change the sharing", async () => {
+    const [contact] = await getDb().insert(contacts).values({ firstName: "Kai" }).returning();
+    const path = `/api/v1/sharing/contact/${contact!.id}`;
+    const reader = await createApiKey({ role: "admin", scopes: ["contacts:read"] });
+    expect((await request("GET", path, { token: reader.token })).body.canManage).toBe(false);
+    const writer = await createApiKey({ role: "admin", scopes: ["contacts:read", "contacts:write"] });
+    expect((await request("GET", path, { token: writer.token })).body.canManage).toBe(true);
+  });
+
+  it("shares in bulk with ids in any letter case", async () => {
+    const owner = await session();
+    const colleague = await createUser();
+    const [mine] = await getDb()
+      .insert(organizations)
+      .values({ name: "Mine", ownerId: owner.user.id })
+      .returning();
+    const bulk = await request("POST", "/api/v1/sharing/organization/bulk", {
+      cookie: owner.cookie,
+      body: {
+        ids: [mine!.id.toUpperCase()],
+        grants: [{ principalType: "user", principalId: colleague.id, level: "read" }],
+      },
+    });
+    expect(bulk.body).toEqual({ updated: 1, skipped: [] });
+  });
 });

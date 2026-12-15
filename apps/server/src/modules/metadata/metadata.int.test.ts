@@ -395,4 +395,11 @@ describe("tags", () => {
       (await request("POST", "/api/v1/tags", { cookie: admin.cookie, body: { name: "events" } })).status,
     ).toBe(409);
   });
+
+  it("lists tags to API keys only with a scope that reads records or metadata", async () => {
+    const formsOnly = await createApiKey({ scopes: ["forms:read"] });
+    expect((await request("GET", "/api/v1/tags", { token: formsOnly.token })).status).toBe(403);
+    const reader = await createApiKey({ scopes: ["contacts:read"] });
+    expect((await request("GET", "/api/v1/tags", { token: reader.token })).status).toBe(200);
+  });
 });

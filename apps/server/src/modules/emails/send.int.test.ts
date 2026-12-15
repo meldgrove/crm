@@ -238,6 +238,25 @@ describe("one-to-one email", () => {
     expect(outbound).toMatchObject({ status: "failed", emailId: email!.id });
   });
 
+  it("gives up after the attempts the message has used, even in a fresh job", async () => {
+    await insertAccount({ smtpPort: 1 });
+    const member = await createUser();
+    const result = await sendEmail(contextFor(member), {
+      to: [{ email: uniqueAddress() }],
+      subject: "Will fail",
+      bodyHtml: "<p>x</p>",
+    });
+    await getDb().update(outboundMessages).set({ attempts: 7 }).where(eq(outboundMessages.id, result.id));
+    await expect(runTask("email.send-outbound", { messageId: result.id }, 1)).rejects.toThrow();
+    const [outbound] = await getDb().select().from(outboundMessages);
+    expect(outbound).toMatchObject({ status: "failed", attempts: 8 });
+    await runTask("email.send-outbound", { messageId: result.id }, 1);
+    expect((await getDb().select().from(outboundMessages))[0]).toMatchObject({
+      status: "failed",
+      attempts: 8,
+    });
+  });
+
   it("answers a logged email in its thread", async () => {
     await insertAccount();
     const member = await createUser();

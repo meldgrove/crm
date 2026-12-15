@@ -16,7 +16,8 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput } from "@/components/records/field-input";
+import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
 import { groupCustomFields } from "@/components/records/properties-panel";
@@ -193,6 +194,7 @@ function DealForm({
 }) {
   const t = useT(dealMessages);
   const tc = useT(common);
+  const tr = useT(recordMessages);
   const me = useMe();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -267,7 +269,10 @@ function DealForm({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const local = validateDeal(values, t);
+    const local = {
+      ...validateDeal(values, t),
+      ...invalidNumberErrors(values.customFields, tr("invalidNumber")),
+    };
     if (Object.keys(local).length) {
       setErrors(local);
       focusFirst(Object.keys(local));

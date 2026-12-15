@@ -44,6 +44,8 @@ export function ActivityComposer(props: { entityType: RecordType; entityId: stri
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    // Ctrl/⌘ + Enter submits even while the button is disabled.
+    if (create.isPending) return;
     if (!title.trim() && !body.trim()) {
       setErrors({ title: [t("contentRequired")] });
       return;

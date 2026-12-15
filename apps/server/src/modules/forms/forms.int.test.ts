@@ -626,8 +626,13 @@ describe("forms API", () => {
     expect((await request("GET", `/api/v1/submissions/${matched.id}`, { cookie: owner.cookie })).status).toBe(
       404,
     );
-    const [entry] = await getDb().select().from(activities).where(eq(activities.entityId, hidden!.id));
-    expect(entry!.deletedAt).not.toBeNull();
+    // The timeline entry repeats the answers: it is removed, not only hidden.
+    expect(
+      await getDb()
+        .select()
+        .from(activities)
+        .where(and(eq(activities.entityId, hidden!.id), eq(activities.type, "form_submission"))),
+    ).toHaveLength(0);
     const [audit] = await getDb()
       .select()
       .from(auditLog)

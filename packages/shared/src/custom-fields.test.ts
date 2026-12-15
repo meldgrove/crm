@@ -32,6 +32,13 @@ describe("normalizeFieldValue", () => {
     expect(normalizeFieldValue(field({ type: "date" }), "2026-02-28").ok).toBe(true);
     expect(normalizeFieldValue(field({ type: "date" }), "2026-02-30").ok).toBe(false);
     expect(normalizeFieldValue(field({ type: "date" }), "30.01.2026").ok).toBe(false);
+    const datetime = field({ type: "datetime" });
+    expect(normalizeFieldValue(datetime, "2026-03-31T18:00:00+02:00")).toEqual({
+      ok: true,
+      value: "2026-03-31T16:00:00.000Z",
+    });
+    expect(normalizeFieldValue(datetime, "2027-02-29T09:00:00+01:00").ok).toBe(false);
+    expect(normalizeFieldValue(datetime, "2026-03-31 18:00 (Zeit)").ok).toBe(false);
     expect(normalizeFieldValue(field({ type: "email" }), "Ada@Example.org")).toEqual({
       ok: true,
       value: "ada@example.org",

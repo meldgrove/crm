@@ -406,6 +406,42 @@ describe("IMAP polling", () => {
     expect(await getDb().select().from(inboundMessages)).toHaveLength(3);
   });
 
+  it("reads only unseen messages again when the first poll fails midway", async () => {
+    const { account } = await insertAccount({
+      imapEnabled: true,
+      imapHost: "imap.example.org",
+      imapUser: "log",
+    });
+    const message = (n: number) =>
+      Buffer.from(rawMessage({ from: "ada@example.org", messageId: `<m${n}@example.org>` }));
+    const messages = new Map([
+      [3, message(3)],
+      [4, message(4)],
+      [5, message(5)],
+    ]);
+    const state = { uidValidity: "100", seen: new Set([4]) };
+    const { connector } = fakeMailbox(messages, state);
+    let fail = true;
+    const failing = async (): Promise<ImapSession> => {
+      const session = await connector();
+      return {
+        ...session,
+        source: async (uid: number) => {
+          if (uid === 5 && fail) throw new Error("Connection lost");
+          return session.source(uid);
+        },
+      };
+    };
+
+    expect(await pollImapAccount(account.id, failing)).toEqual({ stored: 1, error: "Connection lost" });
+    fail = false;
+    expect(await pollImapAccount(account.id, failing)).toEqual({ stored: 1 });
+    const stored = await getDb().select().from(inboundMessages);
+    expect(stored).toHaveLength(2);
+    const [row] = await getDb().select().from(emailAccounts);
+    expect(row).toMatchObject({ imapLastUid: 5 });
+  });
+
   it("records connection errors on the account and keeps progress", async () => {
     const { account } = await insertAccount({
       imapEnabled: true,

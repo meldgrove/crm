@@ -15,7 +15,8 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput } from "@/components/records/field-input";
+import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
 import { groupCustomFields } from "@/components/records/properties-panel";
@@ -142,6 +143,7 @@ function OrganizationForm({
 }) {
   const t = useT(organizationMessages);
   const tc = useT(common);
+  const tr = useT(recordMessages);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("organization");
@@ -198,6 +200,13 @@ function OrganizationForm({
     if (!values.name.trim()) {
       setErrors({ name: t("nameRequired") });
       document.getElementById("organization-name")?.focus();
+      return;
+    }
+    const invalid = invalidNumberErrors(values.customFields, tr("invalidNumber"));
+    const firstInvalid = Object.keys(invalid)[0];
+    if (firstInvalid) {
+      setErrors(invalid);
+      document.getElementById(`organization-${firstInvalid.replace(/^customFields\./, "custom-")}`)?.focus();
       return;
     }
     setPending(true);

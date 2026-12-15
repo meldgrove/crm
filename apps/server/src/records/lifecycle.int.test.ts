@@ -141,6 +141,16 @@ describe.each(registeredTypes().map((definition) => [definition.type, definition
       expect(await webhooks()).toHaveLength(3);
     });
 
+    it("accepts ids in any letter case in bulk actions", async () => {
+      const owner = await session();
+      const record = await createRecord(type, owner.cookie, "Garden");
+      const bulk = await request("POST", `${path}/bulk`, {
+        cookie: owner.cookie,
+        body: { ids: [record.id.toUpperCase()], action: { type: "delete" } },
+      });
+      expect(bulk.body).toEqual({ updated: 1, skipped: [] });
+    });
+
     it("refuses delete, restore and bulk without access, to viewers and to keys without the write scope", async () => {
       const owner = await session();
       const record = await createRecord(type, owner.cookie, "Garden");

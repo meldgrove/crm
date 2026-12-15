@@ -20,6 +20,13 @@ export function forwardedClient(header: string | null | undefined, hops: number)
   return entries.length >= hops ? entries[entries.length - hops]! : null;
 }
 
+/** The request's headers with the client IP the app trusts, for calls into the authentication library. */
+export function trustedAuthHeaders(c: Context): Headers {
+  const headers = new Headers(c.req.raw.headers);
+  headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
+  return headers;
+}
+
 /** The client's IP address: from X-Forwarded-For behind trusted proxies (TRUST_PROXY), else the socket address. */
 export function clientIp(c: Context): string | null {
   const forwarded = forwardedClient(c.req.header("x-forwarded-for"), config().TRUST_PROXY);

@@ -14,7 +14,8 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
-import { FieldInput } from "@/components/records/field-input";
+import { FieldInput, invalidNumberErrors } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker, UserPicker } from "@/components/records/pickers";
 import { groupCustomFields } from "@/components/records/properties-panel";
@@ -143,6 +144,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () => void }) {
   const t = useT(contactMessages);
   const tc = useT(common);
+  const tr = useT(recordMessages);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("contact");
@@ -188,6 +190,13 @@ function ContactForm({ contact, onReload }: { contact?: Contact; onReload?: () =
     if (!values.firstName.trim() && !values.lastName.trim() && !values.email.trim()) {
       setErrors({ firstName: t("nameRequired") });
       document.getElementById("contact-firstName")?.focus();
+      return;
+    }
+    const invalid = invalidNumberErrors(values.customFields, tr("invalidNumber"));
+    const firstInvalid = Object.keys(invalid)[0];
+    if (firstInvalid) {
+      setErrors(invalid);
+      document.getElementById(`contact-${firstInvalid.replace(/^customFields\./, "custom-")}`)?.focus();
       return;
     }
     setPending(true);

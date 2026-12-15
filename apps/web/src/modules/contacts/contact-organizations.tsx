@@ -20,6 +20,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import type { Ref } from "@/lib/records";
+import { organizationKeys } from "@/modules/organizations/api";
 import { contactKeys } from "./api";
 import { contactMessages } from "./messages";
 
@@ -98,6 +99,8 @@ function LinkDialog({
           ...body,
         });
       toast.success(link ? t("linkSaved") : t("linkAdded"));
+      // The organization's contact list shows the link too.
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
       await queryClient.invalidateQueries({ queryKey: contactKeys.detail(contactId) });
       onOpenChange(false);
     } catch (error) {
@@ -212,6 +215,7 @@ export function ContactOrganizations({ contact, canWrite }: { contact: Contact; 
     try {
       await api.delete(`/contacts/${contact.id}/organizations/${removing.linkId}`);
       toast.success(t("linkRemoved"));
+      void queryClient.invalidateQueries({ queryKey: organizationKeys.all });
       await queryClient.invalidateQueries({ queryKey: contactKeys.detail(contact.id) });
     } catch (error) {
       toast.error(errorMessage(error));

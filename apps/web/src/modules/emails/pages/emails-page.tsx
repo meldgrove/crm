@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, FileText, Mail, PenLine, Search } from "lucide-react";
 import type { EmailDirection, EmailSummary } from "@crm/shared/api/email";
@@ -15,7 +14,7 @@ import { useEmails } from "../api";
 import { messages } from "../messages";
 import { EmailStatusBadge, formatAddress } from "../components/labels";
 import { useComposeEmail } from "../components/compose-email-dialog";
-import { useDebounced } from "../components/recipient-input";
+import { useUrlSearchText } from "../components/url-search";
 
 export type EmailsSearch = { q?: string; direction?: EmailDirection; page?: number };
 
@@ -80,21 +79,16 @@ export function EmailsPage({ search }: { search: EmailsSearch }) {
   const t = useT(messages);
   const tc = useT(common);
   const navigate = useNavigate({ from: "/emails" });
+  const [query, setQuery] = useUrlSearchText(search.q, (q) => {
+    void navigate({
+      search: (previous: typeof search) => ({ ...previous, q, page: undefined }),
+      replace: true,
+    });
+  });
   const canSend = useHasRole("member");
   const compose = useComposeEmail();
-  const [query, setQuery] = useState(search.q ?? "");
-  const debounced = useDebounced(query, 300);
   const page = search.page ?? 1;
   const emails = useEmails({ q: search.q, direction: search.direction, page, pageSize: PAGE_SIZE });
-
-  useEffect(() => {
-    if ((debounced || undefined) !== search.q) {
-      void navigate({
-        search: (previous: typeof search) => ({ ...previous, q: debounced || undefined, page: undefined }),
-        replace: true,
-      });
-    }
-  }, [debounced, search.q, navigate]);
 
   const pages = emails.data ? Math.max(1, Math.ceil(emails.data.total / PAGE_SIZE)) : 1;
   const setPage = (next: number) =>

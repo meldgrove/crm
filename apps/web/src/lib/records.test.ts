@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import type { SavedView } from "@crm/shared/api/views";
 import {
   cleanFilter,
   detailValues,
+  downloadExport,
   formatColumns,
   hasExplicitListParams,
   isoToZonedInput,
@@ -319,5 +320,35 @@ describe("time zones", () => {
   it("rejects times skipped by a clock change", () => {
     expect(zonedInputToIso("2026-03-29T02:30", "Europe/Paris")).toBeNull();
     expect(zonedInputToIso("not a time", "UTC")).toBeNull();
+  });
+});
+
+describe("downloadExport", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("saves the file with a byte order mark, so spreadsheet programs read it as UTF-8", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("\uFEFFName\nZoë\n", { headers: { "content-type": "text/csv" } })),
+    );
+    let saved: Blob | undefined;
+    URL.createObjectURL = (blob: Blob) => {
+      saved = blob;
+      return "blob:export";
+    };
+    URL.revokeObjectURL = () => undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await downloadExport("contact", {});
+    const reader = new FileReader();
+    const read = new Promise<ArrayBuffer>((resolve) => {
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+    });
+    reader.readAsArrayBuffer(saved!);
+    const bytes = new Uint8Array(await read);
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes)).toBe("Name\nZoë\n");
   });
 });

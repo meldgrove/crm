@@ -259,10 +259,9 @@ the meantime). The summary shows how many rows were created, skipped as
 duplicates and not imported; download the error CSV for the rest.
 
 If the connection drops, **Retry** resends the last unconfirmed batch and
-continues while the dialog stays open. With source IDs, the CRM returns
-saved results for rows it already processed, even if the response was lost.
-For a one-time deal import, check for saved deals before retrying. Closing
-the dialog ends the import. Rows already imported stay.
+continues while the dialog stays open. The CRM returns saved results for rows
+it already processed, even if the response was lost, so a retry saves no row
+twice. Closing the dialog ends the import. Rows already imported stay.
 
 ### Import history
 

@@ -74,7 +74,12 @@ export type RecordFieldsProps = {
  * person may change the record and the field. Used for properties and for
  * core fields on detail pages.
  */
-export function RecordFields({ entityType, record, fields, columns = 1, className }: RecordFieldsProps) {
+export function RecordFields(props: RecordFieldsProps) {
+  // The page stays mounted when only the record changes: start over with its version and drafts.
+  return <RecordFieldsOf key={props.record.id} {...props} />;
+}
+
+function RecordFieldsOf({ entityType, record, fields, columns = 1, className }: RecordFieldsProps) {
   const queryClient = useQueryClient();
   const isMember = useHasRole("member");
   const patch = usePatchField(entityType);

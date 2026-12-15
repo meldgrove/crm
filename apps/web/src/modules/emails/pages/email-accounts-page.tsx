@@ -49,7 +49,7 @@ import {
 } from "../api";
 import { messages } from "../messages";
 import { SuppressionBadge } from "../components/labels";
-import { useDebounced } from "../components/recipient-input";
+import { useUrlSearchText } from "../components/url-search";
 import { AccountForm } from "./account-form";
 import { SystemEmailCard } from "./system-email-card";
 
@@ -389,23 +389,19 @@ function SuppressionsTab({ search }: { search: EmailAccountsSearch }) {
   const tc = useT(common);
   const format = useFormatter();
   const navigate = useNavigate({ from: "/admin/email-accounts" });
-  const [query, setQuery] = useState(search.q ?? "");
-  const debounced = useDebounced(query, 300);
   const page = search.page ?? 1;
   const pageSize = 50;
+  const [query, setQuery] = useUrlSearchText(search.q, (q) => {
+    void navigate({
+      search: (previous: typeof search) => ({ ...previous, q, page: undefined }),
+      replace: true,
+    });
+  });
   const suppressions = useSuppressions({ q: search.q, reason: search.reason, page, pageSize });
   const remove = useRemoveSuppression();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Suppression | null>(null);
 
-  useEffect(() => {
-    if ((debounced || undefined) !== search.q) {
-      void navigate({
-        search: (previous: typeof search) => ({ ...previous, q: debounced || undefined, page: undefined }),
-        replace: true,
-      });
-    }
-  }, [debounced, search.q, navigate]);
   const pages = suppressions.data ? Math.max(1, Math.ceil(suppressions.data.total / pageSize)) : 1;
 
   return (

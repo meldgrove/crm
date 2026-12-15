@@ -57,6 +57,7 @@ describe("parseCell", () => {
     expect(parseCell(field("datetime"), "2026-03-31T18:00Z")).toEqual(ok("2026-03-31T18:00:00.000Z"));
     expect(parseCell(field("datetime"), "2026-03-31T18:00:00")).toMatchObject(failed);
     expect(parseCell(field("datetime"), "2026-03-31 18:00:00+02:00")).toMatchObject(failed);
+    expect(parseCell(field("datetime"), "2027-02-29T09:00:00+01:00")).toMatchObject(failed);
   });
 
   it("reads true and false in any case", () => {

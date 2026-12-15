@@ -18,7 +18,7 @@ import { activePolicy } from "../auth/staff";
 import { auth } from "../auth/auth";
 import { backchannelLogout } from "../auth/logout";
 import { rateLimit } from "./rate-limit";
-import { CLIENT_IP_HEADER, clientIp } from "./client-ip";
+import { trustedAuthHeaders } from "./client-ip";
 import { FOLLOW_UP_SCOPE, SCOPE } from "../modules/hub/protocol";
 import { lookup, oauth } from "../modules/hub/routes";
 import { API_MODULES } from "../modules";
@@ -138,8 +138,7 @@ export function createApp() {
     )
       return c.json({ message: "Sign in with the configured provider." }, 403);
     // Replace any client-supplied value with the address the app trusts.
-    const headers = new Headers(c.req.raw.headers);
-    headers.set(CLIENT_IP_HEADER, clientIp(c) ?? "unknown");
+    const headers = trustedAuthHeaders(c);
     const body = c.req.method === "GET" ? undefined : c.req.raw.body;
     return auth().handler(
       new Request(url, {

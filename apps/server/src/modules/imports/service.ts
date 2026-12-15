@@ -540,19 +540,18 @@ export async function commitImport(
     if (!run || run.createdBy !== user.id) throw notFound("This import no longer exists");
     if (run.entityType !== adapter.type || run.source !== (source ?? null))
       throw validationError({ runId: ["This import is for another record type or source"] });
+    // A retried batch (the response was lost) gets the saved results instead of saving the rows twice.
     const saved = new Map<number, ImportRowResult>();
     const hashes = new Map<number, string>();
-    if (source) {
-      for (const row of input.rows) hashes.set(row.row, fingerprint([input.mapping, row]));
-      const receipts = await tx
-        .select()
-        .from(importReceipts)
-        .where(and(eq(importReceipts.runId, runId), inArray(importReceipts.row, [...hashes.keys()])));
-      for (const receipt of receipts) {
-        if (receipt.fingerprint !== hashes.get(receipt.row))
-          throw conflict("This row was already submitted with different values. Start a new import.");
-        saved.set(receipt.row, receipt.result);
-      }
+    for (const row of input.rows) hashes.set(row.row, fingerprint([input.mapping, row]));
+    const receipts = await tx
+      .select()
+      .from(importReceipts)
+      .where(and(eq(importReceipts.runId, runId), inArray(importReceipts.row, [...hashes.keys()])));
+    for (const receipt of receipts) {
+      if (receipt.fingerprint !== hashes.get(receipt.row))
+        throw conflict("This row was already submitted with different values. Start a new import.");
+      saved.set(receipt.row, receipt.result);
     }
     const rows = input.rows.filter((row) => !saved.has(row.row));
     if (rows.length) {
@@ -562,15 +561,14 @@ export async function commitImport(
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"imports:" + adapter.type}))`);
       }
       const results = await processBatch(ctx, user, tx, adapter, { ...input, rows }, "commit");
-      if (source)
-        await tx.insert(importReceipts).values(
-          results.map((result) => ({
-            runId,
-            row: result.row,
-            fingerprint: hashes.get(result.row)!,
-            result,
-          })),
-        );
+      await tx.insert(importReceipts).values(
+        results.map((result) => ({
+          runId,
+          row: result.row,
+          fingerprint: hashes.get(result.row)!,
+          result,
+        })),
+      );
       for (const result of results) saved.set(result.row, result);
       const summary = summarize(results);
       await tx

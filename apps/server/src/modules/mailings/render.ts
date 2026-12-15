@@ -134,8 +134,11 @@ export type BuiltMessage = {
   /** What is sent (with tracking when on). */
   html: string;
   text: string;
-  /** The HTML without tracking, for the email log. */
-  loggedHtml: string;
+  /**
+   * The copy for the email log: without tracking, and with an unsubscribe
+   * link that does nothing (everyone who can read the contact sees it).
+   */
+  logged: { subject: string; html: string; text: string };
   headers: Record<string, string>;
 };
 
@@ -165,6 +168,12 @@ export function buildMessage(
   const merged: MergeData = { ...data, "unsubscribe.url": link?.url ?? inertUnsubscribeUrl() };
   const bodyHtml = withUnsubscribeFooter(content.bodyHtml, options.organizationName, options.locale);
   const rendered = renderEmail({ subject: content.subject, bodyHtml }, merged);
+  const logged = link
+    ? renderEmail(
+        { subject: content.subject, bodyHtml },
+        { ...merged, "unsubscribe.url": inertUnsubscribeUrl() },
+      )
+    : rendered;
   let html = rendered.html;
   if (options.trackingId && content.trackClicks) html = rewriteLinks(html, options.trackingId);
   if (options.trackingId && content.trackOpens) {
@@ -174,7 +183,7 @@ export function buildMessage(
     subject: rendered.subject,
     html,
     text: rendered.text,
-    loggedHtml: rendered.html,
+    logged: { subject: logged.subject, html: logged.html, text: logged.text },
     headers: link ? { ...link.headers } : {},
   };
 }
