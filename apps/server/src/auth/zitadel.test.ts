@@ -51,16 +51,16 @@ it("uses the reviewed IAM groups and checks the exact ZITADEL issuer, client and
       body: JSON.stringify({ issuer, client_id: client, sub: claims.sub, sid: claims.sid }),
     }),
   );
-  for (const change of [
-    { issuer: "other" },
-    { client_id: "other" },
-    { sub: "other" },
-    { active: false },
-    { revision: "2" },
-    { groups: [] },
-  ]) {
+  for (const [change, refusal] of [
+    [{ issuer: "other" }, "unknown"],
+    [{ client_id: "other" }, "unknown"],
+    [{ sub: "other" }, "unknown"],
+    [{ active: false }, "denied"],
+    [{ revision: "2" }, "expired"],
+    [{ groups: [] }, "expired"],
+  ] as const) {
     read.mockResolvedValueOnce(Response.json({ ...allow, ...change }));
-    expect(await verifyNative("123", "456", "1", ["staff"], 600)).toBeNull();
+    expect(await verifyNative("123", "456", "1", ["staff"], 600)).toBe(refusal);
   }
   read.mockRejectedValueOnce(new Error("offline"));
   expect(await approvedIdentity(claims, false, 600)).toBeNull();

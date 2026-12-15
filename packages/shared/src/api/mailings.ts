@@ -88,7 +88,7 @@ export const mailingSummarySchema = z
     startedAt: z.iso.datetime().nullable(),
     completedAt: z.iso.datetime().nullable(),
     counts: mailingCountsSchema,
-    /** Why a mailing failed to start or was stopped. */
+    /** Why a mailing failed to start, was stopped, or is due and still waits to start. */
     lastError: z.string().nullable(),
     owner: refSchema.nullable(),
     team: refSchema.nullable(),

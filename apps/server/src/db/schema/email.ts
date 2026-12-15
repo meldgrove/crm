@@ -193,6 +193,8 @@ export const mailings = pgTable(
       .notNull()
       .default("draft"),
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    /** A due mailing that had to wait (`lastError` says why) is tried again at this time. */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
     startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     trackOpens: boolean("track_opens").notNull().default(false),
@@ -213,7 +215,7 @@ export const mailings = pgTable(
     sentByKind: text("sent_by_kind", { enum: ["user", "api_key", "system"] }),
     sentById: uuid("sent_by_id"),
     sentByLabel: text("sent_by_label"),
-    /** Why the mailing failed to start or stopped. */
+    /** Why the mailing failed to start, stopped, or is due and still waits. */
     lastError: text("last_error"),
     ...timestamps(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

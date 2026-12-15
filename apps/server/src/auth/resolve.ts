@@ -2,7 +2,8 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getSetting } from "../core/settings";
 import type { Db, DbOrTx } from "../db/client";
 import { accounts, sessions, teamMembers, teams, users } from "../db/schema";
-import { activePolicy, staffAccess } from "./staff";
+import type { AccessRefusal } from "./native";
+import { activePolicy, checkStaffAccess } from "./staff";
 import { auth } from "./auth";
 import { principalForApiKey } from "./api-keys";
 import type { Principal, UserPrincipal } from "./principal";
@@ -25,7 +26,13 @@ export function passwordSecurity(oidc: boolean, hasPassword: boolean, enabled: b
   };
 }
 
-async function staffAccount(db: DbOrTx, userId: string, sessionId?: string, staffRevision?: string | null) {
+async function checkStaffAccount(
+  db: DbOrTx,
+  userId: string,
+  sessionId?: string,
+  staffRevision?: string | null,
+  explain?: boolean,
+) {
   const [user] = await db
     .select({
       id: users.id,
@@ -37,10 +44,25 @@ async function staffAccount(db: DbOrTx, userId: string, sessionId?: string, staf
     })
     .from(users)
     .where(and(eq(users.id, userId), eq(users.isActive, true)));
-  if (!user) return null;
-  const access = await staffAccess(db, userId, user.role, sessionId);
-  if (!access || (sessionId && access.revision !== (staffRevision ?? null))) return null;
+  if (!user) return { refused: "denied" as AccessRefusal };
+  const access = await checkStaffAccess(db, userId, user.role, sessionId, explain);
+  if ("refused" in access) return access;
+  if (sessionId && access.revision !== (staffRevision ?? null)) {
+    return { refused: "expired" as AccessRefusal };
+  }
   return { user, access, sessionId };
+}
+
+type StaffAccount = Exclude<Awaited<ReturnType<typeof checkStaffAccount>>, { refused: AccessRefusal }>;
+
+async function staffAccount(
+  db: DbOrTx,
+  userId: string,
+  sessionId?: string,
+  staffRevision?: string | null,
+): Promise<StaffAccount | null> {
+  const account = await checkStaffAccount(db, userId, sessionId, staffRevision);
+  return "refused" in account ? null : account;
 }
 
 /** One live decision per session or Hub credential. Never reuse it across requests. */
@@ -69,9 +91,21 @@ export async function loadUserPrincipal(
   return account ? staffPrincipal(db, account) : null;
 }
 
+/**
+ * Like `loadUserPrincipal` without a session, with the reason when the person
+ * has no access now: `expired` and `unknown` can pass, `denied` does not.
+ */
+export async function checkUserPrincipal(
+  db: DbOrTx,
+  userId: string,
+): Promise<UserPrincipal | { refused: AccessRefusal }> {
+  const account = await checkStaffAccount(db, userId, undefined, undefined, true);
+  return "refused" in account ? account : staffPrincipal(db, account);
+}
+
 export async function staffPrincipal(
   db: DbOrTx,
-  { user, access, sessionId }: NonNullable<Awaited<ReturnType<typeof staffAccount>>>,
+  { user, access, sessionId }: StaffAccount,
 ): Promise<UserPrincipal> {
   const memberships =
     access.memberships ??

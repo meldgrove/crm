@@ -8,6 +8,16 @@ import { iamLogoutReceipts, sessions, staffLinks } from "../db/schema";
 export const nativeSessionSeconds = 12 * 60 * 60;
 export const freshSeconds = 5 * 60;
 
+/**
+ * Why a person has no access at the moment:
+ * - `denied`: they may not use the CRM;
+ * - `expired`: the stored rights are out of date, only a new sign-in renews them;
+ * - `unknown`: IAM gave no usable answer, or the CRM's sign-in is not set up.
+ * No access follows from any of them. The reason only tells background work
+ * whether waiting can help.
+ */
+export type AccessRefusal = "denied" | "expired" | "unknown";
+
 const opaque = z.string().min(1).max(1024);
 const groups = z.array(z.string()).transform((values) => [...new Set(values)].sort());
 const identity = z.object({
@@ -49,7 +59,11 @@ export function unchanged(left: string[] | null, right: string[]) {
 
 // A browser check includes the provider session. Background work and personal
 // grants have no browser and must check the person independently of sign-out.
-async function accessStatus(sub: string, sid: string | undefined, maxAgeSeconds: number) {
+async function accessStatus(
+  sub: string,
+  sid: string | undefined,
+  maxAgeSeconds: number,
+): Promise<{ current: z.infer<typeof status>; validUntil: Date } | AccessRefusal> {
   const {
     OIDC_ISSUER: issuer,
     OIDC_CLIENT_ID: client_id,
@@ -77,19 +91,30 @@ async function accessStatus(sub: string, sid: string | undefined, maxAgeSeconds:
         cache: "no-store",
       },
     );
-    if (!response.ok) return null;
+    if (!response.ok) return "unknown";
     const data: unknown = await response.json();
     if (
       IAM_ZITADEL_TOKEN &&
       !z.object({ issuer: z.literal(issuer), client_id: z.literal(client_id) }).safeParse(data).success
     )
-      return null;
+      return "unknown";
+    if (z.object({ active: z.literal(false) }).safeParse(data).success) return "denied";
     const current = status.parse(data);
-    return current.sub === sub && validUntil > new Date() ? { current, validUntil } : null;
+    return current.sub === sub && validUntil > new Date() ? { current, validUntil } : "unknown";
   } catch {
     // Network failures and incomplete responses must never renew access.
-    return null;
+    return "unknown";
   }
+}
+
+/**
+ * Why a person whose stored rights are gone has no access. IAM signs people
+ * out of the CRM after every change of their groups, so only IAM can tell
+ * whether they may sign in again.
+ */
+export async function signedOutRefusal(sub: string, maxAgeSeconds: number): Promise<AccessRefusal> {
+  const result = await accessStatus(sub, undefined, maxAgeSeconds);
+  return typeof result === "string" ? result : "expired";
 }
 
 // ZITADEL verifies the identity. Only IAM supplies the pilot's access claims.
@@ -101,7 +126,7 @@ export async function approvedIdentity(
   const login = identity.pick({ sub: true, sid: true }).safeParse(claims);
   if (!login.success) return null;
   const result = await accessStatus(login.data.sub, login.data.sid, maxAgeSeconds);
-  if (!result) return null;
+  if (typeof result === "string") return null;
   const { current, validUntil } = result;
   const native = nativeIdentity(
     config().IAM_ZITADEL_TOKEN
@@ -120,27 +145,25 @@ export async function verifyNative(
   expectedGroups: string[],
   maxAgeSeconds: number,
   privileged = false,
-) {
+): Promise<Date | AccessRefusal> {
   const result = await accessStatus(sub, sid, maxAgeSeconds);
-  if (
-    !result ||
-    (privileged && !result.current.protected) ||
-    result.current.revision !== revision ||
-    !unchanged(result.current.groups, expectedGroups)
-  )
-    return null;
+  if (typeof result === "string") return result;
+  if (privileged && !result.current.protected) return "denied";
+  if (result.current.revision !== revision || !unchanged(result.current.groups, expectedGroups))
+    return "expired";
   return result.validUntil;
 }
 
 // Session and directory deadlines are separate. A second browser or a Hub
-// refresh cannot extend the authority check for an older browser.
-export async function nativeAccess(
+// refresh cannot extend the authority check for an older browser. Null: the
+// person has access.
+export async function nativeRefusal(
   db: DbOrTx,
   link: typeof staffLinks.$inferSelect,
   sessionId: string | undefined,
   maxAgeSeconds: number,
-) {
-  if (!link.nativeRevision || !link.nativeGroups || !link.validUntil) return false;
+): Promise<AccessRefusal | null> {
+  if (!link.nativeRevision || !link.nativeGroups || !link.validUntil) return "expired";
   const [session] = sessionId
     ? await db
         .select({
@@ -157,9 +180,9 @@ export async function nativeAccess(
           ),
         )
     : [];
-  if (sessionId && (!session?.sid || !session.until)) return false;
+  if (sessionId && (!session?.sid || !session.until)) return "expired";
   const now = new Date();
-  if (link.validUntil > now && (!sessionId || (session?.until && session.until > now))) return true;
+  if (link.validUntil > now && (!sessionId || (session?.until && session.until > now))) return null;
   const until = await verifyNative(
     link.subject,
     session?.sid ?? undefined,
@@ -168,7 +191,7 @@ export async function nativeAccess(
     maxAgeSeconds,
     link.directoryRole === "admin" || link.directoryRole === "superadmin",
   );
-  if (!until) return false;
+  if (!(until instanceof Date)) return until;
   // Compare against the original snapshot. A concurrent logout, policy
   // replacement or fresh sign-in must never resurrect old authorizations.
   const [updated] = await db
@@ -184,7 +207,7 @@ export async function nativeAccess(
       ),
     )
     .returning({ id: staffLinks.userId });
-  if (!updated) return false;
+  if (!updated) return "expired";
   if (sessionId && session?.sid) {
     const [live] = await db
       .update(sessions)
@@ -199,9 +222,9 @@ export async function nativeAccess(
         ),
       )
       .returning({ id: sessions.id });
-    if (!live) return false;
+    if (!live) return "expired";
   }
-  return until > new Date();
+  return until > new Date() ? null : "expired";
 }
 
 // A logout can arrive after IAM accepted a code but before Better Auth

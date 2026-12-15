@@ -102,6 +102,24 @@ You can't continue without at least one recipient.
   minute of its time. Who receives it is decided then, not when you schedule
   it. **Cancel schedule** turns it back into a draft.
 
+A scheduled mailing starts with the rights of the person who scheduled it, so
+the CRM checks these rights again when it is due:
+
+- They may no longer send mailings (deactivated, or not a manager any more):
+  the mailing **fails** at once.
+- Their rights can't be confirmed: the mailing stays **Scheduled**, its page
+  shows why, and the CRM tries again every five minutes. After 24 hours it
+  fails. Nothing is sent before the rights are confirmed.
+
+With single sign-on through an [external provider](../staff-identity.md#external-provider),
+rights are confirmed only for the time set in `maxAgeSeconds` after a sign-in.
+A mailing due later than that waits until the person who scheduled it signs in
+to the CRM again. With Meldgrove IAM the CRM asks IAM itself; a new sign-in is
+needed only when the person's groups or access changed.
+
+A mailing that failed before it started can go back to draft with **Change and
+send again** (managers).
+
 Members see a note instead and can **share** the draft with a manager.
 
 ## What happens when a mailing is sent
@@ -191,6 +209,7 @@ manager role. Test copies are for signed-in people only.
 | `POST /mailings/{id}/test` `{ contactId? }`              | test copy to yourself                                    |
 | `POST /mailings/{id}/send` `{ scheduledAt? }`            | send now or schedule                                     |
 | `POST /mailings/{id}/cancel`                             | unschedule, or stop sending                              |
+| `POST /mailings/{id}/back-to-draft`                      | reopen a mailing that failed before it started           |
 | `POST /mailings/{id}/retry-failed`                       | queue failed recipients again                            |
 | `GET /mailings/{id}/recipients`                          | recipients (`status`, `q`), paged                        |
 
