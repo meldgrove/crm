@@ -145,7 +145,10 @@ export const mailingAudiencePreviewSchema = z
     suppressed: z.number().int(),
     /** Contacts without a primary email address. */
     withoutEmail: z.number().int(),
-    /** Contacts in the audience that you can't read (they are left out). */
+    /**
+     * Always 0, kept for compatibility. Contacts you can't read are left out;
+     * their number is not given.
+     */
     unreadable: z.number().int(),
     /** Contacts that share an address with another recipient (the address gets one message). */
     duplicates: z.number().int(),

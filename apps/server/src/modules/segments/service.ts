@@ -17,10 +17,11 @@ import type {
 } from "@crm/shared/api/segments";
 import type { ListResponse } from "@crm/shared/api/common";
 import { contactName } from "@crm/shared/format";
-import type { DbOrTx } from "../../db/client";
+import type { Db, DbOrTx } from "../../db/client";
 import { contacts, mailings, objectGrants, segmentMembers, segments, teams, users } from "../../db/schema";
 import { requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
+import { seesEveryContact } from "../../access/contacts";
 import { levelFor, type Grant } from "../../access/rule";
 import { audit, diff } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
@@ -29,6 +30,7 @@ import { AppError, conflict, fieldError } from "../../http/errors";
 import {
   contactFilterCondition,
   countAllMembers,
+  countReadableMembers,
   evaluating,
   loadSegmentRow,
   segmentCondition,
@@ -39,7 +41,8 @@ import {
  * Segments: static (explicit members) or dynamic (a saved contact filter).
  * Access follows the sharing rule for `segment`: members of the CRM create
  * segments; write access changes members and filters; manage access deletes.
- * Members shown to a principal are always limited to contacts it can read.
+ * Members and numbers shown to a principal are always limited to contacts it
+ * can read; the stored count of all members is for those who can read them all.
  */
 
 // ---------------------------------------------------------------- DTOs
@@ -77,14 +80,16 @@ async function toDtos(ctx: ServiceContext, rows: SegmentRow[]): Promise<Segment[
   ]);
   const ownerNames = new Map(owners.map((row) => [row.id, row.name]));
   const teamNames = new Map(teamRows.map((row) => [row.id, row.name]));
+  const own = seesEveryContact(ctx.principal) ? null : await countReadableMembers(ctx, rows);
+  const now = new Date().toISOString();
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     description: row.description,
     type: row.type,
     filters: row.type === "dynamic" ? (row.filters ?? { connector: "and", groups: [] }) : null,
-    memberCount: row.memberCount,
-    countedAt: row.countedAt?.toISOString() ?? null,
+    memberCount: own ? (own.get(row.id) ?? 0) : row.memberCount,
+    countedAt: own ? (own.has(row.id) ? now : null) : (row.countedAt?.toISOString() ?? null),
     owner: row.ownerId ? { id: row.ownerId, label: ownerNames.get(row.ownerId) ?? "" } : null,
     team: row.teamId ? { id: row.teamId, label: teamNames.get(row.teamId) ?? "" } : null,
     access:
@@ -509,8 +514,10 @@ async function changeMembers(
         changes: { [change === "add" ? "membersAdded" : "membersRemoved"]: result.changed },
       });
     }
-    const memberCount = (await refreshMemberCount(tx, ctx, row)) ?? row.memberCount;
-    return { ...result, memberCount };
+    const total = (await refreshMemberCount(tx, ctx, row)) ?? row.memberCount;
+    if (seesEveryContact(ctx.principal)) return { ...result, memberCount: total };
+    const own = await countReadableMembers({ ...ctx, db: tx as unknown as Db }, [row]);
+    return { ...result, memberCount: own.get(id) ?? 0 };
   });
 }
 

@@ -94,7 +94,6 @@ function routes(overrides: Record<string, (call: ApiCall) => unknown> = {}) {
             recipients: 5,
             suppressed: 2,
             withoutEmail: 1,
-            unreadable: 3,
             duplicates: 1,
             sample: [
               { contactId: VOLUNTEERS, name: "Ada Moreno", email: "ada@example.org", suppressed: null },
@@ -174,7 +173,7 @@ describe("MailingEditor", () => {
       screen.getByText("2 addresses opted out of mailings or bounced; they are skipped."),
     ).toBeInTheDocument();
     expect(screen.getByText("1 contacts have no email address.")).toBeInTheDocument();
-    expect(screen.getByText("3 contacts are left out because you can't see them.")).toBeInTheDocument();
+    expect(screen.getByText("Contacts you can't see are left out.")).toBeInTheDocument();
     expect(screen.getByText(/1 contacts share an address/)).toBeInTheDocument();
     expect(screen.getByText("ada@example.org")).toBeInTheDocument();
 

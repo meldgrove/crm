@@ -1,5 +1,6 @@
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
+import { readableContact } from "../../access/contacts";
 import type { Principal } from "../../auth/principal";
 import type { Db, DbOrTx } from "../../db/client";
 import { contacts, segmentMembers, segments } from "../../db/schema";
@@ -103,4 +104,50 @@ export async function countAllMembers(
       .where(and(sql`${contacts.deletedAt} is null`, condition)),
   );
   return Number(row?.count ?? 0);
+}
+
+/** Dynamic segments counted at the same time: a list stays fast and leaves connections to others. */
+const COUNTED_AT_ONCE = 4;
+
+/**
+ * The contacts of each segment the principal can read, by segment id. Dynamic
+ * segments whose filter can't be evaluated are missing. A total of all
+ * contacts would tell people about contacts they can't read: whoever chooses
+ * the conditions could rebuild hidden fields from it.
+ */
+export async function countReadableMembers(
+  ctx: EvaluationContext,
+  rows: readonly Pick<SegmentRow, "id" | "type" | "filters">[],
+): Promise<Map<string, number>> {
+  const readable = readableContact(ctx.principal);
+  const fixed = rows.filter((row) => row.type === "static").map((row) => row.id);
+  const counts = new Map(fixed.map((id) => [id, 0]));
+  if (fixed.length > 0) {
+    const members = await ctx.db
+      .select({ id: segmentMembers.segmentId, count: sql<number>`count(*)::int` })
+      .from(segmentMembers)
+      .innerJoin(contacts, eq(contacts.id, segmentMembers.contactId))
+      .where(and(inArray(segmentMembers.segmentId, fixed), readable))
+      .groupBy(segmentMembers.segmentId);
+    for (const { id, count } of members) counts.set(id, count);
+  }
+  const dynamic = rows.filter((row) => row.type === "dynamic");
+  const countNext = async () => {
+    for (let row = dynamic.shift(); row; row = dynamic.shift()) {
+      try {
+        const condition = await segmentCondition(ctx, row);
+        const [result] = await evaluating(() =>
+          ctx.db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(contacts)
+            .where(and(readable, condition)),
+        );
+        counts.set(row.id, result?.count ?? 0);
+      } catch (error) {
+        if (!(error instanceof AppError && error.status === 422)) throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(COUNTED_AT_ONCE, dynamic.length) }, countNext));
+  return counts;
 }

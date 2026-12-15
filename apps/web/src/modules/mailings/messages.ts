@@ -81,7 +81,7 @@ export const mailingMessages = defineMessages({
     counting: "Counting…",
     warnSuppressed: "{count} addresses opted out of mailings or bounced; they are skipped.",
     warnWithoutEmail: "{count} contacts have no email address.",
-    warnUnreadable: "{count} contacts are left out because you can't see them.",
+    unreadableHint: "Contacts you can't see are left out.",
     warnDuplicates:
       "{count} contacts share an address with another recipient; each address gets one message.",
     firstRecipients: "First recipients",
@@ -254,7 +254,7 @@ export const mailingMessages = defineMessages({
     warnSuppressed:
       "{count} Adressen haben sich von Mailings abgemeldet oder sind unzustellbar; sie werden übersprungen.",
     warnWithoutEmail: "{count} Kontakte haben keine E-Mail-Adresse.",
-    warnUnreadable: "{count} Kontakte fehlen, weil du sie nicht sehen kannst.",
+    unreadableHint: "Kontakte, die du nicht sehen kannst, erhalten das Mailing nicht.",
     warnDuplicates:
       "{count} Kontakte teilen eine Adresse mit anderen Empfängern; jede Adresse erhält eine Nachricht.",
     firstRecipients: "Erste Empfänger",

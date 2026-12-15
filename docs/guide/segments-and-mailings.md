@@ -34,10 +34,11 @@ On a segment's page:
 - **Copy as static segment** saves who is in the segment right now as a new
   static segment, for example to send a follow-up to exactly the same people.
 - **Used by** lists the mailings that use the segment.
-- The number of contacts shown in lists counts **all** contacts in the
-  segment. It is updated whenever the segment changes and every hour (dynamic
-  segments change when contact data changes). The contact list on the page
-  only shows the ones you can read.
+- The number of contacts counts the ones **you can read**, like the contact
+  list on the page, so colleagues can see different numbers. For administrators
+  it is updated whenever the segment changes and every hour (dynamic segments
+  change when contact data changes); for everyone else it is counted on the
+  spot.
 
 A segment can't be deleted while a scheduled mailing
 uses it.
@@ -46,8 +47,8 @@ uses it.
 or changes its type, a condition on it may no longer make sense ("Level is
 greater than 5" on a field that is now text). The segment then shows _These
 conditions no longer work_ with the reason, its contact list and mailings to it
-are refused with that message, and its stored count stays as it was. Fix the
-conditions to use it again.
+are refused with that message. Administrators still see the last count, everyone
+else sees 0. Fix the conditions to use it again.
 
 ## Writing a mailing
 
@@ -81,12 +82,12 @@ Choose who receives it:
 | **Contacts matching conditions** | contacts matching the conditions at the moment it is sent |
 | **Chosen contacts**              | the contacts you pick (up to 10,000)                      |
 
-The panel next to it counts the recipients live and warns about:
+The panel next to it counts the recipients live. Contacts **you can't see** are
+left out; how many is not shown. It warns about:
 
 - addresses that **opted out** (unsubscribed, bounced or complained): they are
   skipped;
 - contacts **without an email address**;
-- contacts **you can't see**: they are left out;
 - contacts that **share an address**: the address gets one message.
 
 You can't continue without at least one recipient.

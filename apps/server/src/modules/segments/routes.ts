@@ -41,7 +41,7 @@ router.openapi(
     path: "/segments",
     tags,
     summary: "List the segments you can read",
-    description: "Sorted by name. `memberCount` is the stored count of all active contacts in the segment.",
+    description: "Sorted by name. `memberCount` is the number of contacts in the segment that you can read.",
     security: authenticated,
     request: { query: segmentListQuerySchema },
     responses: { 200: json(listResponseSchema(segmentSchema)), ...errors },
