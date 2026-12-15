@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import type { FieldDescriptor } from "@crm/shared/api/records";
+import { hasFullYear } from "@crm/shared/dates";
 import { isRecordType } from "@crm/shared/entities";
 import { numberText, parseNumber, understoodNumber } from "@crm/shared/numbers";
 import { Checkbox } from "@meldgrove/ui/checkbox";
@@ -24,24 +25,58 @@ import { recordMessages } from "./messages";
 
 type InputProps = Omit<ComponentProps<"input">, "value" | "onChange" | "type">;
 
+/**
+ * What date inputs report while a part of the date is missing. The browser
+ * then hands over an empty value, which must not count as "cleared". It is no
+ * date, so the server refuses it too.
+ */
+export const UNFINISHED_DATE = "unfinished";
+
+/** The value of a date input: ISO text, "" when empty, or `UNFINISHED_DATE`. */
+export function dateInputValue(input: HTMLInputElement): string {
+  return input.validity.badInput ? UNFINISHED_DATE : input.value;
+}
+
+/** What is wrong with an entered date: a part is missing, or the year has two digits ("0026"). */
+export function dateErrorKey(value: unknown) {
+  if (value === UNFINISHED_DATE) return "unfinishedDate";
+  return typeof value === "string" && value && !hasFullYear(value) ? "shortYear" : null;
+}
+
+/** Messages for the changed dates of a form. A wrong date saved earlier does not block other fields. */
+export function dateErrors<K extends string>(
+  values: Record<K, string>,
+  initial: Record<K, string> | undefined,
+  keys: readonly K[],
+  t: (key: "unfinishedDate" | "shortYear") => string,
+): Partial<Record<K, string>> {
+  const errors: Partial<Record<K, string>> = {};
+  for (const key of keys) {
+    const error = values[key] === initial?.[key] ? null : dateErrorKey(values[key]);
+    if (error) errors[key] = t(error);
+  }
+  return errors;
+}
+
 /** Validate before comparing or encoding. Non-finite numbers serialize as null.
  * DateTimeInput uses an empty string for a nonexistent time and null for a clear. */
 export function inputErrorKey(kind: FieldDescriptor["kind"], value: unknown) {
   if (typeof value === "number" && !Number.isFinite(value)) return "invalidNumber";
   if (kind === "datetime" && value === "") return "invalidTime";
-  return null;
+  return kind === "date" || kind === "datetime" ? dateErrorKey(value) : null;
 }
 
 export function customFieldErrors(
   values: Record<string, unknown>,
   fields: FieldDescriptor[],
-  t: (key: "invalidNumber" | "invalidTime") => string,
+  t: (key: NonNullable<ReturnType<typeof inputErrorKey>>) => string,
+  initial?: Record<string, unknown>,
 ) {
   const errors: Record<string, string> = {};
   for (const field of fields) {
     if (field.source !== "custom" || field.archived) continue;
     const key = customKeyOf(field.key);
-    const error = inputErrorKey(field.kind, values[key]);
+    const error = initial && values[key] === initial[key] ? null : inputErrorKey(field.kind, values[key]);
     if (error) errors["customFields." + key] = t(error);
   }
   return errors;
@@ -101,8 +136,46 @@ export function NumberInput({
 }
 
 /**
+ * A browser date (or date and time) field. Reports ISO text, "" when it is
+ * empty, and `UNFINISHED_DATE` while a part is missing.
+ */
+export function DateInput({
+  type = "date",
+  value,
+  onChange,
+  onBlur,
+  onKeyDown,
+  ...props
+}: InputProps & { type?: "date" | "datetime-local"; value: string; onChange: (value: string) => void }) {
+  // The browser sends no change event for a date that was begun in an empty
+  // field: look after every key and on leaving the field.
+  const checkUnfinished = (input: HTMLInputElement) => {
+    const next = dateInputValue(input);
+    if (next !== value && (next === UNFINISHED_DATE || value === UNFINISHED_DATE)) onChange(next);
+  };
+  return (
+    <Input
+      {...props}
+      type={type}
+      value={value === UNFINISHED_DATE ? "" : value}
+      onChange={(event) => onChange(dateInputValue(event.currentTarget))}
+      onKeyUp={(event) => checkUnfinished(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") checkUnfinished(event.currentTarget);
+        onKeyDown?.(event);
+      }}
+      onBlur={(event) => {
+        checkUnfinished(event.currentTarget);
+        onBlur?.(event);
+      }}
+    />
+  );
+}
+
+/**
  * A date and time in the person's time zone. Reports an ISO instant, null
- * (empty) or "" when the typed time does not exist there.
+ * (empty), "" when the typed time does not exist there, or a text that
+ * `dateErrorKey` refuses (unfinished, short year).
  */
 export function DateTimeInput({
   value,
@@ -111,21 +184,24 @@ export function DateTimeInput({
 }: InputProps & { value: string | null | undefined; onChange: (value: string | null) => void }) {
   const { preferences } = useMe();
   const [local, setLocal] = useState(isoToZonedInput(value, preferences.timeZone));
+  const read = (text: string) => {
+    if (dateErrorKey(text)) return text;
+    return text ? (zonedInputToIso(text, preferences.timeZone) ?? "") : null;
+  };
   useEffect(() => {
-    const current = local ? zonedInputToIso(local, preferences.timeZone) : null;
-    if (value !== "" && (value ?? null) !== current) setLocal(isoToZonedInput(value, preferences.timeZone));
+    // Only follow outside changes: an invalid text comes back as the value.
+    if (value !== "" && (value ?? null) !== read(local))
+      setLocal(isoToZonedInput(value, preferences.timeZone));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, preferences.timeZone]);
   return (
-    <Input
+    <DateInput
       {...props}
       type="datetime-local"
       value={local}
-      onChange={(event) => {
-        setLocal(event.target.value);
-        onChange(
-          event.target.value ? (zonedInputToIso(event.target.value, preferences.timeZone) ?? "") : null,
-        );
+      onChange={(text) => {
+        setLocal(text);
+        onChange(read(text));
       }}
     />
   );
@@ -204,11 +280,10 @@ export function FieldInput({
       );
     case "date":
       return (
-        <Input
+        <DateInput
           {...common}
-          type="date"
-          value={text.slice(0, 10)}
-          onChange={(event) => onChange(event.target.value || null)}
+          value={text === UNFINISHED_DATE ? text : text.slice(0, 10)}
+          onChange={(next) => onChange(next || null)}
         />
       );
     case "datetime":

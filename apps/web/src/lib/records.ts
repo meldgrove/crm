@@ -17,6 +17,7 @@ import type { FieldDescriptor, FieldKind, RecordListQuery } from "@crm/shared/ap
 import type { SavedView } from "@crm/shared/api/views";
 import type { SearchType } from "@crm/shared/api/search";
 import { isCalendarDate } from "@crm/shared/custom-fields";
+import { hasFullYear } from "@crm/shared/dates";
 import { ApiError, apiUrl } from "@/lib/api";
 
 /**
@@ -283,6 +284,11 @@ function asNumber(value: unknown): number | undefined {
   return typeof number === "number" && Number.isFinite(number) ? number : undefined;
 }
 
+/** A whole date; a two-digit year ("0026") is still being typed. */
+function isEnteredDate(value: unknown): value is string {
+  return typeof value === "string" && isCalendarDate(value) && hasFullYear(value);
+}
+
 function stringsOf(value: unknown): string[] {
   const items = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
   return items.filter((item): item is string => typeof item === "string" && item.trim() !== "");
@@ -329,14 +335,12 @@ export function completeRule(rule: FilterRule, kind: FieldKind): FilterRule | nu
       return from === undefined || to === undefined ? null : { field, operator, value: [from, to] };
     }
     case "date": {
-      return typeof value === "string" && isCalendarDate(value) ? { field, operator, value } : null;
+      return isEnteredDate(value) ? { field, operator, value } : null;
     }
     case "date_range": {
       if (!Array.isArray(value) || value.length !== 2) return null;
       const [from, to] = value;
-      return typeof from === "string" && typeof to === "string" && isCalendarDate(from) && isCalendarDate(to)
-        ? { field, operator, value: [from, to] }
-        : null;
+      return isEnteredDate(from) && isEnteredDate(to) ? { field, operator, value: [from, to] } : null;
     }
     case "actor": {
       const parsed = actorFilterValueSchema.safeParse(value);
@@ -635,7 +639,7 @@ export function isoToZonedInput(iso: string | null | undefined, timeZone: string
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   const p = zonedParts(date, timeZone);
-  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+  return `${String(p.year).padStart(4, "0")}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /**

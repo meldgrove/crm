@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Activity } from "@crm/shared/api/activities";
+import { unfinishedDate } from "@/components/records/test-utils";
 import { mockApi, renderInApp, testMe } from "../test-helpers";
 import { RecordTimeline } from "./record-timeline";
 
@@ -137,7 +138,15 @@ describe("RecordTimeline", () => {
     await user.type(screen.getByLabelText(/^Title/), "Budget call");
     const when = screen.getByLabelText("When");
     await user.clear(when);
-    await user.type(when, "2026-05-04T09:15");
+    unfinishedDate(when);
+    await user.click(screen.getByRole("button", { name: "Log call" }));
+    expect(await screen.findByText("Complete the date or clear it")).toBeInTheDocument();
+    unfinishedDate(when, false);
+    fireEvent.change(when, { target: { value: "0026-05-04T09:15" } });
+    await user.click(screen.getByRole("button", { name: "Log call" }));
+    expect(await screen.findByText("Enter the year with four digits")).toBeInTheDocument();
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.change(when, { target: { value: "2026-05-04T09:15" } });
     await user.click(screen.getByRole("button", { name: "Log call" }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
     expect(calls.find((call) => call.method === "POST")!.body).toMatchObject({

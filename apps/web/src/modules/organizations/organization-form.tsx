@@ -190,7 +190,7 @@ function OrganizationForm({
       document.getElementById("organization-name")?.focus();
       return;
     }
-    const invalid = customFieldErrors(values.customFields, fields, tr);
+    const invalid = customFieldErrors(values.customFields, fields, tr, initial?.customFields);
     const firstInvalid = Object.keys(invalid)[0];
     if (firstInvalid) {
       setErrors(invalid);

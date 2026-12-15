@@ -24,6 +24,10 @@ it("saves a date without a time, keeps failed input and completes the displayed 
   renderWithApp(<RecordFollowUp entityType="deal" entityId="d" canWrite owner="Alex" />);
   await user.click(await screen.findByText("Set next action"));
   await user.type(screen.getByLabelText("Next action"), value.action);
+  fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "0027-03-28" } });
+  await user.click(screen.getByText("Save"));
+  expect(await screen.findByText("Enter the year with four digits")).toBeInTheDocument();
+  expect(calls).toHaveLength(1);
   fireEvent.change(screen.getByLabelText("Due date"), { target: { value: value.dueDate } });
   await user.click(screen.getByRole("switch"));
   await user.click(screen.getByText("Save"));

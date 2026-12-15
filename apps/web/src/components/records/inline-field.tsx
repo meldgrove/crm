@@ -14,7 +14,7 @@ import { ApiError, errorMessage } from "@/lib/api";
 import { customKeyOf, isCustomKey, isRef, sameValue } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
 import { isVersionConflict, RecordConflict } from "./record-draft";
-import { DateTimeInput, NumberInput, inputErrorKey } from "./field-input";
+import { DateInput, DateTimeInput, NumberInput, inputErrorKey } from "./field-input";
 import { FieldValue } from "./field-value";
 import { OptionChecklist, SingleOptionSelect, choosableOptions } from "./option-select";
 import { TeamPicker, UserPicker } from "./pickers";
@@ -110,7 +110,8 @@ export function InlineField(props: InlineFieldProps) {
     if (busy.current || stale) return;
     const base = mode === "view" ? { value, version: props.version } : original;
     if (mode === "view") setOriginal(base);
-    const invalid = inputErrorKey(field.kind, next);
+    // A wrong date saved earlier can be left as it is.
+    const invalid = next === base.value ? null : inputErrorKey(field.kind, next);
     if (invalid) {
       setInputError(t(invalid));
       return;
@@ -324,6 +325,8 @@ function InlineEditor({
   const t = useT(recordMessages);
   const tc = useT(common);
   const chose = useRef(false);
+  // Date inputs report an unfinished date in the same event that saves.
+  const date = useRef(draft);
   const errorId = `${field.key}-inline-error`;
   const label = t("editField", { label: field.label });
 
@@ -355,23 +358,14 @@ function InlineEditor({
     case "text":
     case "email":
     case "phone":
-    case "url":
-    case "date": {
+    case "url": {
       const submit = (focus: boolean) =>
         commit(typeof draft === "string" && draft.trim() ? draft.trim() : null, focus);
       return (
         <div className={className}>
           <Input
             {...inputProps}
-            type={
-              field.kind === "date"
-                ? "date"
-                : field.kind === "email"
-                  ? "email"
-                  : field.kind === "url"
-                    ? "url"
-                    : "text"
-            }
+            type={field.kind === "email" ? "email" : field.kind === "url" ? "url" : "text"}
             value={typeof draft === "string" ? draft : ""}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => keys(event, () => submit(true))}
@@ -414,20 +408,26 @@ function InlineEditor({
         </div>
       );
     }
+    case "date":
     case "datetime": {
-      const submit = (focus: boolean) => commit(draft ?? null, focus);
+      const submit = (focus: boolean) => commit(date.current ?? null, focus);
+      const dateProps = {
+        ...inputProps,
+        onChange: (next: string | null) => {
+          date.current = field.kind === "date" ? next || null : next;
+          setInputError(null);
+          setDraft(date.current);
+        },
+        onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => keys(event, () => submit(true)),
+        onBlur: () => submit(false),
+      };
       return (
         <div className={className}>
-          <DateTimeInput
-            {...inputProps}
-            value={typeof draft === "string" ? draft : null}
-            onChange={(next) => {
-              setInputError(null);
-              setDraft(next);
-            }}
-            onKeyDown={(event) => keys(event, () => submit(true))}
-            onBlur={() => submit(false)}
-          />
+          {field.kind === "date" ? (
+            <DateInput {...dateProps} value={typeof draft === "string" ? draft : ""} />
+          ) : (
+            <DateTimeInput {...dateProps} value={typeof draft === "string" ? draft : null} />
+          )}
           {errorText}
         </div>
       );

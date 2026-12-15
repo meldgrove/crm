@@ -16,10 +16,12 @@ import { Textarea } from "@meldgrove/ui/textarea";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import {
+  DateInput,
   FieldInput,
   NumberInput,
   customFieldPatch,
   customFieldErrors,
+  dateErrors,
 } from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFieldCatalog, useRecordLabels } from "@/components/records/hooks";
@@ -262,7 +264,13 @@ export function DealForm({
     if (conflict || pending) return;
     const local = {
       ...validateDeal(values, t),
-      ...customFieldErrors(values.customFields, fields, tr),
+      ...dateErrors(
+        values,
+        initial,
+        closedStage ? (["expectedCloseDate", "closedAt"] as const) : (["expectedCloseDate"] as const),
+        tr,
+      ),
+      ...customFieldErrors(values.customFields, fields, tr, initial?.customFields),
     };
     if (Object.keys(local).length) {
       setErrors(local);
@@ -457,26 +465,24 @@ export function DealForm({
         </Field>
         <Field data-invalid={!!errors.expectedCloseDate}>
           <FieldLabel htmlFor="deal-expectedCloseDate">{t("expectedCloseDate")}</FieldLabel>
-          <Input
+          <DateInput
             {...control("expectedCloseDate")}
-            type="date"
             value={values.expectedCloseDate}
             disabled={!writable("expectedCloseDate")}
-            onChange={(event) => set("expectedCloseDate", event.target.value)}
+            onChange={(date) => set("expectedCloseDate", date)}
           />
           {error("expectedCloseDate")}
         </Field>
         {closedStage ? (
           <Field data-invalid={!!errors.closedAt}>
             <FieldLabel htmlFor="deal-closedAt">{t("closedAt")}</FieldLabel>
-            <Input
+            <DateInput
               id="deal-closedAt"
-              type="date"
               value={values.closedAt}
               disabled={!writable("closedAt")}
               aria-invalid={errors.closedAt ? true : undefined}
               aria-describedby={errors.closedAt ? "deal-closedAt-error" : "deal-closedAt-hint"}
-              onChange={(event) => set("closedAt", event.target.value)}
+              onChange={(date) => set("closedAt", date)}
             />
             <FieldDescription id="deal-closedAt-hint">{t("closedAtHint")}</FieldDescription>
             {error("closedAt")}

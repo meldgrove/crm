@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDaySchema } from "../dates";
 import { recordMetaSchema, refSchema } from "./records";
 
 const optionalText = (max = 500) => z.string().trim().max(max).nullable().optional();
@@ -114,8 +115,8 @@ export const organizationContactInputSchema = z
     role: optionalText(200),
     /** Make this the contact's primary organization. Default: only when the contact has no other link. */
     isPrimary: z.boolean().optional(),
-    startDate: z.iso.date().nullable().optional(),
-    endDate: z.iso.date().nullable().optional(),
+    startDate: calendarDaySchema.nullable().optional(),
+    endDate: calendarDaySchema.nullable().optional(),
   })
   .meta({ id: "OrganizationContactInput" });
 export type OrganizationContactInput = z.infer<typeof organizationContactInputSchema>;

@@ -29,7 +29,7 @@ import {
   withOperator,
 } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
-import { NumberInput } from "./field-input";
+import { DateInput, NumberInput } from "./field-input";
 import { MultiOptionSelect, SingleOptionSelect } from "./option-select";
 import { Chips, PrincipalMultiPicker, RecordMultiPicker } from "./pickers";
 import { TagInput } from "./tag-input";
@@ -255,27 +255,24 @@ function RuleValue({
       );
     case "date":
       return (
-        <Input
-          type="date"
+        <DateInput
           aria-label={label}
           value={typeof rule.value === "string" ? rule.value : ""}
-          onChange={(event) => set(event.target.value)}
+          onChange={set}
         />
       );
     case "date_range":
       return (
         <div className="flex items-center gap-2">
-          <Input
-            type="date"
+          <DateInput
             aria-label={t("from")}
             value={String(pair[0] ?? "")}
-            onChange={(event) => set([event.target.value, pair[1]])}
+            onChange={(from) => set([from, pair[1]])}
           />
-          <Input
-            type="date"
+          <DateInput
             aria-label={t("to")}
             value={String(pair[1] ?? "")}
-            onChange={(event) => set([pair[0], event.target.value])}
+            onChange={(to) => set([pair[0], to])}
           />
         </div>
       );

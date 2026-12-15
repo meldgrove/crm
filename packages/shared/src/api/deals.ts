@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDaySchema } from "../dates";
 import { OPTION_COLORS } from "../custom-fields";
 import { ACCESS_LEVELS } from "../roles";
 import { actorSchema } from "./common";
@@ -155,9 +156,9 @@ const dealFields = {
   /** Default: the organization's currency. */
   currency: currencyCodeSchema.optional(),
   probability: probabilitySchema.nullable().optional(),
-  expectedCloseDate: z.iso.date().nullable().optional(),
+  expectedCloseDate: calendarDaySchema.nullable().optional(),
   /** Only won or lost deals have one; moving into such a stage sets it to today. */
-  closedAt: z.iso.date().nullable().optional(),
+  closedAt: calendarDaySchema.nullable().optional(),
   organizationId: z.uuid().nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
   customFields: z.record(z.string(), z.unknown()).optional(),

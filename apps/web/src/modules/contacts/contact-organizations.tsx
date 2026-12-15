@@ -14,6 +14,8 @@ import { Input } from "@meldgrove/ui/input";
 import { Label } from "@meldgrove/ui/label";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { DateInput, dateErrors } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { RecordPicker } from "@/components/records/pickers";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
@@ -49,6 +51,7 @@ function LinkDialog({
 }) {
   const t = useT(contactMessages);
   const tc = useT(common);
+  const tr = useT(recordMessages);
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<LinkDraft>({
     organization: null,
@@ -82,13 +85,19 @@ function LinkDialog({
       setErrors({ organizationId: tc("required") });
       return;
     }
+    const saved = link && { startDate: link.startDate ?? "", endDate: link.endDate ?? "" };
+    const invalid = dateErrors(draft, saved, ["startDate", "endDate"], tr);
+    if (Object.keys(invalid).length) {
+      setErrors(invalid);
+      return;
+    }
     setPending(true);
     setErrors({});
     const body = {
       role: draft.role.trim() || null,
       isPrimary: draft.isPrimary,
-      startDate: draft.startDate || null,
-      endDate: draft.endDate || null,
+      ...(draft.startDate === saved?.startDate ? {} : { startDate: draft.startDate || null }),
+      ...(draft.endDate === saved?.endDate ? {} : { endDate: draft.endDate || null }),
     };
     try {
       if (link) await api.patch(`/contacts/${contactId}/organizations/${link.linkId}`, body);
@@ -151,21 +160,19 @@ function LinkDialog({
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={!!errors.startDate}>
                 <FieldLabel htmlFor="link-start">{t("startDate")}</FieldLabel>
-                <Input
+                <DateInput
                   id="link-start"
-                  type="date"
                   value={draft.startDate}
-                  onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))}
+                  onChange={(startDate) => setDraft((current) => ({ ...current, startDate }))}
                 />
                 {errors.startDate ? <FieldError>{errors.startDate}</FieldError> : null}
               </Field>
               <Field data-invalid={!!errors.endDate}>
                 <FieldLabel htmlFor="link-end">{t("endDate")}</FieldLabel>
-                <Input
+                <DateInput
                   id="link-end"
-                  type="date"
                   value={draft.endDate}
-                  onChange={(event) => setDraft((current) => ({ ...current, endDate: event.target.value }))}
+                  onChange={(endDate) => setDraft((current) => ({ ...current, endDate }))}
                 />
                 {errors.endDate ? <FieldError>{errors.endDate}</FieldError> : null}
               </Field>

@@ -30,13 +30,15 @@ export function customChanges(before: Record<string, unknown>, after: Record<str
  * them into the record's previous values. Unknown keys are rejected; archived
  * fields keep their value but cannot be changed; archived options a record
  * holds may be kept. On create, every active required field needs a value.
- * Throws 422 with errors keyed `customFields.<key>`.
+ * A merge passes the other record's values as `source`: its dates are taken
+ * over as they are. Throws 422 with errors keyed `customFields.<key>`.
  */
 export function applyCustomValues(
   definitions: CustomFieldRow[],
   input: Record<string, unknown> | undefined,
   previous: Record<string, unknown>,
   mode: "create" | "update",
+  source?: Record<string, unknown>,
 ): CustomValuesResult {
   const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
   const errors: Record<string, string[]> = {};
@@ -52,7 +54,9 @@ export function applyCustomValues(
       if (!same(raw, previous[key])) errors[path] = [`${definition.label} is archived`];
       continue;
     }
-    const result = normalizeFieldValue(definition, raw, previous[key]);
+    const date = definition.type === "date" || definition.type === "datetime";
+    const held = (date ? source?.[key] : undefined) ?? previous[key];
+    const result = normalizeFieldValue(definition, raw, held);
     if (!result.ok) {
       errors[path] = [result.message];
       continue;

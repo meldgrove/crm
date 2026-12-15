@@ -155,6 +155,7 @@ there), lists and revokes them. The creator of such a key is empty.
   Bodies may be at most 12 MB.
 - Dates and times are ISO 8601 strings in UTC, such as
   `2026-05-04T09:30:00.000Z`; dates without a time are `2026-05-04`.
+  Dates of records need a year from 1000 on; `0026-05-04` is refused.
 - Records carry a `version`. Send the version you started from with an edit;
   if someone changed the record in the meantime, the answer is `409` and
   nothing is saved. Read the record again and repeat the change.

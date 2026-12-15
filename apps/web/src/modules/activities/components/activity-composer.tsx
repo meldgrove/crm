@@ -9,6 +9,8 @@ import { Textarea } from "@meldgrove/ui/textarea";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@meldgrove/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@meldgrove/ui/toggle-group";
 import { Spinner } from "@meldgrove/ui/spinner";
+import { DateInput, dateErrorKey } from "@/components/records/field-input";
+import { recordMessages } from "@/components/records/messages";
 import { useMe } from "@/hooks/use-me";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
@@ -31,6 +33,7 @@ export function submitOnModEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
 export function ActivityComposer(props: { entityType: RecordType; entityId: string }) {
   const t = useT(messages);
   const c = useT(common);
+  const tr = useT(recordMessages);
   const timeZone = useMe().preferences.timeZone;
   const id = useId();
   const [type, setType] = useState<ManualActivityType>("note");
@@ -48,6 +51,11 @@ export function ActivityComposer(props: { entityType: RecordType; entityId: stri
     if (create.isPending) return;
     if (!title.trim() && !body.trim()) {
       setErrors({ title: [t("contentRequired")] });
+      return;
+    }
+    const problem = whenChanged ? dateErrorKey(when) : null;
+    if (problem) {
+      setErrors({ occurredAt: [tr(problem)] });
       return;
     }
     const occurredAt = whenChanged ? fromZonedInput(when, timeZone) : null;
@@ -115,12 +123,12 @@ export function ActivityComposer(props: { entityType: RecordType; entityId: stri
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-when`}>{t("occurredAt")}</FieldLabel>
-          <Input
+          <DateInput
             id={`${id}-when`}
             type="datetime-local"
             value={when}
-            onChange={(event) => {
-              setWhen(event.target.value);
+            onChange={(next) => {
+              setWhen(next);
               setWhenChanged(true);
             }}
             aria-invalid={errors.occurredAt?.length ? true : undefined}
