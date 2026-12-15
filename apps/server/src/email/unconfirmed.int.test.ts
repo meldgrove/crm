@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { emails, mailingRecipients, mailings, outboundMessages } from "../db/schema";
 import { fakeSmtp, type FakeSmtp } from "../modules/mailings/test-support";
+import { MAX_RECIPIENT_ATTEMPTS } from "../modules/mailings/delivery";
 import { retryFailed } from "../modules/mailings/service";
 import { startMailing } from "../modules/mailings/start";
 import { testSystemEmail } from "../modules/system-email/service";
@@ -132,6 +133,24 @@ describe("a mailing", () => {
     expect(new Set(smtp.messageIds).size).toBe(1);
     const [logged] = await getDb().select().from(emails);
     expect(logged!.messageId).toBe(smtp.messageIds[0]);
+  });
+});
+
+describe("a mailing on its last attempt", () => {
+  it("marks a recipient unclear, not failed, so that a retry leaves them out", async () => {
+    let bodies = 0;
+    smtp = await fakeSmtp(
+      () => null,
+      () => (++bodies < MAX_RECIPIENT_ATTEMPTS ? "451 4.3.0 Try again later" : "close"),
+    );
+    await useAccount();
+    const { manager, mailingId } = await launch(["late@example.org"]);
+    await runJobs(["mailings.deliver"], 12);
+    expect(await recipientsOf(mailingId)).toMatchObject([
+      { status: "unknown", attempts: MAX_RECIPIENT_ATTEMPTS },
+    ]);
+    expect(await retryFailed(manager, mailingId)).toEqual({ requeued: 0 });
+    expect(smtp.delivered).toEqual(["late@example.org"]);
   });
 });
 

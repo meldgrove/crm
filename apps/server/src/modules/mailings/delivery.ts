@@ -465,13 +465,14 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
         await continueLater(queue.slice(index), payload.round, unreadableRetryAt());
         return;
       }
-      if (isPermanentFailure(error) || recipient.attempts >= MAX_RECIPIENT_ATTEMPTS) {
+      const unconfirmed = error instanceof UnconfirmedDeliveryError;
+      if (!unconfirmed && (isPermanentFailure(error) || recipient.attempts >= MAX_RECIPIENT_ATTEMPTS)) {
         await fail(db, mailingId, [recipient.id], reason, "sending");
         continue;
       }
       const remaining = queue.slice(index + 1);
       let problem = `The mail server kept refusing: ${reason}`;
-      if (error instanceof UnconfirmedDeliveryError) {
+      if (unconfirmed) {
         // It may have arrived: never again. The others wait, as the mail server has a problem.
         await db
           .update(mailingRecipients)
