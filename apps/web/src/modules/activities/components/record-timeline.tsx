@@ -73,7 +73,10 @@ export function RecordTimeline(props: RecordTimelineProps) {
       <h2 id={headingId} className="sr-only">
         {t("timeline")}
       </h2>
-      {canWrite ? <ActivityComposer entityType={entityType} entityId={entityId} /> : null}
+      {/* The page stays mounted when only the record changes: a note belongs to one record. */}
+      {canWrite ? (
+        <ActivityComposer key={`${entityType}:${entityId}`} entityType={entityType} entityId={entityId} />
+      ) : null}
       {canWrite && entityType === "contact" ? <MeetingComposer key={entityId} contactId={entityId} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
