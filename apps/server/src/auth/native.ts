@@ -69,7 +69,7 @@ export function unchanged(left: string[] | null, right: string[]) {
 
 // A browser check includes the provider session. Background work and personal
 // grants have no browser and must check the person independently of sign-out.
-async function accessStatus(
+export async function accessStatus(
   sub: string,
   sid: string | undefined,
   maxAgeSeconds: number,

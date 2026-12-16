@@ -35,6 +35,9 @@ Staff sign-in:
   cli staff plan < mapping.json                    validate the full mapping without changes
   cli staff apply --review HASH < mapping.json     activate the reviewed mapping
   cli staff rollback --revision UUID               restore the preceding policy
+  cli staff bundle-first [--review HASH] < first.json   review or create a bundled superadmin
+  cli staff bundle-inventory                       prepare an external OIDC transfer on a copy
+  cli staff bundle [--review HASH] < review.json    review or apply the transfer
 
 Settings:
   cli settings list [--json]                       every setting: set, not set or incomplete, with hints
