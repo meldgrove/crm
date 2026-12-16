@@ -21,11 +21,11 @@ import {
   teamMembers,
   users,
 } from "../db/schema";
-import { resetConfigForTests } from "../config";
+import { config, resetConfigForTests } from "../config";
 import { createApiKey, createTeam, createUser, request, resetDatabase, signIn } from "../test/helpers";
 import { runCli } from "../cli/main";
 import { switchAccess, switchIdentity } from "../switch-access";
-import { staffAccess } from "./staff";
+import { confirmStaffIdentity, staffAccess } from "./staff";
 import { principalForApiKey } from "./api-keys";
 import { issueTokens, lookupAccess } from "../modules/hub/service";
 import { callback } from "../modules/hub/protocol";
@@ -839,7 +839,7 @@ async function grant(userId: string) {
     .insert(hubGrants)
     .values({
       userId,
-      crmOrigin: ORIGIN.origin,
+      crmOrigin: config().APP_URL,
       hubOrigin,
       challenge: createHash("sha256").update(verifier).digest("base64url"),
       codeHash: sha256(code),
@@ -1157,5 +1157,152 @@ describe("native IAM", () => {
       (await request("POST", "/api/v1/teams", { cookie: cookies(renewed.headers), body: { name: "Sample" } }))
         .status,
     ).toBe(200);
+  });
+});
+
+describe("bundled ZITADEL", () => {
+  const login = "https://login.example.org";
+  const iam = "https://iam.example.org";
+  const subject = "123";
+  const sid = "456";
+  const document = () => ({
+    ...native(),
+    policy: { ...native().policy, issuer: login },
+    bootstrap: { ...native().bootstrap, subject },
+  });
+
+  beforeEach(({ onTestFinished }) => {
+    vi.stubEnv("APP_URL", "https://crm.example.org");
+    vi.stubEnv("IAM_NATIVE", "1");
+    vi.stubEnv("IAM_BUNDLED", "1");
+    vi.stubEnv("IAM_ORIGIN", iam);
+    vi.stubEnv("IAM_ZITADEL_TOKEN", "b".repeat(64));
+    vi.stubEnv("OIDC_ISSUER", login);
+    resetConfigForTests();
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      resetConfigForTests();
+    });
+  });
+
+  it("only bootstraps on an empty installation and pins all three origins and the client", async () => {
+    const db = getDb();
+    await db.delete(staffPolicies);
+    await db.insert(users).values({ email: "legacy@example.org", name: "Legacy", role: "admin" });
+    await cli(["plan"], document(), 1);
+    await db.delete(users);
+    await cli(["plan"], { ...document(), bootstrap: native().bootstrap }, 1);
+    const { review } = await cli(["plan"], document());
+    vi.stubEnv("IAM_ORIGIN", "https://other.example.org");
+    resetConfigForTests();
+    await cli(["apply", "--review", review], document(), 1);
+    vi.stubEnv("IAM_ORIGIN", iam);
+    resetConfigForTests();
+    await apply(document());
+    const [user] = await db.select().from(users);
+    const update = { policy: document().policy, links: [{ userId: user!.id, subject }] };
+    await cli(["plan"], update);
+    for (const field of ["IAM_ORIGIN", "OIDC_ISSUER", "APP_URL", "OIDC_CLIENT_ID"]) {
+      const previous = process.env[field]!;
+      vi.stubEnv(field, "https://other.example.org");
+      resetConfigForTests();
+      await cli(
+        ["plan"],
+        {
+          ...update,
+          policy: { ...update.policy, issuer: config().OIDC_ISSUER, clientId: config().OIDC_CLIENT_ID },
+        },
+        1,
+      );
+      vi.stubEnv(field, previous);
+    }
+    vi.stubEnv("IAM_BUNDLED", "0");
+    vi.stubEnv("IAM_ZITADEL_TOKEN", "");
+    vi.stubEnv("IAM_ORIGIN", "");
+    resetConfigForTests();
+    await cli(["plan"], update, 1);
+  });
+
+  it("accepts only signed browser logout and invalidates personal grants on a changed revision", async () => {
+    const db = getDb();
+    await db.delete(staffPolicies);
+    const { revision } = await apply(document());
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: login, sub: subject, sid, iat: now, auth_time: now - 120, exp: now + 3600 };
+    let version = "123:0";
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (url: URL | string, init?: RequestInit) => {
+      if (String(url) === login + "/.well-known/openid-configuration")
+        return Response.json({
+          issuer: login,
+          authorization_endpoint: login + "/authorize",
+          token_endpoint: login + "/token",
+          end_session_endpoint: login + "/logout",
+          jwks_uri: login + "/keys",
+        });
+      if (String(url) === login + "/keys")
+        return Response.json({
+          keys: [{ ...key.publicKey.export({ format: "jwk" }), kid: "staff", alg: "RS256", use: "sig" }],
+        });
+      if (String(url) !== iam + "/api/v1/bundled/status") throw Error("Unexpected request");
+      requests.push(String(init?.body));
+      return Response.json({
+        active: true,
+        issuer: login,
+        client_id: "crm",
+        sub: subject,
+        revision: version,
+        groups: [],
+        protected: true,
+      });
+    });
+    const signIn = () => db.transaction((tx) => confirmStaffIdentity(tx, revision, claims));
+    const account = await signIn();
+    expect(account?.expiresAt.getTime()).toBe((claims.auth_time + 43200) * 1000);
+    const userId = account!.userId;
+    const tokens = await grant(userId);
+    await db.insert(sessions).values(
+      [sid, "789"].map((nativeSid) => ({
+        userId,
+        staffRevision: revision,
+        nativeSid,
+        token: randomUUID(),
+        expiresAt: account!.expiresAt,
+        nativeValidUntil: account!.validUntil,
+      })),
+    );
+    const event = { iss: login, sub: subject, sid, exp: now + 3600 };
+    for (const extra of [
+      { aud: "other" },
+      { sid: undefined },
+      { sub: "name" },
+      { nonce: "a" },
+      { events: { "http://schemas.openid.net/event/backchannel-logout": { a: 1 } } },
+      { iat: now - 301 },
+    ])
+      expect(await logout(signedLogout({ ...event, ...extra }, "JWT"))).toBe(400);
+    expect(await logout(signedLogout(event, "id_token"))).toBe(400);
+    const token = signedLogout(event, "JWT");
+    expect(await logout(token + "x")).toBe(400);
+    expect(await logout(token)).toBe(200);
+    expect(await logout(token)).toBe(200);
+    expect(await db.select({ sid: sessions.nativeSid }).from(sessions)).toEqual([{ sid: "789" }]);
+    expect((await lookupAccess(tokens.access_token)).id).toBe(userId);
+    await db.update(staffLinks).set({ validUntil: new Date(1) });
+    version = "123:1";
+    await expect(lookupAccess(tokens.access_token)).rejects.toMatchObject({ status: 403 });
+    expect(JSON.parse(requests.at(-1)!)).toEqual({ issuer: login, client_id: "crm", sub: subject });
+    expect(
+      await db.transaction((tx) => confirmStaffIdentity(tx, revision, { ...claims, sid: "999" })),
+    ).toBeTruthy();
+    expect(await db.select().from(sessions)).toHaveLength(0);
+    expect(
+      await issueTokens({
+        client_id: "meldgrove-hub",
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+      }),
+    ).toBeNull();
   });
 });

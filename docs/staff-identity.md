@@ -90,6 +90,40 @@ and Hub grants. Independent API and MCP integration keys stay separate.
 If IAM is unavailable, CRM can still sign out locally. Shared logout requires
 the browser to reach IAM.
 
+### Bundled ZITADEL
+
+On a fresh installation, ZITADEL can handle passkey sign-in while IAM
+controls CRM access. Register CRM as a confidential web client in ZITADEL
+with the same three addresses above, authorization code flow, S256 PKCE,
+`client_secret_post`, RS256 and user information in the ID token. CRM requests
+`openid profile email`. Register this client in IAM with its own random
+32-byte token (`openssl rand -hex 32`). Keep it separate from the OIDC secret.
+Set these values on all CRM processes before applying the first mapping.
+
+```sh
+APP_URL=https://crm.example.org
+IAM_NATIVE=1
+IAM_BUNDLED=1
+IAM_ORIGIN=https://iam.example.org
+IAM_ZITADEL_TOKEN=<64 lowercase hex characters>
+OIDC_ISSUER=https://login.example.org
+OIDC_CLIENT_ID=<from ZITADEL>
+OIDC_CLIENT_SECRET=<from ZITADEL>
+```
+
+Use three distinct HTTPS DNS names without a port, path or trailing slash.
+The isolated localhost pilot stays separate. Use the native mapping above
+with the ZITADEL issuer, client ID and numeric subject. The staff command
+pins the three origins and the client. A mismatch blocks access and policy
+changes. Existing installations must keep their original sign-in method.
+
+CRM asks IAM at `/api/v1/bundled/status` to verify the current browser's
+passkey session and supply the groups, access revision and recovery status.
+The same 12-hour limit and 60–600 second check interval apply. Signed
+back-channel logout requires the browser session ID. Personal Hub grants
+survive browser logout. A changed access revision blocks those grants,
+including token renewal, and requires a new sign-in.
+
 ## External provider
 
 Leave `IAM_NATIVE` unset or set it to `0`. The external provider, group

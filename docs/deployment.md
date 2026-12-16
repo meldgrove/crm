@@ -531,6 +531,8 @@ While `BACKUP_URL` is empty, it idles.
 Keep `AUTH_SECRET`, `ENCRYPTION_KEY` and `OIDC_CLIENT_SECRET` separate from backups.
 Backup lists their names on the source page. A restore needs the first two
 keys for stored credentials and the provider secret for staff sign-in.
+With bundled ZITADEL, also keep the CRM's `IAM_ZITADEL_TOKEN` separately.
+Restore all three pinned origins and the same client ID.
 
 With [automatic updates](#automatic-updates), run the updater's host setup
 again once the app's folder has updater 0.2.2 or later (`git pull`): its

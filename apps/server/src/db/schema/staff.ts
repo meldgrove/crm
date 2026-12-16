@@ -14,6 +14,7 @@ export type StaffPolicy =
           /** Pin this policy to native login, even if the environment changes. */
           native?: true;
           pilot?: string;
+          bundled?: { iamOrigin: string; appOrigin: string };
           claim: string;
           roles: { group: string; role: Role }[];
           teams: (Membership & { group: string })[];
