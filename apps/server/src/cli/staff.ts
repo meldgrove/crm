@@ -13,6 +13,7 @@ import {
   invitations,
   staffLinks,
   staffPolicies,
+  switcherPairs,
   teams,
   users,
   verifications,
@@ -20,6 +21,7 @@ import {
 import { conflict } from "../http/errors";
 import { UsageError, type CliIo } from "./io";
 import { contextOf, json } from "./settings";
+import { bundleFirst, bundleInventory, bundlePlan, lockCopy } from "./staff-bundle";
 
 const id = z.uuid().toLowerCase();
 const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
@@ -55,7 +57,8 @@ const mapping = z.strictObject({
   links: z.array(z.strictObject({ userId: id, subject, superadmin: z.boolean().optional() })),
   unassigned: z.array(id).default([]),
 });
-type Mapping = z.infer<typeof mapping>;
+export type Mapping = z.infer<typeof mapping>;
+export type StaffInventory = Awaited<ReturnType<typeof inventory>>["people"];
 
 async function inventory(tx: Tx) {
   const people = await tx
@@ -90,7 +93,7 @@ async function inventory(tx: Tx) {
   return { people, counts };
 }
 
-async function validate(tx: Tx, input: Mapping, people: Awaited<ReturnType<typeof inventory>>["people"]) {
+async function validate(tx: Tx, input: Mapping, people: StaffInventory) {
   const { bootstrap, policy, links, unassigned } = input;
   if (!configured(policy)) throw conflict("The issuer and client must match the configured provider.");
   if (
@@ -161,23 +164,27 @@ async function invalidate(tx: Tx) {
 }
 
 const usage =
-  "cli staff status | plan < mapping.json | apply --review HASH < mapping.json | rollback --revision UUID";
+  "cli staff status | plan | apply --review HASH | rollback --revision UUID | bundle-inventory | bundle[-first] [--review HASH]";
 
 export async function staffCommand(args: string[], io: CliIo) {
   const [command, option, value] = args;
+  const bundle = command === "bundle" || command === "bundle-first";
   if (!(
-    (args.length === 1 && (command === "status" || command === "plan")) ||
+    (args.length === 1 &&
+      (command === "status" || command === "plan" || bundle || command === "bundle-inventory")) ||
     (args.length === 3 &&
-      ((command === "apply" && option === "--review" && /^[a-f0-9]{64}$/.test(value!)) ||
+      (((command === "apply" || bundle) && option === "--review" && /^[a-f0-9]{64}$/.test(value!)) ||
         (command === "rollback" && option === "--revision" && id.safeParse(value).success)))
   ))
     throw new UsageError("Choose a staff operation.", usage);
   const ctx = contextOf("cli staff " + command);
   let input: Mapping | undefined;
-  if (command === "plan" || command === "apply") {
+  let bundleInput: unknown;
+  if (command === "plan" || command === "apply" || bundle) {
     const body = await io.readStdin();
     try {
-      input = mapping.parse(JSON.parse(body));
+      if (bundle) bundleInput = JSON.parse(body);
+      else input = mapping.parse(JSON.parse(body));
     } catch {
       throw new UsageError("Invalid staff mapping. Check the policy and each user ID and subject.", usage);
     }
@@ -189,14 +196,24 @@ export async function staffCommand(args: string[], io: CliIo) {
       .from(staffPolicies)
       .where(eq(staffPolicies.active, true))
       .for("update");
-    if (command === "apply" || command === "rollback")
+    if (command === "bundle" && value) await lockCopy(tx);
+    if (command === "apply" || command === "rollback" || (bundle && value))
       await tx.execute(sql`lock table users in exclusive mode`);
     const { people, counts } = await inventory(tx);
     if (command === "status")
       return { revision: current?.id ?? null, mode: current?.policy.mode ?? "locked", people, counts };
-    if (config().IAM_NATIVE && people.length && (current?.policy.mode !== "groups" || !current.policy.native))
+    if (command === "bundle-inventory") return bundleInventory(tx, current, people);
+    if (command === "bundle-first" && (people.length || current))
+      throw conflict("First enrollment requires an empty CRM.");
+    if (
+      command !== "bundle" &&
+      config().IAM_NATIVE &&
+      people.length &&
+      (current?.policy.mode !== "groups" || !current.policy.native)
+    )
       throw conflict("Native IAM requires a fresh installation.");
     if (
+      command !== "bundle" &&
       current &&
       (config().IAM_ZITADEL_TOKEN ||
         (current.policy.mode === "groups" && (current.policy.pilot || current.policy.bundled))) &&
@@ -219,12 +236,32 @@ export async function staffCommand(args: string[], io: CliIo) {
       await tx.update(staffPolicies).set({ active: true }).where(eq(staffPolicies.id, previous.id));
       next = previous;
     } else {
+      const plan =
+        command === "bundle"
+          ? await bundlePlan(await bundleInventory(tx, current, people), bundleInput)
+          : command === "bundle-first"
+            ? await bundleFirst(bundleInput)
+            : undefined;
+      if (plan) input = plan.input;
       if (!input) throw new UsageError("Supply the reviewed mapping.", usage);
-      await validate(tx, input, people);
-      const review = sha256(JSON.stringify({ revision: current?.id ?? null, people, counts, input }));
-      if (command === "plan")
+      const projected = plan
+        ? people.map((person) => ({ ...person, role: plan.roles.get(person.id) ?? person.role }))
+        : people;
+      await validate(tx, input, projected);
+      const review = sha256(
+        JSON.stringify({
+          revision: current?.id ?? null,
+          people,
+          counts,
+          input,
+          bundleInput,
+          approvals: plan?.approvals,
+        }),
+      );
+      if (command === "plan" || (bundle && !value))
         return {
           review,
+          ...(plan && { target: input.policy, first: input.bootstrap?.subject }),
           mode: input.policy.mode,
           linked: input.links.length + (input.bootstrap ? 1 : 0),
           localSuperadmins:
@@ -233,11 +270,17 @@ export async function staffCommand(args: string[], io: CliIo) {
           counts,
         };
       if (value !== review) throw conflict("The mapping or accounts changed. Review a new plan.");
+      if (command === "bundle") {
+        await tx.delete(switcherPairs);
+        // The verified role replaces any dormant local administrator role.
+        for (const [userId, role] of plan!.roles)
+          await tx.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, userId));
+      }
       if (current)
         await tx.update(staffPolicies).set({ active: false }).where(eq(staffPolicies.id, current.id));
       const [created] = await tx
         .insert(staffPolicies)
-        .values({ previousId: current?.id, policy: input.policy })
+        .values({ previousId: command === "bundle" ? null : current?.id, policy: input.policy })
         .returning();
       next = created!;
       const links = [...input.links];
@@ -257,7 +300,7 @@ export async function staffCommand(args: string[], io: CliIo) {
       action: "staff." + command,
       entityType: "staff_policy",
       entityId: next.id,
-      changes: { previous: current?.id ?? null, mode: next.policy.mode },
+      changes: { previous: current?.id ?? null, mode: next.policy.mode, ...(bundle && { review: value }) },
     });
     return { revision: next.id, mode: next.policy.mode };
   });

@@ -433,7 +433,9 @@ your SMTP server. Logging received mail relies on DKIM too. Details:
 
 Choose [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys) for
 a fresh installation or connect directly to an external OpenID Connect
-provider. Keep existing installations on their provider. Register the callback
+provider. For bundled ZITADEL, use [the generated CRM settings](staff-identity.md#bundled-zitadel).
+An external CRM can [transfer on an offline copy](staff-identity.md#transfer-an-external-crm).
+For other providers, register the callback
 `<APP_URL>/api/auth/callback/oidc`, configure the provider and review the
 account mapping with the operator command. Follow
 [Staff sign-in and migration](staff-identity.md) before upgrading an

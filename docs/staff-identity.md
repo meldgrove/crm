@@ -1,10 +1,10 @@
 # Staff sign-in and migration
 
 Each installation uses one OpenID Connect (OIDC) provider. Choose Meldgrove IAM
-passkeys or an external provider. Existing installations keep their current
-provider. Staff sign-in stays closed
-until the operator maps an administrator. Public pages, public forms and
-integration keys do not use staff sign-in.
+passkeys or an external provider. Upgrades preserve the current provider.
+For shared sign-in with IAM and Hub, see [bundled ZITADEL](#bundled-zitadel).
+Staff sign-in stays closed until the operator maps an administrator.
+Public pages, public forms and integration keys do not use staff sign-in.
 
 ## Meldgrove IAM passkeys
 
@@ -92,13 +92,11 @@ the browser to reach IAM.
 
 ### Bundled ZITADEL
 
-On a fresh installation, ZITADEL can handle passkey sign-in while IAM
-controls CRM access. Register CRM as a confidential web client in ZITADEL
-with the same three addresses above, authorization code flow, S256 PKCE,
-`client_secret_post`, RS256 and user information in the ID token. CRM requests
-`openid profile email`. Register this client in IAM with its own random
-32-byte token (`openssl rand -hex 32`). Keep it separate from the OIDC secret.
-Set these values on all CRM processes before applying the first mapping.
+Follow the [IAM installer and release requirements](https://github.com/meldgrove/iam/blob/main/docs/bundled.md).
+IAM registers the CRM client. Use the private `state/clients/crm.env` file
+from that installation for all CRM processes. Keep independent database,
+encryption and session secrets. Keep the IAM token separate from the OIDC
+client secret. The generated settings look like this.
 
 ```sh
 APP_URL=https://crm.example.org
@@ -112,10 +110,10 @@ OIDC_CLIENT_SECRET=<from ZITADEL>
 ```
 
 Use three distinct HTTPS DNS names without a port, path or trailing slash.
-The isolated localhost pilot stays separate. Use the native mapping above
-with the ZITADEL issuer, client ID and numeric subject. The staff command
-pins the three origins and the client. A mismatch blocks access and policy
-changes. Existing installations must keep their original sign-in method.
+The staff policy pins the three origins and the client. A mismatch blocks
+access and ordinary policy changes. Use a fresh database or [transfer an
+external CRM on a copy](#transfer-an-external-crm). Never change the issuer
+on a running CRM. The isolated localhost pilot stays separate.
 
 CRM asks IAM at `/api/v1/bundled/status` to verify the current browser's
 passkey session and supply the groups, access revision and recovery status.
@@ -123,6 +121,75 @@ The same 12-hour limit and 60–600 second check interval apply. Signed
 back-channel logout requires the browser session ID. Personal Hub grants
 survive browser logout. A changed access revision blocks those grants,
 including token renewal, and requires a new sign-in.
+
+#### First bundled superadmin
+
+On an empty, migrated CRM, verify the person's numeric subject in IAM,
+approve CRM access and check protected recovery. Keep the name, email and
+subject in a private `first.json` file. Email is only for the CRM profile.
+
+```json
+{ "name": "First administrator", "email": "admin@example.org", "subject": "4982" }
+```
+
+Use `docker compose run --rm -T migrate cli` for `cli` below. Check the
+subject, login, IAM and CRM addresses, client and group rules in the
+first command's output. Supply its `review` hash to the second command.
+
+```sh
+cli staff bundle-first < first.json
+cli staff bundle-first --review HASH < first.json
+```
+
+Sign in and verify the superadmin role. For ordinary staff, approve CRM in
+IAM with `crm-viewers`, `crm-staff` or `crm-managers` for viewer, member
+or manager access. Use [reviewed mappings](#review-and-apply) to change
+the policy or assign more administrators. The CLI adds `bundled` from the
+environment, so omit that property from mapping input.
+
+#### Transfer an external CRM
+
+This one-way transfer supports an external OIDC policy in `local` or
+`groups` mode. Rehearse on an isolated copy. The CRM operator command
+needs HTTPS access to the target IAM. Keep other integrations and jobs off.
+
+1. Independently verify account owners and current access at the old
+   provider. In groups mode CRM uses the last signed-in role and team
+   memberships for review. These can be stale. Have staff sign in again
+   before the final backup if a record is missing or out of date. Resolve
+   differences first. At least one active superadmin must transfer.
+2. Pause updates and all traffic, stop writers and preserve the original
+   settings, keys, files and database together. Restore to a separate
+   database. Keep `ENCRYPTION_KEY`, replace `AUTH_SECRET` and use the new
+   CRM client file on the copy. Migrate its schema and keep web and worker
+   stopped. Close other database clients. Keep the working files private.
+3. Run `cli staff bundle-inventory > review.json`. Verify the source
+   revision and policy, target settings, and each ID, old subject, role and
+   team. Check each owner independently in IAM. Never link by email.
+   For each person to transfer, set `to` to the new numeric subject as a
+   string. Approve CRM in IAM with exactly the listed `groups`, even if
+   empty. The generated team group names include the CRM team ID and role.
+   IAM accepts up to 50 groups per person for CRM.
+   Administrator privileges stay explicit in CRM.
+4. Leave `to` as `null` for every unassigned person. Disabled accounts,
+   missing links and group accounts without a verified role and memberships
+   must stay unassigned. Set `reviewed` to `true` on every row. Change
+   nothing else. The CLI accepts up to 512 KiB on stdin.
+5. Check the counts and unassigned IDs from `cli staff bundle < review.json`.
+   Apply with `cli staff bundle --review HASH < review.json`. Both commands
+   check IAM approval and protected administrator recovery. Changes to
+   the mapping, target, recorded permissions or approvals require a new
+   review. A quiet database alone cannot prove it is a copy.
+6. Verify fresh sign-ins, team and record access, superadmin permissions,
+   denial of old sessions and withdrawal before admitting traffic. CRM
+   retains account IDs, ownership and history. It ends sessions and personal
+   Hub grants, clears outstanding invitations and verifications and removes
+   app switcher pairings. [Reconnect Hub](app-switching.md) and renew
+   consent. Review independent API keys separately.
+
+For rollback, isolate the copy and restore the frozen installation with
+its original settings. Reconcile any changes and access withdrawals before
+reopening traffic. `cli staff rollback` cannot reverse a transfer.
 
 ## External provider
 

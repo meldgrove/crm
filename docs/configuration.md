@@ -156,8 +156,8 @@ for every process. Without them public pages remain available.
 | `OIDC_CLIENT_SECRET`     | unset                  | web     | yes             | The client secret.                                                                                               |
 | `IAM_ORIGIN`             | unset                  | all     | yes             | HTTPS IAM origin for bundled ZITADEL or the isolated local pilot.                                                |
 | `IAM_ZITADEL_TOKEN`      | unset                  | all     | yes             | Dedicated 32-byte hex secret for IAM access checks. Requires `IAM_NATIVE=1` and `IAM_ORIGIN`.                    |
-| `IAM_BUNDLED`            | `0`                    | all     | yes             | Enable [bundled ZITADEL](staff-identity.md#bundled-zitadel) on a fresh installation.                             |
-| `IAM_NATIVE`             | `0`                    | all     | yes             | Set to `1` for [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys). Only for fresh installations. |
+| `IAM_BUNDLED`            | `0`                    | all     | yes             | Enable [bundled ZITADEL](staff-identity.md#bundled-zitadel) on a fresh install or offline transfer.              |
+| `IAM_NATIVE`             | `0`                    | all     | yes             | Set to `1` for [Meldgrove IAM passkeys](staff-identity.md#meldgrove-iam-passkeys). Also used by bundled ZITADEL. |
 | `OIDC_PROVIDER_NAME`     | `Single sign-on`       | web     | yes             | The name on the sign-in button ("Continue with …") and in invitation emails.                                     |
 | `OIDC_SCOPES`            | `openid email profile` | web     | no              | External provider scopes. Native IAM requests `openid profile email` plus `groups` unless using ZITADEL.         |
 | `DISABLE_PASSWORD_LOGIN` | `false`                | web     | yes             | Disable the legacy password path during migration. OIDC policies always block it.                                |
