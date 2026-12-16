@@ -42,8 +42,9 @@ async function verified(token: string) {
     algorithms: ["RS256"],
     issuer: OIDC_ISSUER,
     audience: OIDC_CLIENT_ID,
-    maxTokenAge: 300,
-    ...(IAM_BUNDLED ? {} : { typ: "logout+jwt", clockTolerance: 15 }),
+    // jose adds clock tolerance to the age limit. Keep the bundled five-minute ceiling.
+    maxTokenAge: IAM_BUNDLED ? 295 : 300,
+    ...(IAM_BUNDLED ? { clockTolerance: 5 } : { typ: "logout+jwt", clockTolerance: 15 }),
   });
   if (!IAM_BUNDLED) return logout.parse(payload);
   z.enum(["JWT", "logout+jwt"]).optional().parse(protectedHeader.typ);

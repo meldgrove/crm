@@ -1272,7 +1272,7 @@ describe("bundled ZITADEL", () => {
         nativeValidUntil: account!.validUntil,
       })),
     );
-    const event = { iss: login, sub: subject, sid, exp: now + 3600 };
+    const event = { iat: Math.floor(Date.now() / 1000) + 3, iss: login, sub: subject, sid, exp: now + 3600 };
     for (const extra of [
       { aud: "other" },
       { sid: undefined },
@@ -1280,6 +1280,7 @@ describe("bundled ZITADEL", () => {
       { nonce: "a" },
       { events: { "http://schemas.openid.net/event/backchannel-logout": { a: 1 } } },
       { iat: now - 301 },
+      { iat: now + 30 },
     ])
       expect(await logout(signedLogout({ ...event, ...extra }, "JWT"))).toBe(400);
     expect(await logout(signedLogout(event, "id_token"))).toBe(400);
