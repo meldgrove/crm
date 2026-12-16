@@ -18,6 +18,7 @@ export const freshSeconds = 5 * 60;
  */
 export type AccessRefusal = "denied" | "expired" | "unknown";
 
+export const zitadelId = z.string().regex(/^\d{1,32}$/);
 const opaque = z.string().min(1).max(1024);
 const groups = z.array(z.string()).transform((values) => [...new Set(values)].sort());
 const identity = z.object({
@@ -37,6 +38,15 @@ const status = z.object({
   protected: z.boolean(),
   revision: opaque,
 });
+
+const bundledStatus = status
+  .extend({
+    issuer: opaque,
+    client_id: opaque,
+    sub: zitadelId,
+    revision: z.string().regex(/^\d{1,32}:\d{1,32}$/),
+  })
+  .strict();
 
 export function nativeIdentity(claims: Record<string, unknown>, fresh: boolean) {
   const result = identity.safeParse(claims);
@@ -70,11 +80,19 @@ async function accessStatus(
     OIDC_CLIENT_SECRET,
     IAM_ZITADEL_TOKEN,
     IAM_ORIGIN,
+    IAM_BUNDLED,
   } = config();
+  if (
+    IAM_BUNDLED &&
+    (!zitadelId.safeParse(sub).success || (sid !== undefined && !zitadelId.safeParse(sid).success))
+  )
+    return "unknown";
   const validUntil = new Date(Date.now() + Math.min(maxAgeSeconds, 600) * 1000);
   try {
     const response = await fetch(
-      IAM_ZITADEL_TOKEN ? IAM_ORIGIN + "/pilot/status" : issuer + "/native/status",
+      IAM_ZITADEL_TOKEN
+        ? IAM_ORIGIN + (IAM_BUNDLED ? "/api/v1/bundled/status" : "/pilot/status")
+        : issuer + "/native/status",
       {
         method: "POST",
         headers: {
@@ -93,13 +111,14 @@ async function accessStatus(
     );
     if (!response.ok) return "unknown";
     const data: unknown = await response.json();
+    if (IAM_BUNDLED && z.strictObject({ active: z.literal(false) }).safeParse(data).success) return "denied";
     if (
       IAM_ZITADEL_TOKEN &&
       !z.object({ issuer: z.literal(issuer), client_id: z.literal(client_id) }).safeParse(data).success
     )
       return "unknown";
     if (z.object({ active: z.literal(false) }).safeParse(data).success) return "denied";
-    const current = status.parse(data);
+    const current = IAM_BUNDLED ? bundledStatus.parse(data) : status.parse(data);
     return current.sub === sub && validUntil > new Date() ? { current, validUntil } : "unknown";
   } catch {
     // Network failures and incomplete responses must never renew access.
@@ -117,7 +136,7 @@ export async function signedOutRefusal(sub: string, maxAgeSeconds: number): Prom
   return typeof result === "string" ? result : "expired";
 }
 
-// ZITADEL verifies the identity. Only IAM supplies the pilot's access claims.
+// ZITADEL verifies the identity. Only IAM supplies access claims.
 export async function approvedIdentity(
   claims: Record<string, unknown>,
   fresh: boolean,

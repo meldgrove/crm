@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ROLES, TEAM_ROLES } from "@crm/shared/roles";
+import { zitadelId } from "../auth/native";
 import { configured, revokeStaffAccess } from "../auth/staff";
 import { config } from "../config";
 import { audit } from "../core/audit";
@@ -25,18 +26,24 @@ const subject = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 const group = z.string().min(1).max(512);
 const provider = { issuer: z.url(), clientId: z.string().min(1), maxAgeSeconds: z.int().min(60).max(3600) };
 const mapping = z.strictObject({
-  policy: z.discriminatedUnion("mode", [
-    z.strictObject({ ...provider, mode: z.literal("local") }),
-    z.strictObject({
-      ...provider,
-      mode: z.literal("groups"),
-      native: z.literal(true).optional(),
-      pilot: z.url().optional(),
-      claim: z.string().min(1),
-      roles: z.array(z.strictObject({ group, role: z.enum(ROLES) })).min(1),
-      teams: z.array(z.strictObject({ group, teamId: id, role: z.enum(TEAM_ROLES) })),
+  policy: z
+    .discriminatedUnion("mode", [
+      z.strictObject({ ...provider, mode: z.literal("local") }),
+      z.strictObject({
+        ...provider,
+        mode: z.literal("groups"),
+        native: z.literal(true).optional(),
+        pilot: z.url().optional(),
+        claim: z.string().min(1),
+        roles: z.array(z.strictObject({ group, role: z.enum(ROLES) })).min(1),
+        teams: z.array(z.strictObject({ group, teamId: id, role: z.enum(TEAM_ROLES) })),
+      }),
+    ])
+    .transform((policy) => {
+      const { IAM_BUNDLED, IAM_ORIGIN, APP_URL } = config();
+      if (!IAM_BUNDLED || policy.mode !== "groups") return policy;
+      return { ...policy, bundled: { iamOrigin: IAM_ORIGIN!, appOrigin: APP_URL } };
     }),
-  ]),
   bootstrap: z
     .strictObject({
       name: z.string().trim().min(1).max(100),
@@ -86,6 +93,11 @@ async function inventory(tx: Tx) {
 async function validate(tx: Tx, input: Mapping, people: Awaited<ReturnType<typeof inventory>>["people"]) {
   const { bootstrap, policy, links, unassigned } = input;
   if (!configured(policy)) throw conflict("The issuer and client must match the configured provider.");
+  if (
+    config().IAM_BUNDLED &&
+    [...links, ...(bootstrap ? [bootstrap] : [])].some((entry) => !zitadelId.safeParse(entry.subject).success)
+  )
+    throw conflict("Bundled IAM requires numeric ZITADEL subjects.");
   if (Boolean(bootstrap) !== (people.length === 0))
     throw conflict("Bootstrap is required and allowed only on an empty installation.");
   const byId = new Map(people.map((person) => [person.id, person]));
@@ -186,10 +198,11 @@ export async function staffCommand(args: string[], io: CliIo) {
       throw conflict("Native IAM requires a fresh installation.");
     if (
       current &&
-      (config().IAM_ZITADEL_TOKEN || (current.policy.mode === "groups" && current.policy.pilot)) &&
+      (config().IAM_ZITADEL_TOKEN ||
+        (current.policy.mode === "groups" && (current.policy.pilot || current.policy.bundled))) &&
       !configured(current.policy)
     )
-      throw conflict("Keep the original pilot authority.");
+      throw conflict("Keep the original ZITADEL and IAM origins and client.");
     let next;
     if (command === "rollback") {
       if (!current?.previousId || current.id !== value) throw conflict("No matching policy to roll back.");

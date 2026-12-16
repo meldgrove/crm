@@ -32,6 +32,13 @@ x-app-environment: &app-environment
   APP_URL: ${APP_URL:?Set APP_URL}
   AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY}
+  OIDC_ISSUER: ${OIDC_ISSUER:-}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+  IAM_NATIVE: ${IAM_NATIVE:-0}
+  IAM_BUNDLED: ${IAM_BUNDLED:-0}
+  IAM_ORIGIN: ${IAM_ORIGIN:-}
+  IAM_ZITADEL_TOKEN: ${IAM_ZITADEL_TOKEN:-}
   # The reverse proxy in front of the app sets X-Forwarded-For.
   TRUST_PROXY: ${TRUST_PROXY:-true}
   # The update button and the "Updates" settings ask `updater` (below), with
@@ -118,7 +125,7 @@ services:
       APP_NAME: crm
       APP_IMAGE: *image
       # Settings a restore needs that are not in the backup (names only).
-      APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET
+      APP_SECRETS: AUTH_SECRET,ENCRYPTION_KEY,OIDC_CLIENT_SECRET,IAM_ZITADEL_TOKEN
 
 volumes:
   updater:

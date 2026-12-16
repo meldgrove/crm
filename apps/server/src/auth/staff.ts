@@ -29,15 +29,24 @@ export async function activePolicy(db: DbOrTx) {
 }
 
 export function configured(policy: StaffPolicy | undefined) {
-  return (
-    !!policy &&
-    policy.mode !== "migration" &&
-    Boolean(policy.mode === "groups" && policy.native) === config().IAM_NATIVE &&
-    (policy.mode === "groups" ? policy.pilot : undefined) === config().IAM_ORIGIN &&
-    config().oidcEnabled &&
-    policy.issuer === config().OIDC_ISSUER &&
-    policy.clientId === config().OIDC_CLIENT_ID
-  );
+  const settings = config();
+  if (
+    !policy ||
+    policy.mode === "migration" ||
+    !settings.oidcEnabled ||
+    policy.issuer !== settings.OIDC_ISSUER ||
+    policy.clientId !== settings.OIDC_CLIENT_ID
+  )
+    return false;
+  if (policy.mode === "local") return !settings.IAM_NATIVE;
+  if (Boolean(policy.native) !== settings.IAM_NATIVE) return false;
+  if (settings.IAM_BUNDLED)
+    return (
+      !policy.pilot &&
+      policy.bundled?.iamOrigin === settings.IAM_ORIGIN &&
+      policy.bundled?.appOrigin === settings.APP_URL
+    );
+  return !policy.bundled && policy.pilot === settings.IAM_ORIGIN;
 }
 
 export async function signInOptions(db: DbOrTx) {

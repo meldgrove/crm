@@ -22,6 +22,19 @@ const flag = (fallback: boolean) =>
 
 const EXAMPLE_SECRET = "change-me-to-a-long-random-value";
 
+// Exact DNS origins only. Check the original spelling too, as z.url() trims input.
+function bundledOrigin(value: string | undefined) {
+  const url = URL.parse(value ?? "");
+  return (
+    !!url &&
+    url.protocol === "https:" &&
+    !url.port &&
+    url.origin === value &&
+    z.regexes.domain.test(url.hostname) &&
+    !url.hostname.endsWith(".localhost")
+  );
+}
+
 const schema = z
   .object({
     NODE_ENV: withDefault(z.enum(["development", "test", "production"]), "development"),
@@ -76,6 +89,7 @@ const schema = z
     /** Provider credentials. The active staff policy separately pins its issuer and client. */
     IAM_ORIGIN: optional(z.url()),
     IAM_ZITADEL_TOKEN: optional(z.string().regex(/^[a-f0-9]{64}$/)),
+    IAM_BUNDLED: withDefault(z.enum(["0", "1"]), "0").transform((value) => value === "1"),
     IAM_NATIVE: withDefault(z.enum(["0", "1"]), "0").transform((v) => v === "1"),
     OIDC_ISSUER: optional(z.url()),
     OIDC_CLIENT_ID: optional(z.string()),
@@ -136,7 +150,22 @@ const schema = z
     if (key.length !== 32) {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
-    if (value.IAM_ZITADEL_TOKEN || value.IAM_ORIGIN) {
+    if (value.IAM_BUNDLED) {
+      const fields = ["APP_URL", "OIDC_ISSUER", "IAM_ORIGIN"] as const;
+      if (
+        !value.IAM_NATIVE ||
+        !value.IAM_ZITADEL_TOKEN ||
+        value.IAM_ZITADEL_TOKEN === value.OIDC_CLIENT_SECRET ||
+        fields.some((key) => value[key] !== process.env[key] || !bundledOrigin(value[key])) ||
+        new Set(fields.map((key) => value[key])).size !== fields.length
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["IAM_BUNDLED"],
+          message:
+            "Set IAM_NATIVE=1, a dedicated IAM_ZITADEL_TOKEN and three distinct HTTPS origins for APP_URL, OIDC_ISSUER and IAM_ORIGIN",
+        });
+    } else if (value.IAM_ZITADEL_TOKEN || value.IAM_ORIGIN) {
       const port = URL.parse(value.OIDC_ISSUER ?? "")?.port;
       const suffix = port ? ":" + port : "";
       if (

@@ -139,3 +139,67 @@ describe("native IAM registration", () => {
     expect(config).toThrow(/IAM_NATIVE/);
   });
 });
+
+describe("bundled ZITADEL registration", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetConfigForTests();
+  });
+
+  it("only enables the bundle with dedicated credentials and separate canonical HTTPS origins", () => {
+    const registration = {
+      APP_URL: "https://crm.example.org",
+      IAM_NATIVE: "1",
+      IAM_BUNDLED: "1",
+      IAM_ORIGIN: "https://iam.example.org",
+      IAM_ZITADEL_TOKEN: "b".repeat(64),
+      OIDC_ISSUER: "https://login.example.org",
+      OIDC_CLIENT_ID: "crm",
+      OIDC_CLIENT_SECRET: "different",
+    };
+    for (const [field, value] of Object.entries(registration)) vi.stubEnv(field, value);
+    resetConfigForTests();
+    expect(config()).toMatchObject({ IAM_BUNDLED: true, OIDC_SCOPES: "openid profile email" });
+    for (const [field, invalid] of [
+      ["IAM_BUNDLED", "0"],
+      ["IAM_BUNDLED", "yes"],
+      ["IAM_NATIVE", "0"],
+      ["IAM_ZITADEL_TOKEN", ""],
+      ["IAM_ZITADEL_TOKEN", "B".repeat(64)],
+      ["OIDC_CLIENT_SECRET", registration.IAM_ZITADEL_TOKEN],
+      ["IAM_ORIGIN", registration.OIDC_ISSUER],
+      ["OIDC_ISSUER", registration.APP_URL],
+      ["APP_URL", registration.IAM_ORIGIN],
+      ["IAM_ORIGIN", ""],
+    ] as const) {
+      vi.stubEnv(field, invalid);
+      resetConfigForTests();
+      expect(config).toThrow();
+      vi.stubEnv(field, registration[field]);
+    }
+    for (const field of ["APP_URL", "OIDC_ISSUER", "IAM_ORIGIN"] as const) {
+      for (const invalid of [
+        "http://service.example.org",
+        "https://127.0.0.2",
+        "https://[::1]",
+        "https://localhost",
+        "https://login.localhost",
+        "https://iam.example.org.",
+        "https://SERVICE.example.org",
+        "https://service.example.org:443",
+        "https://service.example.org:8443",
+        "https://service.example.org/",
+        "https://user@service.example.org",
+        "https://service.example.org/path",
+        "https://service.example.org?next",
+        "https://service.example.org#next",
+        " https://service.example.org",
+      ]) {
+        vi.stubEnv(field, invalid);
+        resetConfigForTests();
+        expect(config).toThrow();
+      }
+      vi.stubEnv(field, registration[field]);
+    }
+  });
+});
