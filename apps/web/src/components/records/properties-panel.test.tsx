@@ -72,7 +72,7 @@ it("keeps a detail draft at its original version when the same record refreshes"
   act(() => refresh());
   await user.keyboard("{Enter}");
   expect(input).toHaveValue("Draft");
-  expect(screen.getByRole("alert")).toHaveTextContent(/changed this record/);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Someone else changed this/);
   await user.click(screen.getByRole("button", { name: "Reload" }));
   expect(await screen.findByRole("button", { name: "Edit Name New name" })).toBeInTheDocument();
   expect(calls.some((c) => c.method === "PATCH")).toBe(false);

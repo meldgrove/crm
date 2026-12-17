@@ -467,6 +467,67 @@ describe("contact merge checks", () => {
     expect((await merge(cookie, source!.id, target!.id)).status).toBe(200);
   });
 
+  it("changes the deals it moves: version, history and webhook", async () => {
+    const { user, cookie } = await session({ name: "Mo Merger" });
+    const db = getDb();
+    await db.insert(webhookSubscriptions).values({
+      name: "Deals",
+      url: "https://hooks.example.org/in",
+      secretEncrypted: encryptSecret("s"),
+      topics: ["deal.updated"],
+    });
+    const [target, source] = await db
+      .insert(contacts)
+      .values([
+        { firstName: "Jo", ownerId: user.id },
+        { firstName: "Joanna", ownerId: user.id },
+      ])
+      .returning();
+    const [pipeline] = await db.insert(pipelines).values({ name: "Main" }).returning();
+    const [stage] = await db
+      .insert(pipelineStages)
+      .values({ pipelineId: pipeline!.id, name: "Open" })
+      .returning();
+    const deal = (title: string, deletedAt: Date | null = null) => ({
+      title,
+      currency: "EUR",
+      pipelineId: pipeline!.id,
+      stageId: stage!.id,
+      ownerId: user.id,
+      deletedAt,
+    });
+    const [moved, deleted, shared] = await db
+      .insert(deals)
+      .values([deal("Moved"), deal("Deleted", new Date()), deal("Linked to both")])
+      .returning();
+    await db.insert(dealContacts).values([
+      { dealId: moved!.id, contactId: source!.id },
+      { dealId: deleted!.id, contactId: source!.id },
+      { dealId: shared!.id, contactId: source!.id },
+      { dealId: shared!.id, contactId: target!.id },
+    ]);
+
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(200);
+
+    const rows = new Map((await db.select().from(deals)).map((row) => [row.id, row]));
+    expect(rows.get(moved!.id)).toMatchObject({ version: 2, updatedByLabel: "Mo Merger" });
+    expect(rows.get(deleted!.id)).toMatchObject({ version: 2 });
+    expect(rows.get(shared!.id)).toMatchObject({ version: 1 });
+    const history = await db.select().from(auditLog).where(eq(auditLog.entityType, "deal"));
+    expect(history.map((entry) => entry.entityId).sort()).toEqual([moved!.id, deleted!.id].sort());
+    expect(history[0]).toMatchObject({
+      action: "update",
+      changes: { contactIds: [[source!.id], [target!.id]] },
+    });
+    // A deleted deal is not announced.
+    const sent = (await db.select().from(webhookDeliveries)).map((delivery) => delivery.payload);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      topic: "deal.updated",
+      data: { id: moved!.id, version: 2, contacts: [{ contact: { id: target!.id } }] },
+    });
+  });
+
   it("takes the email status of an address it takes from the source", async () => {
     const { user, cookie } = await session();
     await getDb()

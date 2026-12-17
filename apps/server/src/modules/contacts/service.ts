@@ -9,13 +9,7 @@ import { ACTOR_KINDS, type Actor, type ActorKind } from "@crm/shared/attribution
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
 import { contactOrganizations, contacts, teams, users } from "../../db/schema";
-import {
-  actorOf,
-  createdByColumns,
-  systemPrincipal,
-  updatedByColumns,
-  type Principal,
-} from "../../auth/principal";
+import { actorOf, createdByColumns, systemPrincipal, type Principal } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { addActivity } from "../../core/activities";
@@ -32,6 +26,7 @@ import { ensureTags } from "../../records/tags";
 import {
   assertOwnerAndTeam,
   bulkRecords,
+  changeRecord,
   deleteRecord,
   levelOnRecord,
   markDeleted,
@@ -405,7 +400,6 @@ function staleVersion() {
 /** `PATCH /contacts/{id}`: changes the fields present in the patch. */
 export async function updateContact(ctx: ServiceContext, id: string, patch: ContactPatch): Promise<Contact> {
   requireWriter(ctx);
-  const actorNow = actorOf(ctx.principal);
   const row = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "contact", id, "write", tx);
     await lockDefinitionsShared(tx, "contact");
@@ -447,26 +441,7 @@ export async function updateContact(ctx: ServiceContext, id: string, patch: Cont
       }
     }
     if (changes.ownerId || changes.teamId) await assertOwnerAndTeam(tx, values.ownerId, values.teamId);
-    const [updated] = await tx
-      .update(contacts)
-      .set({
-        ...values,
-        version: current.version + 1,
-        ...updatedByColumns(actorNow),
-      })
-      .where(eq(contacts.id, id))
-      .returning();
-    await refreshSearchText(tx, "contact", [id]);
-    await audit(tx, ctx, { action: "update", entityType: "contact", entityId: id, changes });
-    await notifyOwnerChange(tx, ctx, {
-      entityType: "contact",
-      entityId: id,
-      title: contactName(updated!),
-      previousOwnerId: current.ownerId,
-      newOwnerId: updated!.ownerId,
-    });
-    await emitEvent(tx, "contact.updated", await eventRepresentation(tx, updated!));
-    return updated!;
+    return changeRecord(tx, ctx, contactWriter, current, { values, changes });
   });
   // A new owner or team can change what the principal holds.
   const after = await levelOnRecord(ctx.db, ctx.principal, "contact", row);
@@ -475,7 +450,7 @@ export async function updateContact(ctx: ServiceContext, id: string, patch: Cont
 
 // ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
 
-const contactWriter: RecordWriter<ContactRow> = {
+export const contactWriter: RecordWriter<ContactRow> = {
   definition: contactType,
   lock: (db, id, options) => loadContactRow(db, id, { ...options, forUpdate: true }),
   representation: eventRepresentation,

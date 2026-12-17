@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { activities, contacts, emailSuppressions, settings } from "../db/schema";
-import { addressHash } from "../core/crypto";
+import {
+  activities,
+  contacts,
+  emailSuppressions,
+  settings,
+  webhookDeliveries,
+  webhookSubscriptions,
+} from "../db/schema";
+import { addressHash, encryptSecret } from "../core/crypto";
 import { createUser, request, resetDatabase, signIn } from "../test/helpers";
 import { insertContact, rawRequest } from "./test-support";
 import { isSuppressed, suppress, suppressionReason, suppressionsFor, unsuppress } from "./suppression";
@@ -56,6 +63,33 @@ describe("suppression", () => {
       email: "ada@example.org",
       source: "test",
     });
+  });
+
+  it("announces the contacts whose status changes", async () => {
+    const db = getDb();
+    await db.insert(webhookSubscriptions).values({
+      name: "Contacts",
+      url: "https://hooks.example.org/in",
+      secretEncrypted: encryptSecret("s"),
+      topics: ["contact.updated"],
+    });
+    const contact = await insertContact({ email: "ada@example.org" });
+    await insertContact({ firstName: "Gone", email: "ada@example.org", deletedAt: new Date() });
+    const sent = async () =>
+      (await db.select().from(webhookDeliveries).orderBy(asc(webhookDeliveries.createdAt))).map(
+        (delivery) => (delivery.payload as { data: { id: string; emailStatus: string } }).data,
+      );
+
+    await suppress(db, { email: "ada@example.org", reason: "bounced", source: "test" });
+    expect(await sent()).toMatchObject([{ id: contact.id, emailStatus: "bounced", version: 2 }]);
+    // The same again changes nothing.
+    await suppress(db, { email: "ada@example.org", reason: "unsubscribed", source: "test" });
+    expect(await sent()).toHaveLength(1);
+    await unsuppress(db, { email: "ada@example.org" });
+    expect(await sent()).toMatchObject([
+      { emailStatus: "bounced" },
+      { id: contact.id, emailStatus: "active", version: 3 },
+    ]);
   });
 
   it("lets a stronger reason replace a weaker one, never the reverse", async () => {

@@ -43,40 +43,70 @@ export function sessionEnded() {
   onUnauthorized?.();
 }
 
-async function request<T>(
-  method: string,
-  path: string,
-  options: { query?: Query; body?: unknown; signal?: AbortSignal } = {},
-): Promise<T> {
+type RequestOptions = { query?: Query; body?: unknown; signal?: AbortSignal; accept?: string };
+
+/** Sends a request. Throws an `ApiError` for an error response; a 401 also reports the ended session. */
+async function send(method: string, path: string, options: RequestOptions): Promise<Response> {
+  const accept = options.accept ?? "application/json";
   const response = await fetch(apiUrl(path, options.query), {
     method,
     credentials: "same-origin",
-    headers:
-      options.body === undefined
-        ? { accept: "application/json" }
-        : { accept: "application/json", "content-type": "application/json" },
+    headers: options.body === undefined ? { accept } : { accept, "content-type": "application/json" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: options.signal,
   });
-  if (response.status === 204) return undefined as T;
+  if (response.ok) return response;
+  const error = ((await readJson(response)) as ApiErrorBody | null)?.error;
+  if (response.status === 401) onUnauthorized?.();
+  throw new ApiError(
+    response.status,
+    error?.code ?? "internal_error",
+    error?.message ?? `Request failed (${response.status})`,
+    error?.fields,
+  );
+}
+
+/** The JSON of a response; null when it is empty or something else. */
+async function readJson(response: Response): Promise<unknown> {
   const text = await response.text();
-  let data: unknown;
   try {
-    data = text ? JSON.parse(text) : null;
+    return text ? JSON.parse(text) : null;
   } catch {
-    data = null;
+    return null;
   }
-  if (!response.ok) {
-    const body = data as ApiErrorBody | null;
-    if (response.status === 401) onUnauthorized?.();
-    throw new ApiError(
-      response.status,
-      body?.error?.code ?? "internal_error",
-      body?.error?.message ?? `Request failed (${response.status})`,
-      body?.error?.fields,
-    );
-  }
-  return data as T;
+}
+
+async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(method, path, options);
+  return (response.status === 204 ? undefined : await readJson(response)) as T;
+}
+
+/**
+ * Posts a request and saves the file the server returns, under the server's
+ * name for it or else `fallbackName`. CSV gets a byte order mark, so
+ * spreadsheet programs open it as UTF-8 (`text()` already drops one the server
+ * may have sent).
+ */
+async function download(path: string, body: unknown, fallbackName: string): Promise<void> {
+  const response = await send("POST", path, { body, accept: "text/csv, application/json" });
+  const csv = response.headers.get("content-type")?.startsWith("text/csv");
+  const blob = csv
+    ? new Blob([`\uFEFF${await response.text()}`], { type: "text/csv;charset=utf-8" })
+    : await response.blob();
+  const disposition = response.headers.get("content-disposition") ?? "";
+  saveFile(blob, /filename="([^"]+)"/i.exec(disposition)?.[1] ?? fallbackName);
+}
+
+/** Offers a blob as a file download. */
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Typed calls to the REST API. Types come from @crm/shared/api/*. */
@@ -86,7 +116,8 @@ export const api = {
     request<T>("POST", path, { body: body ?? {}, query }),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body: body ?? {} }),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, { body: body ?? {} }),
-  delete: <T = void>(path: string, query?: Query) => request<T>("DELETE", path, { query }),
+  delete: <T = void>(path: string, body?: unknown) => request<T>("DELETE", path, { body }),
+  download,
 };
 
 /** A user-facing message for any error. */

@@ -9,8 +9,7 @@ import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -25,6 +24,7 @@ import { LoadingState } from "@meldgrove/ui/states";
 import { ApiError, errorMessage } from "@/lib/api";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
+import { DraftDialog } from "@/components/draft";
 import { useUnsavedChanges } from "@/lib/unsaved";
 import { usePreview, useRecipientSuggestions, useSendEmail, useSenderAccounts, useTemplates } from "../api";
 import { messages } from "../messages";
@@ -72,12 +72,7 @@ function errorsFor(fields: Record<string, string[]>, prefix: string): string[] |
   return messages.length > 0 ? messages : undefined;
 }
 
-function ComposeForm(props: {
-  options: ComposeEmailOptions;
-  onDirtyChange: (dirty: boolean) => void;
-  onCancel: () => void;
-  onSent: (result: SendEmailResult) => void;
-}) {
+function ComposeForm(props: { options: ComposeEmailOptions; onSent: (result: SendEmailResult) => void }) {
   const t = useT(messages);
   const tc = useT(common);
   const ids = useId();
@@ -124,8 +119,6 @@ function ComposeForm(props: {
 
   const dirty = subject !== (props.options.subject ?? "") || bodyHtml !== (props.options.bodyHtml ?? "");
   useUnsavedChanges(dirty);
-  const { onDirtyChange } = props;
-  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
   const all = [...to, ...cc];
   const suppressed = all.filter((recipient) => recipient.suppressed);
@@ -371,9 +364,11 @@ function ComposeForm(props: {
       </Tabs>
 
       <DialogFooter className="gap-2">
-        <Button type="button" variant="outline" onClick={props.onCancel}>
-          {tc("cancel")}
-        </Button>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            {tc("cancel")}
+          </Button>
+        </DialogClose>
         <Button type="button" disabled={send.isPending || to.length === 0} onClick={() => void submit()}>
           {send.isPending ? <Spinner /> : <Send />}
           {send.isPending ? t("sending") : t("send")}
@@ -406,45 +401,23 @@ export function ComposeEmailDialog(props: {
   options?: ComposeEmailOptions;
   onSent?: (result: SendEmailResult) => void;
 }) {
-  const t = useT(messages);
-  const [dirty, setDirty] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const { onOpenChange } = props;
-  const requestClose = useCallback(() => {
-    if (dirty) setConfirmDiscard(true);
-    else onOpenChange(false);
-  }, [dirty, onOpenChange]);
-
+  const { open, onOpenChange, options, onSent } = props;
   return (
-    <>
-      <Dialog open={props.open} onOpenChange={(open) => (open ? onOpenChange(true) : requestClose())}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
-          {props.open ? (
-            <ComposeForm
-              options={props.options ?? {}}
-              onDirtyChange={setDirty}
-              onCancel={requestClose}
-              onSent={(result) => {
-                setDirty(false);
-                onOpenChange(false);
-                props.onSent?.(result);
-              }}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
-      <ConfirmDialog
-        open={confirmDiscard}
-        onOpenChange={setConfirmDiscard}
-        title={t("discardTitle")}
-        description={t("discardText")}
-        destructive
-        onConfirm={() => {
-          setDirty(false);
-          onOpenChange(false);
-        }}
-      />
-    </>
+    <DraftDialog
+      open={open}
+      onClose={() => onOpenChange(false)}
+      className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+    >
+      {open ? (
+        <ComposeForm
+          options={options ?? {}}
+          onSent={(result) => {
+            onOpenChange(false);
+            onSent?.(result);
+          }}
+        />
+      ) : null}
+    </DraftDialog>
   );
 }
 

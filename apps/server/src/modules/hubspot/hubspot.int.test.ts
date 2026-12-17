@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hubSpotScopes } from "@crm/shared/api/hubspot";
+import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
 import {
   auditLog,
@@ -23,6 +24,7 @@ import {
   runTask,
   signIn,
 } from "../../test/helpers";
+import { setLink, signInThrough } from "../../test/identity";
 import { suppress } from "../../email/suppression";
 import { createContact } from "../contacts/service";
 import { createOrganization } from "../organizations/service";
@@ -106,7 +108,11 @@ function fixture(companies: RecordInput[] = [company], people: RecordInput[] = [
 
 describe("HubSpot import", () => {
   beforeEach(resetDatabase);
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    resetConfigForTests();
+  });
 
   it("only lets signed-in admins inspect or start an import and checks the selected fields again", async () => {
     const password = "long-enough-password";
@@ -378,5 +384,59 @@ describe("HubSpot import", () => {
     await drainJobs(["hubspot.page"]);
     expect((await db.select().from(hubSpotRuns)).every((r) => !r.secret)).toBe(true);
     expect(await db.select().from(organizations)).toHaveLength(0);
+  });
+
+  describe("while the administrator's access can't be confirmed", () => {
+    /** An import whose administrator's sign-in through a provider has expired. */
+    async function interrupted() {
+      const admin = await createUser({ role: "superadmin" });
+      const ctx = contextFor(admin);
+      fixture();
+      await startHubSpot(ctx, input);
+      await signInThrough("external", admin);
+      await setLink({ validUntil: new Date(Date.now() - 1000) });
+      return ctx;
+    }
+    const secret = async () => (await getDb().select().from(hubSpotRuns))[0]!.secret;
+
+    it("pauses, keeps the token and continues once it is confirmed", async () => {
+      const ctx = await interrupted();
+      await drainJobs(["hubspot.page"], 1);
+      const paused = await latestRun(ctx, 1);
+      expect(paused).toMatchObject({ stage: "companies", waitingSince: expect.any(String) });
+      expect(await secret()).not.toBeNull();
+      expect(await getDb().select().from(organizations)).toHaveLength(0);
+      const [job] = await pendingJobs("hubspot.page");
+      expect(job).toBeDefined();
+
+      // Another try in vain: the pause still counts from its beginning.
+      await drainJobs(["hubspot.page"], 1);
+      expect((await latestRun(ctx, 1))!.waitingSince).toBe(paused!.waitingSince);
+
+      await setLink({ validUntil: new Date(Date.now() + 600_000) });
+      await drainJobs(["hubspot.page"]);
+      expect(await latestRun(ctx, 1)).toMatchObject({ stage: "completed", waitingSince: null, created: 3 });
+      expect(await secret()).toBeNull();
+    });
+
+    it("gives up after 24 hours and discards the token", async () => {
+      const ctx = await interrupted();
+      await drainJobs(["hubspot.page"], 1);
+      await getDb()
+        .update(hubSpotRuns)
+        .set({ waitingSince: new Date(Date.now() - 25 * 3_600_000) });
+      await drainJobs(["hubspot.page"], 1);
+      expect(await latestRun(ctx, 1)).toMatchObject({ stage: "failed" });
+      expect(await secret()).toBeNull();
+      expect(await pendingJobs("hubspot.page")).toEqual([]);
+    });
+
+    it("stops at once when the access was withdrawn", async () => {
+      const ctx = await interrupted();
+      await setLink({ validUntil: null, memberships: null });
+      await drainJobs(["hubspot.page"], 1);
+      expect(await latestRun(ctx, 1)).toMatchObject({ stage: "failed" });
+      expect(await secret()).toBeNull();
+    });
   });
 });

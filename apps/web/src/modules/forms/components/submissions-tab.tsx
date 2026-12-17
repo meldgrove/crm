@@ -6,6 +6,7 @@ import {
   SUBMISSION_OUTCOME_FILTERS,
   type Form,
   type FormSubmission,
+  type SubmissionExport,
   type SubmissionOutcomeFilter,
 } from "@crm/shared/api/forms";
 import { levelAtLeast } from "@crm/shared/roles";
@@ -27,8 +28,8 @@ import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useDebounced } from "@/components/records/hooks";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { errorMessage } from "@/lib/api";
-import { downloadSubmissions, useDeleteSubmission, useSubmission, useSubmissions } from "../api";
+import { api, errorMessage } from "@/lib/api";
+import { useDeleteSubmission, useSubmission, useSubmissions } from "../api";
 import { messages } from "../messages";
 import { answerText } from "../lib";
 import { OutcomeBadge } from "./labels";
@@ -211,7 +212,8 @@ export function SubmissionsTab({
     setExporting(true);
     const toastId = toast.loading(t("exporting"));
     try {
-      await downloadSubmissions(form.id, { ...(q ? { q } : {}), ...(outcome ? { outcome } : {}) });
+      const body: SubmissionExport = { ...(q ? { q } : {}), ...(outcome ? { outcome } : {}) };
+      await api.download(`/forms/${form.id}/submissions/export`, body, "submissions.csv");
       toast.success(t("exportDone"), { id: toastId });
     } catch (error) {
       toast.error(errorMessage(error), { id: toastId });

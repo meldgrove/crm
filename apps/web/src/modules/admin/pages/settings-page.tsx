@@ -1,11 +1,16 @@
 import type { ActivityType } from "@crm/shared/api/activities";
 import { messages as activityMessages } from "@/modules/activities/messages";
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
 import type { AnonymousTotals } from "@crm/shared/api/privacy";
 import { Checkbox } from "@meldgrove/ui/checkbox";
-import { retentionKeys, settingsFormSchema, type OrganizationSettings } from "@crm/shared/api/settings";
+import {
+  retentionKeys,
+  settingsFormSchema,
+  type OrganizationSettings,
+  type SettingsResponse,
+} from "@crm/shared/api/settings";
 import { LOCALES, type Locale } from "@crm/shared/locales";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
@@ -24,9 +29,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { DraftConflict, useDraft } from "@/components/draft";
 import { SwitcherSettings } from "@/components/switching";
 import { useMe, useFormatter } from "@/hooks/use-me";
-import { api, ApiError, errorMessage } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
@@ -90,25 +96,20 @@ function currencyName(code: string, locale: string): string | null {
   }
 }
 
-function SettingsForm(props: { initial: FormValues }) {
+function SettingsForm({ settings }: { settings: SettingsResponse }) {
   const t = useT(settingsMessages);
   const locale = useLocale();
   const save = useSaveSettings();
-  const [values, setValues] = useState<FormValues>(props.initial);
-  const [fields, setFields] = useState<Record<string, string[]>>({});
+  const draft = useDraft(settings, (saved = settings) => valuesOf(saved.values));
+  const { initial = draft.values, values, set, errors: fields, setErrors: setFields, conflict } = draft;
   const [error, setError] = useState<string | null>(null);
-  const changed = useMemo(
-    () => KEYS.filter((key) => values[key] !== props.initial[key]),
-    [values, props.initial],
-  );
+  const changed = KEYS.filter((key) => values[key] !== initial[key]);
   const [confirmed, setConfirmed] = useState(false);
   const destructive = retentionKeys.some((key) => changed.includes(key) && values[key] > 0);
-  const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
-    setValues({ ...values, [key]: value });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (destructive && !confirmed) return;
+    if (conflict || (destructive && !confirmed)) return;
     setError(null);
     const parsed = settingsFormSchema.safeParse(values);
     if (!parsed.success) {
@@ -117,12 +118,12 @@ function SettingsForm(props: { initial: FormValues }) {
       setFields(next);
       return;
     }
-    setFields({});
     try {
-      await save.mutateAsync(Object.fromEntries(changed.map((key) => [key, parsed.data[key]])));
+      await draft.save(() =>
+        save.mutateAsync(Object.fromEntries(changed.map((key) => [key, parsed.data[key]]))),
+      );
       toast.success(t("saved"));
     } catch (cause) {
-      if (cause instanceof ApiError && cause.fields) setFields(cause.fields);
       setError(errorMessage(cause));
     }
   };
@@ -309,6 +310,7 @@ function SettingsForm(props: { initial: FormValues }) {
       </Section>
 
       <div className="bg-background/95 sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+        {conflict ? <DraftConflict onReload={draft.reload} /> : null}
         {error && Object.keys(fields).length === 0 ? (
           <span role="alert" className="text-destructive mr-auto text-sm">
             {error}
@@ -322,8 +324,7 @@ function SettingsForm(props: { initial: FormValues }) {
           disabled={changed.length === 0 || save.isPending}
           onClick={() => {
             setConfirmed(false);
-            setValues(props.initial);
-            setFields({});
+            draft.reset();
             setError(null);
           }}
         >
@@ -331,7 +332,7 @@ function SettingsForm(props: { initial: FormValues }) {
         </Button>
         <Button
           type="submit"
-          disabled={changed.length === 0 || save.isPending || (destructive && !confirmed)}
+          disabled={changed.length === 0 || save.isPending || conflict || (destructive && !confirmed)}
         >
           {save.isPending ? <Spinner /> : null}
           {t("save")}
@@ -354,10 +355,7 @@ export function SettingsPage() {
       ) : loadFailed(settings) ? (
         <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
       ) : (
-        <SettingsForm
-          key={JSON.stringify(valuesOf(settings.data.values))}
-          initial={valuesOf(settings.data.values)}
-        />
+        <SettingsForm settings={settings.data} />
       )}
       {user.role === "superadmin" && (
         <>

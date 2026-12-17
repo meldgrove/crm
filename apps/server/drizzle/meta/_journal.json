@@ -120,6 +120,13 @@
       "when": 1797362821430,
       "tag": "0016_mailing_account_chosen",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797499791269,
+      "tag": "0017_hubspot_waiting",
+      "breakpoints": true
     }
   ]
 }

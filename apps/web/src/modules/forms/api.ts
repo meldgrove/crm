@@ -7,12 +7,10 @@ import type {
   FormPatch,
   FormStatus,
   FormSubmissionDetail,
-  SubmissionExport,
   SubmissionList,
   SubmissionOutcomeFilter,
 } from "@crm/shared/api/forms";
-import { ApiError, api, apiUrl } from "@/lib/api";
-import { csvBlob } from "@/lib/records";
+import { api } from "@/lib/api";
 
 export type FormListParams = { q?: string; status?: FormStatus; page: number };
 export type SubmissionParams = { q?: string; outcome?: SubmissionOutcomeFilter; page: number };
@@ -141,41 +139,4 @@ export function useDeleteSubmission() {
       void client.invalidateQueries({ queryKey: ["activities"] });
     },
   });
-}
-
-/** Downloads `POST /forms/{id}/submissions/export` as a file. */
-export async function downloadSubmissions(formId: string, body: SubmissionExport): Promise<void> {
-  const response = await fetch(apiUrl(`/forms/${formId}/submissions/export`), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { accept: "text/csv, application/json", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let error: { code?: string; message?: string; fields?: Record<string, string[]> } | undefined;
-    try {
-      error = ((await response.json()) as { error?: typeof error }).error;
-    } catch {
-      error = undefined;
-    }
-    throw new ApiError(
-      response.status,
-      error?.code ?? "internal_error",
-      error?.message ?? `Request failed (${response.status})`,
-      error?.fields,
-    );
-  }
-  const blob = csvBlob(await response.text());
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const name =
-    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ??
-    `submissions-${new Date().toISOString().slice(0, 10)}.csv`;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = decodeURIComponent(name);
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

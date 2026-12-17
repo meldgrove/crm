@@ -13,6 +13,7 @@ import { Button } from "@meldgrove/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@meldgrove/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -24,6 +25,7 @@ import { Input } from "@meldgrove/ui/input";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
+import { DraftConflict, DraftDialog, useDraft } from "@/components/draft";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { RecordPicker, TeamPicker } from "@/components/records/pickers";
 import { ShareDialog } from "@/components/records/share-dialog";
@@ -32,6 +34,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import { loadFailed, cleanFilter, hasUnfinishedRule, type Ref } from "@/lib/records";
+import { sameValues } from "@/lib/unsaved";
 import {
   useChangeMembers,
   useDeleteSegment,
@@ -51,95 +54,94 @@ export type SegmentSearch = { q?: string; page?: number };
 const PAGE_SIZE = 50;
 const errorsOf = (messages?: string[]) => messages?.map((message) => ({ message }));
 
-function EditDialog(props: { segment: SegmentDetail; open: boolean; onOpenChange: (open: boolean) => void }) {
+function EditForm({ segment, onDone }: { segment: SegmentDetail; onDone: () => void }) {
   const t = useT(segmentMessages);
   const tc = useT(common);
   const ids = useId();
-  const update = useUpdateSegment(props.segment.id);
-  const [name, setName] = useState(props.segment.name);
-  const [description, setDescription] = useState(props.segment.description ?? "");
-  const [team, setTeam] = useState<Ref | null>(props.segment.team);
-  const [fields, setFields] = useState<Record<string, string[]>>({});
-  const canManage = props.segment.access === "manage";
-  useEffect(() => {
-    if (!props.open) return;
-    setName(props.segment.name);
-    setDescription(props.segment.description ?? "");
-    setTeam(props.segment.team);
-    setFields({});
-  }, [props.open, props.segment]);
+  const update = useUpdateSegment(segment.id);
+  const { values, set, errors, setErrors, conflict, reload, save } = useDraft(segment, (saved = segment) => ({
+    name: saved.name,
+    description: saved.description ?? "",
+    team: saved.team as Ref | null,
+  }));
+  const canManage = segment.access === "manage";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim()) {
-      setFields({ name: [t("nameRequired")] });
+    if (conflict) return;
+    if (!values.name.trim()) {
+      setErrors({ name: [t("nameRequired")] });
       return;
     }
+    const teamId = values.team?.id ?? null;
     try {
-      await update.mutateAsync({
-        name: name.trim(),
-        description: description.trim() || null,
-        ...(canManage && (team?.id ?? null) !== (props.segment.team?.id ?? null)
-          ? { teamId: team?.id ?? null }
-          : {}),
-      });
+      await save(() =>
+        update.mutateAsync({
+          name: values.name.trim(),
+          description: values.description.trim() || null,
+          ...(canManage && teamId !== (segment.team?.id ?? null) ? { teamId } : {}),
+        }),
+      );
       toast.success(t("saved"));
-      props.onOpenChange(false);
+      onDone();
     } catch (error) {
-      if (error instanceof ApiError && error.fields) setFields(error.fields);
       toast.error(errorMessage(error));
     }
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4" noValidate>
-          <DialogHeader>
-            <DialogTitle>{t("editTitle")}</DialogTitle>
-          </DialogHeader>
-          <FieldGroup>
-            <Field data-invalid={fields.name ? true : undefined}>
-              <FieldLabel htmlFor={`${ids}-name`}>{t("name")}</FieldLabel>
-              <Input
-                id={`${ids}-name`}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={200}
-                aria-invalid={fields.name ? true : undefined}
-              />
-              <FieldError errors={errorsOf(fields.name)} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${ids}-description`}>{t("descriptionLabel")}</FieldLabel>
-              <Textarea
-                id={`${ids}-description`}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                maxLength={2000}
-                rows={3}
-              />
-            </Field>
-            {canManage ? (
-              <Field data-invalid={fields.teamId ? true : undefined}>
-                <FieldLabel htmlFor={`${ids}-team`}>{t("team")}</FieldLabel>
-                <TeamPicker id={`${ids}-team`} value={team} onChange={setTeam} noneLabel={t("noTeam")} />
-                <FieldError errors={errorsOf(fields.teamId)} />
-              </Field>
-            ) : null}
-          </FieldGroup>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>
-              {tc("cancel")}
-            </Button>
-            <Button type="submit" disabled={update.isPending}>
-              {update.isPending ? <Spinner /> : null}
-              {tc("save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form onSubmit={(event) => void submit(event)} className="grid gap-4" noValidate>
+      <DialogHeader>
+        <DialogTitle>{t("editTitle")}</DialogTitle>
+      </DialogHeader>
+      <FieldGroup>
+        <Field data-invalid={errors.name ? true : undefined}>
+          <FieldLabel htmlFor={`${ids}-name`}>{t("name")}</FieldLabel>
+          <Input
+            id={`${ids}-name`}
+            value={values.name}
+            onChange={(event) => set("name", event.target.value)}
+            maxLength={200}
+            aria-invalid={errors.name ? true : undefined}
+          />
+          <FieldError errors={errorsOf(errors.name)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${ids}-description`}>{t("descriptionLabel")}</FieldLabel>
+          <Textarea
+            id={`${ids}-description`}
+            value={values.description}
+            onChange={(event) => set("description", event.target.value)}
+            maxLength={2000}
+            rows={3}
+          />
+        </Field>
+        {canManage ? (
+          <Field data-invalid={errors.teamId ? true : undefined}>
+            <FieldLabel htmlFor={`${ids}-team`}>{t("team")}</FieldLabel>
+            <TeamPicker
+              id={`${ids}-team`}
+              value={values.team}
+              onChange={(team) => set("team", team)}
+              noneLabel={t("noTeam")}
+            />
+            <FieldError errors={errorsOf(errors.teamId)} />
+          </Field>
+        ) : null}
+      </FieldGroup>
+      {conflict ? <DraftConflict onReload={reload} /> : null}
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            {tc("cancel")}
+          </Button>
+        </DialogClose>
+        <Button type="submit" disabled={update.isPending || conflict}>
+          {update.isPending ? <Spinner /> : null}
+          {tc("save")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -205,16 +207,18 @@ function ConditionsCard({ segment, canWrite }: { segment: SegmentDetail; canWrit
   const t = useT(segmentMessages);
   const catalog = useFieldCatalog("contact");
   const update = useUpdateSegment(segment.id);
-  const saved = segment.filters ?? EMPTY_FILTER;
-  const [draft, setDraft] = useState<FilterState>(saved);
-  useEffect(() => setDraft(segment.filters ?? EMPTY_FILTER), [segment.filters]);
   const fields = catalog.data?.fields ?? [];
-  const clean = cleanFilter(draft, fields);
-  const unfinished = hasUnfinishedRule(draft, fields);
-  const dirty = unfinished || JSON.stringify(clean) !== JSON.stringify(cleanFilter(saved, fields));
+  const draft = useDraft(segment, (saved = segment): FilterState => saved.filters ?? EMPTY_FILTER, {
+    same: (a, b) =>
+      !hasUnfinishedRule(a, fields) &&
+      !hasUnfinishedRule(b, fields) &&
+      sameValues(cleanFilter(a, fields), cleanFilter(b, fields)),
+  });
+  const { conflict } = draft;
+  const unfinished = hasUnfinishedRule(draft.values, fields);
   const save = async () => {
     try {
-      await update.mutateAsync({ filters: clean });
+      await draft.save((values) => update.mutateAsync({ filters: cleanFilter(values, fields) }));
       toast.success(t("conditionsSaved"));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -229,19 +233,20 @@ function ConditionsCard({ segment, canWrite }: { segment: SegmentDetail; canWrit
       <CardContent className="flex flex-col gap-4">
         {canWrite ? (
           <>
-            <ConditionsEditor value={draft} onChange={setDraft} />
-            {dirty ? (
+            <ConditionsEditor value={draft.values} onChange={(filters) => draft.setValues(() => filters)} />
+            {conflict ? <DraftConflict onReload={draft.reload} /> : null}
+            {draft.dirty || unfinished ? (
               <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
                 <span className="text-muted-foreground mr-auto text-sm">
                   {unfinished ? t("unfinishedConditions") : t("unsavedConditions")}
                 </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(saved)}>
+                <Button type="button" variant="ghost" size="sm" onClick={draft.reset}>
                   {t("resetConditions")}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  disabled={update.isPending || unfinished}
+                  disabled={update.isPending || unfinished || conflict}
                   onClick={() => void save()}
                 >
                   {update.isPending ? <Spinner /> : null}
@@ -251,7 +256,7 @@ function ConditionsCard({ segment, canWrite }: { segment: SegmentDetail; canWrit
             ) : null}
           </>
         ) : (
-          <ConditionsSummary value={saved} />
+          <ConditionsSummary value={segment.filters ?? EMPTY_FILTER} />
         )}
       </CardContent>
     </Card>
@@ -533,11 +538,9 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
       <MembersCard segment={data} canWrite={canWrite} search={props.search} onSearch={onSearch} />
       <UsageCard id={data.id} />
 
-      <EditDialog
-        segment={data}
-        open={dialog === "edit"}
-        onOpenChange={(open) => setDialog(open ? "edit" : null)}
-      />
+      <DraftDialog open={dialog === "edit"} onClose={() => setDialog(null)}>
+        <EditForm segment={data} onDone={() => setDialog(null)} />
+      </DraftDialog>
       <SnapshotDialog
         segment={data}
         open={dialog === "snapshot"}

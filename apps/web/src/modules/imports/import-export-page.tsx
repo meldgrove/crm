@@ -22,8 +22,8 @@ import {
 } from "@meldgrove/ui/table";
 import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { errorMessage } from "@/lib/api";
-import { downloadFullExport, importRunsQuery } from "./api";
+import { api, errorMessage } from "@/lib/api";
+import { importRunsQuery } from "./api";
 import { ImportWizard } from "./import-wizard";
 import { HubSpotImport } from "./hubspot-import";
 import { importMessages } from "./messages";
@@ -96,7 +96,8 @@ function FullExport() {
     setPending(true);
     const toastId = toast.loading(t("exporting"));
     try {
-      await downloadFullExport();
+      // A POST, so links on other sites can't start one.
+      await api.download("/exports/full", undefined, "crm-export.json");
       toast.success(t("exportDone"), { id: toastId });
     } catch (error) {
       toast.error(errorMessage(error), { id: toastId });

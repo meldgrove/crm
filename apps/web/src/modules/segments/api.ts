@@ -14,7 +14,7 @@ import type {
   SegmentUsage,
 } from "@crm/shared/api/segments";
 import type { FilterState } from "@crm/shared/filters";
-import { ApiError, api, apiUrl } from "@/lib/api";
+import { api } from "@/lib/api";
 
 /** Query keys of the segments module. */
 export const segmentKeys = {
@@ -114,27 +114,6 @@ export function useSnapshotSegment(id: string) {
   });
 }
 
-/** `DELETE` with a JSON body (the shared client sends none). */
-async function deleteWithBody<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(apiUrl(path), {
-    method: "DELETE",
-    credentials: "same-origin",
-    headers: { accept: "application/json", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json().catch(() => null)) as
-    (T & { error?: { code?: string; message?: string; fields?: Record<string, string[]> } }) | null;
-  if (!response.ok) {
-    throw new ApiError(
-      response.status,
-      data?.error?.code ?? "internal_error",
-      data?.error?.message ?? `Request failed (${response.status})`,
-      data?.error?.fields,
-    );
-  }
-  return data as T;
-}
-
 /** Adds or removes contacts of a static segment. */
 export function useChangeMembers(id: string) {
   const invalidate = useInvalidate();
@@ -142,7 +121,7 @@ export function useChangeMembers(id: string) {
     mutationFn: ({ change, contactIds }: { change: "add" | "remove"; contactIds: string[] }) =>
       change === "add"
         ? api.post<SegmentMembersResult>(`/segments/${id}/members`, { contactIds })
-        : deleteWithBody<SegmentMembersResult>(`/segments/${id}/members`, { contactIds }),
+        : api.delete<SegmentMembersResult>(`/segments/${id}/members`, { contactIds }),
     onSuccess: invalidate,
   });
 }

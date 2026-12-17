@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { toast } from "sonner";
 import { formSlugSchema, type Form, type FormContactMode, type FormPatch } from "@crm/shared/api/forms";
 import { LOCALES, type Locale } from "@crm/shared/locales";
@@ -23,15 +23,15 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { DraftConflict, useDraft } from "@/components/draft";
 import { useFieldCatalog } from "@/components/records/hooks";
 import { TeamPicker, UserPicker } from "@/components/records/pickers";
 import { TagInput } from "@/components/records/tag-input";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { ApiError, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import type { Ref } from "@/lib/records";
 import { loadFailed } from "@/lib/records";
-import { useUnsavedChanges } from "@/lib/unsaved";
 import { useUpdateForm } from "../api";
 import { messages } from "../messages";
 import { publicBase } from "../lib";
@@ -94,13 +94,10 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
   const id = useId();
   const update = useUpdateForm(form.id);
   const catalog = useFieldCatalog("contact");
-  const saved = useMemo(() => valuesOf(form), [form]);
-  const [values, setValues] = useState<Values>(saved);
-  const [baseline, setBaseline] = useState<Values>(saved);
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
-  const patch = settingsPatch(baseline, values);
-  const dirty = Object.keys(patch).length > 0;
-  useUnsavedChanges(dirty);
+  const draft = useDraft(form, (saved = form) => valuesOf(saved), {
+    same: (a, b) => Object.keys(settingsPatch(a, b)).length === 0,
+  });
+  const { initial = draft.values, values, set, dirty, errors, setErrors, conflict } = draft;
   const canManage = canWrite && levelAtLeast(form.access, "manage");
   const issues = useMappingIssues(
     values.contactMode,
@@ -109,15 +106,6 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
     catalog.data?.fields ?? [],
   );
 
-  useEffect(() => {
-    if (JSON.stringify(saved) !== JSON.stringify(baseline) && !dirty) {
-      setValues(saved);
-      setBaseline(saved);
-    }
-  }, [saved, baseline, dirty]);
-
-  const set = <K extends keyof Values>(key: K, value: Values[K]) =>
-    setValues((current) => ({ ...current, [key]: value }));
   const error = (key: string) => errors[key]?.join(" ");
   const fieldProps = (key: string) => ({
     id: `${id}-${key}`,
@@ -130,6 +118,7 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (conflict) return;
     const local: Record<string, string[]> = {};
     if (!values.title.trim()) local.title = [t("titleRequired")];
     if (!formSlugSchema.safeParse(values.slug).success) local.slug = [t("slugInvalid")];
@@ -139,15 +128,10 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
       document.getElementById(first ? `${id}-${first}` : `${id}-contacts`)?.focus();
       return;
     }
-    setErrors({});
     try {
-      const result = await update.mutateAsync(patch);
-      const next = valuesOf(result);
-      setValues(next);
-      setBaseline(next);
+      await draft.save(() => update.mutateAsync(settingsPatch(initial, values)));
       toast.success(t("savedSettings"));
     } catch (failure) {
-      if (failure instanceof ApiError && failure.fields) setErrors(failure.fields);
       toast.error(errorMessage(failure));
     }
   };
@@ -372,20 +356,13 @@ export function SettingsTab({ form, canWrite }: { form: Form; canWrite: boolean 
         </CardContent>
       </Card>
 
+      {conflict ? <DraftConflict onReload={draft.reload} /> : null}
       {canWrite ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!dirty || update.isPending}
-            onClick={() => {
-              setValues(baseline);
-              setErrors({});
-            }}
-          >
+          <Button type="button" variant="outline" disabled={!dirty || update.isPending} onClick={draft.reset}>
             {t("discard")}
           </Button>
-          <Button type="submit" disabled={!dirty || update.isPending}>
+          <Button type="submit" disabled={!dirty || update.isPending || conflict}>
             {update.isPending ? <Spinner /> : null}
             {tc("save")}
           </Button>

@@ -4,51 +4,14 @@ import { resetConfigForTests } from "../../config";
 import { getDb } from "../../db/client";
 import { mailingRecipients, mailings, staffLinks, staffPolicies, users } from "../../db/schema";
 import { insertAccount, insertContact } from "../../email/test-support";
+import { iamAnswer, setLink, signInThrough } from "../../test/identity";
 import { contextFor, createUser, request, resetDatabase, runTask, systemContext } from "../../test/helpers";
 import { loadUserPrincipal } from "../../auth/resolve";
 import type { UserPrincipal } from "../../auth/principal";
 import { backToDraft, createMailing, getMailing, sendMailing } from "./service";
 
-const ISSUER = "https://login.example.org";
 const HOUR = 3_600_000;
 
-/** Sign-in through a provider: the CRM knows the person's rights for a limited time only. */
-async function signInThrough(provider: "external" | "iam", user: UserPrincipal) {
-  vi.stubEnv("OIDC_ISSUER", ISSUER);
-  vi.stubEnv("OIDC_CLIENT_ID", "crm");
-  vi.stubEnv("OIDC_CLIENT_SECRET", "example");
-  vi.stubEnv("IAM_NATIVE", provider === "iam" ? "1" : "0");
-  resetConfigForTests();
-  await getDb().update(staffPolicies).set({ active: false });
-  const [policy] = await getDb()
-    .insert(staffPolicies)
-    .values({
-      policy: {
-        mode: "groups",
-        issuer: ISSUER,
-        clientId: "crm",
-        maxAgeSeconds: 600,
-        claim: "groups",
-        roles: [{ group: "managers", role: "manager" }],
-        teams: [],
-        ...(provider === "iam" ? { native: true as const } : {}),
-      },
-    })
-    .returning();
-  await getDb()
-    .insert(staffLinks)
-    .values({
-      revision: policy!.id,
-      userId: user.id,
-      subject: "subject-1",
-      directoryRole: "manager",
-      memberships: [],
-      validUntil: new Date(Date.now() + 600_000),
-      ...(provider === "iam" ? { nativeRevision: "v1", nativeGroups: ["managers"] } : {}),
-    });
-}
-
-const setLink = (values: Partial<typeof staffLinks.$inferInsert>) => getDb().update(staffLinks).set(values);
 const setMailing = (id: string, values: Partial<typeof mailings.$inferInsert>) =>
   getDb().update(mailings).set(values).where(eq(mailings.id, id));
 const read = async (id: string) => (await getDb().select().from(mailings).where(eq(mailings.id, id)))[0]!;
@@ -129,15 +92,6 @@ describe("a due mailing and the access of the person who scheduled it", () => {
   it("waits while IAM does not answer or the person's groups changed, and fails at once when IAM refuses them", async () => {
     await signInThrough("iam", manager);
     const id = await scheduleDue(manager);
-    const answer = (body: Record<string, unknown>) =>
-      Response.json({
-        active: true,
-        sub: "subject-1",
-        groups: ["managers"],
-        revision: "v1",
-        protected: false,
-        ...body,
-      });
     const iam = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", iam);
     const attempt = async () => {
@@ -154,7 +108,7 @@ describe("a due mailing and the access of the person who scheduled it", () => {
     });
     iam.mockResolvedValueOnce(new Response("{}", { status: 503 }));
     expect((await attempt()).status).toBe("scheduled");
-    iam.mockResolvedValueOnce(answer({ revision: "v2" }));
+    iam.mockResolvedValueOnce(iamAnswer({ revision: "v2" }));
     expect(await attempt()).toMatchObject({
       status: "scheduled",
       lastError: expect.stringContaining("sign in"),
@@ -174,15 +128,7 @@ describe("a due mailing and the access of the person who scheduled it", () => {
     await setLink({ validUntil: null, memberships: null, nativeRevision: null, nativeGroups: null });
     const iam = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", iam);
-    iam.mockResolvedValueOnce(
-      Response.json({
-        active: true,
-        sub: "subject-1",
-        groups: ["managers", "more"],
-        revision: "v2",
-        protected: false,
-      }),
-    );
+    iam.mockResolvedValueOnce(iamAnswer({ groups: ["staff", "more"], revision: "v2" }));
     await startDue();
     expect(await read(id)).toMatchObject({
       status: "scheduled",

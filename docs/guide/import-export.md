@@ -23,7 +23,11 @@ The CRM worker imports them first so it can link each contact to its companies.
    return to see progress and the latest report. One import can run at a time.
 
 The CRM encrypts the token and removes it when the run finishes, fails or
-stops. **Stop import** keeps the records and fields already saved. If the
+stops. While the CRM can't confirm the access of the administrator who started
+the import (their sign-in expired, or IAM gives no answer), the import pauses.
+It continues within minutes once the access is confirmed; after 24 hours it
+fails and the token is removed. If the person may no longer import, it fails at
+once. **Stop import** keeps the records and fields already saved. If the
 worker is offline, start it or stop the import. Revoke the private app token
 in HubSpot when you are done.
 

@@ -16,6 +16,8 @@ export const hubSpotRuns = pgTable(
     properties: jsonb("properties").$type<Record<HubSpotObject, string[]>>().notNull(),
     cursor: text("cursor"),
     step: integer("step").notNull().default(0),
+    /** Since when the administrator's access can't be confirmed. Null while the import goes on. */
+    waitingSince: timestamp("waiting_since", { withTimezone: true }),
     created: integer("created").notNull().default(0),
     matched: integer("matched").notNull().default(0),
     review: integer("review").notNull().default(0),

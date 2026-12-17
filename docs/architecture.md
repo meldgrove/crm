@@ -183,9 +183,11 @@ Contacts, organizations and deals share one platform in
   search, filters, sort, columns, pages and row access in one query), the
   **filter compiler** (rules validated against field kinds, then compiled to
   SQL), **CSV export**, and the conditions of **dynamic segments**.
-- The **record lifecycle** (`records/lifecycle.ts`) deletes, restores and
-  runs bulk actions for every type in one transaction each (access, version,
-  attribution, audit, owner notification, webhook). A record module passes
+- The **record lifecycle** (`records/lifecycle.ts`) changes, deletes and
+  restores records and runs bulk actions, for every type. Every change to a
+  record, also of its links, goes through `changeRecord`, which writes
+  version, attribution, search text, audit entry, owner notification and
+  webhook together. A record module passes
   its type's writer, whose hooks add what only that type does.
 - Global search, sharing, saved views, tags, custom field administration,
   history and the timeline work for every registered type.
@@ -242,23 +244,34 @@ and failed jobs, schedules and recent errors.
 **Sending.** `queueMessage` stores the message (with its Message-ID, so
 retries keep it) and enqueues `email.send-outbound`. The job picks the
 sender (the chosen account, a team default, the organization default, or the
-system email, `email/system-email.ts`), takes a slot of the account's per-minute send limit
-(`email/throttle.ts`, counted in PostgreSQL so all workers share it; no
-slot means the job is rescheduled, not failed) and hands the message to the
-SMTP server. A message the server got but did not confirm (no answer, or the
-connection closed, after the body) becomes "unknown" and is never sent again,
-as it may have arrived. Sent messages can be stored in the email log and on contacts'
-timelines. A message whose system email can't be decrypted (another
-`ENCRYPTION_KEY`) is rescheduled, not failed.
+system email, `email/system-email.ts`) and hands the message to the SMTP
+server. Sent messages can be stored in the email log and on contacts'
+timelines.
+
+**The handoff** (`handOff` in `email/handoff.ts`) is the one way single
+messages and mailings reach the SMTP server, so nobody gets a message twice:
+
+1. It takes a slot of the account's per-minute send limit
+   (`email/throttle.ts`, counted in PostgreSQL so all workers share it).
+   Without a slot, or when the system email can't be decrypted (another
+   `ENCRYPTION_KEY`), the job is rescheduled, not failed.
+2. The caller claims its record (`pending` to `sending`) and commits that.
+3. It sends the message and says what became of it: sent; refused for good
+   (`5xx`), which fails at once; failed for now, which is tried again; or
+   unknown, when the server got the message but did not confirm it (no answer,
+   or the connection closed, after the body). An unknown message is never sent
+   again, as it may have arrived.
+
+A record still `sending` after 30 minutes belongs to a worker that crashed. A
+sweep every five minutes makes it unknown too. For a mailing it also frees the
+job (`releaseInterruptedJobs` in `jobs/queue.ts`), as Graphile Worker keeps the
+locks of a dead worker on its job and queue for 4 hours.
 
 **Mailings** freeze their recipients when they start: the audience's
 contacts the sender can read, one message per address, minus the
 suppression list. Delivery jobs of up to 50 recipients run on one queue per
-sending account. A recipient is claimed right before its message is handed
-over and marked sent right after; a recipient found still claimed after a
-crash, or whose message the mail server got but did not confirm, becomes
-"unclear" and is never sent again automatically. Every attempt for a recipient
-has the same Message-ID. Nobody gets a mailing twice.
+sending account. A recipient whose message is unknown shows as "unclear". Every
+attempt for a recipient has the same Message-ID.
 
 **Receiving.** Mail reaches the CRM by IMAP polling (one queue per account,
 UID-based so nothing is lost) or by the inbound webhook. Each raw message is

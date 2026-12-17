@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { getDb } from "../../db/client";
+import { runOnce } from "graphile-worker";
+import { getDb, getPool } from "../../db/client";
 import {
   activities,
   emails,
@@ -25,6 +26,8 @@ import {
 import { clearTransportCache } from "../../email/transport";
 import { applyDeliveryEvents } from "../../email/delivery-events";
 import { encryptSecret } from "../../core/crypto";
+import { workerLogger } from "../../jobs/logger";
+import type { DeliveryPayload } from "./delivery";
 import { cancelMailing, deleteMailing, retryFailed } from "./service";
 import { startMailing } from "./start";
 import { clickToken, openToken, readTrackingToken } from "./render";
@@ -302,6 +305,87 @@ describe("mailing delivery", () => {
     expect((await mailingRow(mailingId)).status).toBe("sent");
     // Retrying failed recipients leaves unknown ones alone.
     expect(await retryFailed(contextFor(manager), mailingId)).toEqual({ requeued: 0 });
+  });
+
+  it("continues within minutes after a worker crashed during a send", async () => {
+    await insertAccount();
+    const manager = await createUser({ role: "manager" });
+    const lost = uniqueAddress("lost");
+    const fine = uniqueAddress("fine");
+    const next = uniqueAddress("next");
+    const [a, b, c] = await Promise.all(
+      [lost, fine, next].map((email) => insertContact({ ownerId: manager.id, email })),
+    );
+    const { mailingId } = await launch(manager, [a!.id, b!.id]);
+    const other = await launch(manager, [c!.id]);
+    // What a killed worker leaves behind: its claim, and the locks on its job and the account's queue.
+    const crash = async (minutes: number) => {
+      await getDb().execute(sql`
+        with job as (
+          update graphile_worker._private_jobs
+          set locked_by = 'dead-worker', locked_at = now() - ${minutes} * interval '1 minute', attempts = 1
+          where key like ${`mailing:${mailingId}:%`}
+          returning job_queue_id
+        )
+        update graphile_worker._private_job_queues
+        set locked_by = 'dead-worker', locked_at = now() - ${minutes} * interval '1 minute'
+        where id in (select job_queue_id from job)`);
+      await getDb()
+        .update(mailingRecipients)
+        .set({
+          status: "sending",
+          attempts: 1,
+          updatedAt: sql`now() - ${minutes} * interval '1 minute'`,
+        })
+        .where(eq(mailingRecipients.email, lost));
+    };
+    const work = () =>
+      runOnce({
+        pgPool: getPool(),
+        logger: workerLogger,
+        taskList: {
+          "mailings.deliver": (payload) => runTask("mailings.deliver", payload as DeliveryPayload),
+        },
+      });
+
+    // A send may take a while: nothing changes yet.
+    await crash(29);
+    await runTask("mailings.recover-interrupted", {});
+    await work();
+    expect((await recipientsOf(mailingId)).map((row) => row.status).sort()).toEqual(["pending", "sending"]);
+
+    await crash(31);
+    await runTask("mailings.recover-interrupted", {});
+    await work();
+    const rows = await recipientsOf(mailingId);
+    expect(rows.find((row) => row.email === lost)).toMatchObject({
+      status: "unknown",
+      lastError: expect.stringContaining("interrupted"),
+    });
+    expect(rows.find((row) => row.email === fine)!.status).toBe("sent");
+    expect(await mailTo(fine)).toHaveLength(1);
+    expect(await mailTo(lost, 1)).toEqual([]);
+    expect((await mailingRow(mailingId)).status).toBe("sent");
+    // The other mailing of the account waited for the same queue.
+    expect((await mailingRow(other.mailingId)).status).toBe("sent");
+  });
+
+  it("leaves the job of another batch alone when it recovers a recipient", async () => {
+    await insertAccount();
+    const manager = await createUser({ role: "manager" });
+    const contact = await insertContact({ ownerId: manager.id, email: uniqueAddress("stuck") });
+    const { mailingId } = await launch(manager, [contact.id]);
+    await getDb()
+      .update(mailingRecipients)
+      .set({ status: "sending", attempts: 1, updatedAt: sql`now() - interval '31 minutes'` });
+    // Its own job just started again; it settles the recipient itself.
+    await getDb().execute(
+      sql`update graphile_worker._private_jobs set locked_by = 'live-worker', locked_at = now()`,
+    );
+    await runTask("mailings.recover-interrupted", {});
+    const locks = await getDb().execute(sql`select locked_by from graphile_worker._private_jobs
+      where key like ${`mailing:${mailingId}:%`}`);
+    expect(locks.rows).toEqual([{ locked_by: "live-worker" }]);
   });
 
   it("fails permanent refusals at once, retries temporary ones with backoff, then fails them", async () => {

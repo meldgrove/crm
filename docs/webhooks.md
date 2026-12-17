@@ -39,14 +39,14 @@ a private file, as shown there.
 | Topic                     | Sent when                                                                  |
 | ------------------------- | -------------------------------------------------------------------------- |
 | `contact.created`         | A contact was created (in the app, by import, form, email logging or API). |
-| `contact.updated`         | A contact was changed.                                                     |
+| `contact.updated`         | A contact was changed, also its email status (opt-out, bounce).            |
 | `contact.deleted`         | A contact was deleted.                                                     |
 | `contact.merged`          | Two contacts were merged into one.                                         |
 | `organization.created`    | An organization was created.                                               |
 | `organization.updated`    | An organization was changed.                                               |
 | `organization.deleted`    | An organization was deleted.                                               |
 | `deal.created`            | A deal was created.                                                        |
-| `deal.updated`            | A deal was changed.                                                        |
+| `deal.updated`            | A deal was changed, also its contacts (one by one or by a merge).          |
 | `deal.stage_changed`      | A deal moved to another stage.                                             |
 | `deal.deleted`            | A deal was deleted.                                                        |
 | `form.submission_created` | A form was submitted.                                                      |

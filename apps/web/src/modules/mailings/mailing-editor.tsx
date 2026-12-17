@@ -11,7 +11,8 @@ import { Card, CardContent } from "@meldgrove/ui/card";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { useDebounced, useFieldCatalog } from "@/components/records/hooks";
-import { isVersionConflict, RecordConflict } from "@/components/records/record-draft";
+import { DraftConflict } from "@/components/draft";
+import { isVersionConflict } from "@/components/records/record-draft";
 import { ShareDialog } from "@/components/records/share-dialog";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
@@ -387,7 +388,7 @@ export function MailingEditor(props: {
           <AlertDescription>{t("unsavedInReview")}</AlertDescription>
         </Alert>
       ) : null}
-      {conflict ? <RecordConflict onReload={loadNewer} /> : null}
+      {conflict ? <DraftConflict onReload={loadNewer} /> : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           {step !== "content" ? (

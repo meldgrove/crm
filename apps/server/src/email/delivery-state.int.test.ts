@@ -118,6 +118,32 @@ it("keeps the recovery result when the original worker resumes late", async () =
   expect(await getDb().select().from(emails)).toHaveLength(0);
 });
 
+it("keeps the recovery result of a mailing when the original worker resumes late", async () => {
+  const db = getDb();
+  const manager = await createUser({ role: "manager" });
+  const contact = await insertContact({ ownerId: manager.id, email: "slow@example.org" });
+  await db.transaction((tx) =>
+    startMailing(tx, contextFor(manager), {
+      name: "Summer news",
+      subject: "News",
+      bodyHtml: "<p>News</p>",
+      audience: { kind: "contacts", contactIds: [contact.id] },
+    }),
+  );
+  const send = transport.sendMessage;
+  vi.spyOn(transport, "sendMessage").mockImplementationOnce(async (sender, message) => {
+    const result = await send(sender, message);
+    await db.update(mailingRecipients).set({ updatedAt: sql`now() - interval '31 minutes'` });
+    await runTask("mailings.recover-interrupted", {});
+    return result;
+  });
+  await runJobs(["mailings.deliver"]);
+  expect(smtp.delivered).toEqual(["slow@example.org"]);
+  expect(await db.select().from(mailingRecipients)).toMatchObject([{ status: "unknown", emailId: null }]);
+  expect(await db.select().from(mailings)).toMatchObject([{ status: "failed", sentCount: 0 }]);
+  expect(await db.select().from(emails)).toHaveLength(0);
+});
+
 it("allows only one worker to hand off a pending message", async () => {
   const { messageId } = await queue();
   await Promise.all([

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
 /**
  * Unsaved text: forms report it with `useUnsavedChanges`, and `UnsavedGuard`
@@ -35,6 +35,9 @@ export function useUnsavedState(): State {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+/** Around an editor that can be closed without navigating: told whether there is unsaved text in it. */
+export const UnsavedScope = createContext<((dirty: boolean) => void) | null>(null);
+
 /**
  * Asks before the text of this component is lost: on navigation, when the tab
  * closes, and when the session ends. `inTab`: the component sits in a tab of a
@@ -42,16 +45,19 @@ export function useUnsavedState(): State {
  * `ignoreBlocker: true`.
  */
 export function useUnsavedChanges(dirty: boolean, { inTab = false }: { inTab?: boolean } = {}) {
+  const report = useContext(UnsavedScope);
   useEffect(() => {
     if (!dirty) return;
     const key = Symbol();
     update({ entries: new Map(state.entries).set(key, { inTab }) });
+    report?.(true);
     return () => {
+      report?.(false);
       const entries = new Map(state.entries);
       entries.delete(key);
       update({ entries });
     };
-  }, [dirty, inTab]);
+  }, [dirty, inTab, report]);
 }
 
 export function hasUnsavedChanges(): boolean {

@@ -380,6 +380,9 @@ export const hubSpotMessages = defineMessages({
     stage_stopped: "Import stopped",
     stage_failed: "Import failed. Check the token and permissions, then start again.",
     progress: "You can leave this page. Stopping keeps records already imported.",
+    waiting: "Import paused",
+    waitingText:
+      "The CRM can't confirm the access of the person who started this import. They may have to sign in again. The import then continues within a few minutes. After 24 hours it stops, and the CRM removes the token.",
     counts: "{created} created · {matched} matched · {review} to review",
     review: "Review in HubSpot and CRM",
     instructions: "Check the linked records, correct the source or CRM data, then run the import again.",
@@ -419,6 +422,9 @@ export const hubSpotMessages = defineMessages({
     stage_stopped: "Import gestoppt",
     stage_failed: "Import fehlgeschlagen. Prüfe Token und Berechtigungen und starte den Import erneut.",
     progress: "Du kannst diese Seite verlassen. Wenn du stoppst, bleiben bereits importierte Daten erhalten.",
+    waiting: "Import pausiert",
+    waitingText:
+      "Das CRM kann den Zugriff der Person, die diesen Import gestartet hat, gerade nicht bestätigen. Möglicherweise muss sie sich neu anmelden. Danach läuft der Import innerhalb weniger Minuten weiter. Nach 24 Stunden endet er, und das CRM entfernt das Token.",
     counts: "{created} angelegt · {matched} zugeordnet · {review} zu prüfen",
     review: "In HubSpot und im CRM prüfen",
     instructions:

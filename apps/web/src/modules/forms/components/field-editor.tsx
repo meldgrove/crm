@@ -225,7 +225,8 @@ export function FieldEditor({ fields, onChange, readOnly, fills, errors, lockedT
   };
   const add = (type: FormFieldType) => setEditing({ field: newField(type, t), isNew: true });
   const apply = (field: DraftField) => {
-    if (editing?.isNew) onChange([...fields, field]);
+    // Also a question that was removed elsewhere while it was edited here.
+    if (!fields.some((item) => item.id === field.id)) onChange([...fields, field]);
     else onChange(fields.map((item) => (item.id === field.id ? field : item)));
     setEditing(null);
   };
@@ -272,7 +273,7 @@ export function FieldEditor({ fields, onChange, readOnly, fills, errors, lockedT
         </DndContext>
       )}
       <FieldDialog
-        field={editing?.field ?? null}
+        field={editing ? (fields.find((item) => item.id === editing.field.id) ?? editing.field) : null}
         isNew={editing?.isNew ?? false}
         typeLocked={editing ? !editing.isNew && lockedTypes?.has(editing.field.id) : false}
         onApply={apply}

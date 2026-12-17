@@ -17,6 +17,7 @@ import {
   teamMembers,
 } from "../../db/schema";
 import { createApp } from "../../http/app";
+import { iamAnswer, setLink, signInThrough } from "../../test/identity";
 import {
   createApiKey,
   createTeam,
@@ -114,6 +115,7 @@ describe("personal Hub connection", () => {
     await resetDatabase();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     resetConfigForTests();
   });
@@ -448,6 +450,45 @@ describe("personal Hub connection", () => {
     expect((await lookup(access_token)).status).toBe(403);
     expect((await refresh(refresh_token)).status).toBe(400);
     expect((await exchange(code)).status).toBe(400);
+  });
+
+  it("keeps the connection while IAM gives no answer, and revokes it when IAM refuses the person", async () => {
+    const user = await createUser({ password });
+    const tokens = await connect(await signIn(user.email, password));
+    await signInThrough("iam", user);
+    const iam = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", iam);
+    const refreshWhen = async (answer: Response | Error) => {
+      await setLink({ validUntil: new Date(Date.now() - 1000) });
+      if (answer instanceof Error) iam.mockRejectedValueOnce(answer);
+      else iam.mockResolvedValueOnce(answer);
+      return refresh(tokens.refresh_token);
+    };
+
+    for (const outage of [new Error("offline"), new Response("{}", { status: 503 })]) {
+      const unavailable = await refreshWhen(outage);
+      expect(unavailable.status).toBe(503);
+      expect(await unavailable.json()).toMatchObject({ error: { code: "unavailable" } });
+    }
+    const renewed = await refreshWhen(iamAnswer());
+    expect(renewed.status).toBe(200);
+    tokens.refresh_token = ((await renewed.json()) as typeof tokens).refresh_token;
+
+    const refused = await refreshWhen(Response.json({ active: false }));
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "invalid_grant" });
+    expect((await refreshWhen(iamAnswer())).status).toBe(400);
+  });
+
+  it("revokes the connection when a spent token is used again, also while IAM gives no answer", async () => {
+    const user = await createUser({ password });
+    const tokens = await connect(await signIn(user.email, password));
+    expect((await refresh(tokens.refresh_token)).status).toBe(200);
+    await signInThrough("iam", user);
+    await setLink({ validUntil: new Date(Date.now() - 1000) });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockRejectedValue(new Error("offline")));
+    expect((await refresh(tokens.refresh_token)).status).toBe(400);
+    expect(await getDb().select().from(hubGrants)).toMatchObject([{ revokedAt: expect.any(Date) }]);
   });
 
   it("applies the current two-factor enrollment requirement to new and existing grants", async () => {

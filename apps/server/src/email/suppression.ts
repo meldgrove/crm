@@ -4,16 +4,17 @@ import { getDb, type DbOrTx } from "../db/client";
 import { contacts, emailSuppressions } from "../db/schema";
 import { addressHash } from "../core/crypto";
 import { addActivity } from "../core/activities";
-import { audit } from "../core/audit";
 import type { ServiceContext } from "../core/context";
-import { actorOf, systemPrincipal, updatedByColumns } from "../auth/principal";
+import { actorOf, systemPrincipal } from "../auth/principal";
+import { contactWriter } from "../modules/contacts/service";
+import { changeRecord } from "../records/lifecycle";
 
 /**
  * Email suppression: addresses that mailings must skip. Rows are keyed by a
  * hash of the lowercase address (`addressHash`), so an opt-out outlives
  * the contact; `email` is kept for administrators while known.
  *
- * Suppressing also marks every active contact with that address (primary or
+ * Suppressing also changes every active contact with that address (primary or
  * additional): `emailStatus`, `emailStatusChangedAt` and a timeline entry.
  * One-to-one mail is not blocked; the app warns instead.
  *
@@ -107,12 +108,7 @@ async function affectedContacts(db: DbOrTx, hash: string, email: string | null) 
         where encode(sha256(convert_to('address:' || lower(btrim(a)), 'UTF8')), 'hex') = ${hash})`;
   const load = () =>
     db
-      .select({
-        id: contacts.id,
-        emailStatus: contacts.emailStatus,
-        email: contacts.email,
-        additionalEmails: contacts.additionalEmails,
-      })
+      .select()
       .from(contacts)
       .where(and(isNull(contacts.deletedAt), matches))
       .orderBy(contacts.id)
@@ -138,15 +134,10 @@ async function refreshContacts(
   for (const contact of rows) {
     const status = await emailStatusFor(db, contact.email, contact.additionalEmails);
     if (contact.emailStatus === status) continue;
-    await db
-      .update(contacts)
-      .set({
-        emailStatus: status,
-        emailStatusChangedAt: at,
-        version: sql`${contacts.version} + 1`,
-        ...updatedByColumns(actor),
-      })
-      .where(eq(contacts.id, contact.id));
+    await changeRecord(db, ctx, contactWriter, contact, {
+      values: { emailStatus: status, emailStatusChangedAt: at },
+      changes: { emailStatus: [contact.emailStatus, status] },
+    });
     await addActivity(db, {
       entityType: "contact",
       entityId: contact.id,
@@ -155,12 +146,6 @@ async function refreshContacts(
       metadata: { ...added, ...(email ? { email } : {}) },
       occurredAt: at,
       actor,
-    });
-    await audit(db, ctx, {
-      action: "update",
-      entityType: "contact",
-      entityId: contact.id,
-      changes: { emailStatus: [contact.emailStatus, status] },
     });
     changed.push(contact.id);
   }

@@ -311,6 +311,7 @@ Within a rank, closer names come first.
   target already has the same link (e.g. membership in the same segment),
   the source's stays with the deleted source. The source is deleted, the
   target's timeline notes the merge, and the `contact.merged` webhook carries
-  the target with `mergedContactId`.
+  the target with `mergedContactId`. Each deal that moves gets a new version,
+  a history entry and a `deal.updated` webhook.
 - Webhooks: `contact.created`, `contact.updated`, `contact.deleted` and
   `contact.merged` carry the contact as the API returns it.

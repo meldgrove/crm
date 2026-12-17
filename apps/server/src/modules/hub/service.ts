@@ -11,7 +11,7 @@ import { randomToken, safeEqual, sha256, signValue, verifySignedValue } from "..
 import { searchCondition } from "../../core/search-text";
 import { getDb, type DbOrTx } from "../../db/client";
 import { contacts, hubGrants, hubRefreshTokens, hubRequests, sessions, users } from "../../db/schema";
-import { forbidden, notFound, unauthorized } from "../../http/errors";
+import { AppError, forbidden, notFound, unauthorized } from "../../http/errors";
 import type { TokenRequest } from "./protocol";
 import { callback, COMBINED, SCOPE } from "./protocol";
 
@@ -121,7 +121,8 @@ function grantForRefresh(db: DbOrTx, hash: string) {
 }
 
 /** Serialize all exchanges on the grant row. Return null (don't throw) on
- * reuse so that revocation commits even though the exchange fails. */
+ * reuse so that revocation commits even though the exchange fails. While IAM
+ * gives no answer about the person, nothing is issued and the grant stays. */
 export async function issueTokens(input: TokenRequest) {
   return getDb().transaction(async (tx) => {
     const byCode = input.grant_type === "authorization_code";
@@ -141,7 +142,9 @@ export async function issueTokens(input: TokenRequest) {
     }
     const replay = byCode ? grant.refreshHash !== null : grant.refreshHash !== hash;
     const account = await resolveStaff(tx, grant.userId);
-    if (replay || !account || account.twoFactorEnrollmentRequired) {
+    if (!replay && "refused" in account && account.refused === "unknown")
+      throw new AppError(503, "unavailable", "Access can't be checked right now. Try again later.");
+    if (replay || "refused" in account || account.twoFactorEnrollmentRequired) {
       await tx.update(hubGrants).set({ revokedAt: new Date() }).where(eq(hubGrants.id, grant.id));
       return null;
     }
@@ -237,7 +240,7 @@ export async function lookupAccess(token: string, needsFollowUps = false) {
   const now = new Date();
   if (!grant.accessExpiresAt || grant.accessExpiresAt <= now || grant.expiresAt <= now) throw unauthorized();
   const account = await resolveStaff(db, grant.userId);
-  if (!account || account.twoFactorEnrollmentRequired) throw forbidden();
+  if ("refused" in account || account.twoFactorEnrollmentRequired) throw forbidden();
   return staffPrincipal(db, account);
 }
 

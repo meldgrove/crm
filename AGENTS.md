@@ -86,7 +86,10 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   `deleted_at` (soft delete: always filter it), `version` (edits send the
   version they started from; a mismatch is a 409), attribution columns
   (`createdByColumns`/`updatedByColumns` from `actorOf(ctx.principal)`), and
-  `search_text` (call `refreshSearchText` after every insert or update).
+  `search_text`. Change an existing one only with `changeRecord`
+  (`records/lifecycle.ts`), also when only its links change: it writes the
+  version, attribution, search text, audit entry, owner notification and
+  webhook event together.
 - **Errors:** throw `AppError` helpers from `http/errors.ts` (`notFound`,
   `forbidden`, `conflict`, `validationError`, `fieldError`). Messages are shown
   to users: short, plain, no internals.
@@ -136,8 +139,13 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   `Page`/`PageHeader`, `LoadingState`/`ErrorState`/`EmptyState`
   (`@meldgrove/ui/states`). Forms label every input, show
   field errors from `ApiError.fields`, and keep input after a failed submit.
-  Forms that hold written text report it with `useUnsavedChanges`
-  (`lib/unsaved.ts`), and navigate with `ignoreBlocker: true` after saving.
+  An editor of something saved keeps its values in `useDraft`
+  (`components/draft.tsx`; `useRecordDraft` for the record forms): typed text
+  stays when the data is read again, and `DraftConflict` offers the newer
+  version. In a dialog, put it into `DraftDialog`, which asks before closing
+  over typed text. Other forms that hold written text report it with
+  `useUnsavedChanges` (`lib/unsaved.ts`). Navigate with `ignoreBlocker: true`
+  after saving.
   Everything works with the keyboard and at 360px width.
 - Text: every string goes through `useT(messages)` with an English and a
   German catalog in the module's `messages.ts` (shared words in
@@ -218,7 +226,8 @@ docs/records.md):
   field kind; `compileFilter`); `export.ts`: `exportRecords` (CSV);
   `custom-values.ts`: `applyCustomValues` (validates and merges submitted
   custom values); `tags.ts`: `ensureTags`; `locks.ts`: definition locks.
-- `lifecycle.ts`: delete, restore and bulk actions of every type
+- `lifecycle.ts`: `changeRecord`, the one way to change a record (see Server
+  rules), and delete, restore and bulk actions of every type
   (`deleteRecord`, `restoreRecord`, `bulkRecords`, and `markDeleted` for a
   delete without a webhook), each in one transaction with access check,
   version, attribution, audit, owner notification and webhook. A module
@@ -245,9 +254,9 @@ Adding a record type (e.g. organizations):
    `lockDefinitionsShared(tx, type)`, `loadCustomDefinitions` +
    `applyCustomValues` (create: all required fields; update: only submitted
    ones), `ensureTags` for tags, `assertFieldsWritable` with the catalog keys
-   of the changed fields (`custom.<key>` for custom ones), then
-   `refreshSearchText`, `audit`, `emitEvent`, `notifyOwnerChange`. Owner and
-   team changes need manage access. Other paths that create or change a
+   of the changed fields (`custom.<key>` for custom ones). Then update calls
+   `changeRecord`; create calls `refreshSearchText`, `audit`, `emitEvent` and
+   `notifyOwnerChange`. Owner and team changes need manage access. Other paths that create or change a
    record (copy, merge) run the same checks. `modules/contacts/service.ts` is the
    reference.
 4. Global search (`modules/search/service.ts`), sharing, saved views, tags and

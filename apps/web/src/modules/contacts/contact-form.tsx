@@ -295,9 +295,9 @@ export function ContactForm({ contact, onReload }: { contact?: Contact; onReload
         {contact ? null : (
           <>
             <Field data-invalid={!!errors.organizations}>
-              <FieldLabel htmlFor="contact-organization">{t("organization")}</FieldLabel>
+              <FieldLabel htmlFor="contact-organizations">{t("organization")}</FieldLabel>
               <RecordPicker
-                id="contact-organization"
+                id="contact-organizations"
                 entityType="organization"
                 value={values.organization}
                 noneLabel={tc("remove")}

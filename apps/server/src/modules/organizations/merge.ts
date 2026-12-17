@@ -3,12 +3,11 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { OrganizationPair, OrganizationMerge } from "@crm/shared/api/organizations";
 import { assertFieldsWritable } from "../../access/fields";
 import { loadGrants, requireAccess } from "../../access/records";
-import { actorOf, updatedByColumns } from "../../auth/principal";
+import { actorOf } from "../../auth/principal";
 import { addActivity, relatedActivityVisible } from "../../core/activities";
-import { audit, diff } from "../../core/audit";
+import { diff } from "../../core/audit";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { emitEvent } from "../../core/events";
-import { refreshSearchText } from "../../core/search-text";
 import type { Tx } from "../../db/client";
 import {
   activities,
@@ -21,11 +20,11 @@ import {
 import { conflict, fieldError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { loadCustomDefinitions } from "../../records/fields";
-import { markDeleted, requireAccessOnRow } from "../../records/lifecycle";
+import { changeRecord, markDeleted, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
-import { eventRepresentation as contactEvent } from "../contacts/service";
-import { eventRepresentation as dealEvent } from "../deals/service";
+import { contactWriter } from "../contacts/service";
+import { dealWriter } from "../deals/service";
 import {
   assertParent,
   eventRepresentation,
@@ -223,8 +222,6 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
     const { source, target, moving, movingContacts, existing, children, linkedDeals, timeline, revision } =
       await inspect(ctx, tx, input);
     if (input.revision !== revision) throw conflict("The records changed. Review the merge again.");
-    const actor = actorOf(ctx.principal);
-    const stamp = { ...updatedByColumns(actor), version: sql`version + 1` };
     const definitions = await loadCustomDefinitions(tx, "organization");
     const allowed = new Set<string>([
       ...TEXT_FIELDS,
@@ -252,12 +249,11 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
     };
     const changes = { ...diff(target, values), ...custom.changes };
     await assertFieldsWritable(tx, ctx.principal, "organization", Object.keys(changes));
-    const [kept] = await tx
-      .update(organizations)
-      .set({ ...values, customFields: custom.values, ...stamp })
-      .where(eq(organizations.id, target.id))
-      .returning();
-    await refreshSearchText(tx, "organization", [target.id]);
+    const kept = await changeRecord(tx, ctx, organizationWriter, target, {
+      values: { ...values, customFields: custom.values },
+      changes: { ...changes, mergedFrom: source.id },
+      as: { action: "merge", topic: "organization.updated" },
+    });
     for (const link of moving) {
       const other = existing.get(link.contactId);
       if (other) {
@@ -272,59 +268,20 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
           })
           .where(eq(links.id, other.id));
       } else await tx.update(links).set({ organizationId: target.id }).where(eq(links.id, link.id));
-      const [row] = await tx.update(contacts).set(stamp).where(eq(contacts.id, link.contactId)).returning();
-      await audit(tx, ctx, {
-        entityType: "contact",
-        entityId: link.contactId,
-        action: "update",
+      await changeRecord(tx, ctx, contactWriter, movingContacts.get(link.contactId)!, {
         changes: { organizations: [source.id, target.id] },
       });
-      if (!movingContacts.get(link.contactId)!.deletedAt)
-        await emitEvent(tx, "contact.updated", await contactEvent(tx, row!));
     }
-    for (const { id, deletedAt } of children) {
-      const [row] = await tx
-        .update(organizations)
-        .set({ ...stamp, parentId: target.id })
-        .where(eq(organizations.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        entityType: "organization",
-        entityId: id,
-        action: "update",
+    for (const child of children)
+      await changeRecord(tx, ctx, organizationWriter, child, {
+        values: { parentId: target.id },
         changes: { parentId: [source.id, target.id] },
       });
-      if (!deletedAt) await emitEvent(tx, "organization.updated", await eventRepresentation(tx, row!));
-    }
-    for (const { id, deletedAt } of linkedDeals) {
-      const [row] = await tx
-        .update(deals)
-        .set({ ...stamp, organizationId: target.id })
-        .where(eq(deals.id, id))
-        .returning();
-      await audit(tx, ctx, {
-        entityType: "deal",
-        entityId: id,
-        action: "update",
+    for (const deal of linkedDeals)
+      await changeRecord(tx, ctx, dealWriter, deal, {
+        values: { organizationId: target.id },
         changes: { organizationId: [source.id, target.id] },
       });
-      if (!deletedAt) await emitEvent(tx, "deal.updated", await dealEvent(tx, row!));
-    }
-    await refreshSearchText(
-      tx,
-      "contact",
-      moving.map((link) => link.contactId),
-    );
-    await refreshSearchText(
-      tx,
-      "deal",
-      linkedDeals.map((deal) => deal.id),
-    );
-    await refreshSearchText(
-      tx,
-      "organization",
-      children.map((child) => child.id),
-    );
     if (timeline.length)
       await tx
         .update(activities)
@@ -341,16 +298,9 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
       type: "system",
       title: `Merged with ${source.name}`,
       metadata: { mergedOrganizationId: source.id },
-      actor,
-    });
-    await audit(tx, ctx, {
-      entityType: "organization",
-      entityId: target.id,
-      action: "merge",
-      changes: { ...changes, mergedFrom: source.id },
+      actor: actorOf(ctx.principal),
     });
     await emitEvent(tx, "organization.deleted", await eventRepresentation(tx, deleted));
-    await emitEvent(tx, "organization.updated", await eventRepresentation(tx, kept!));
-    return presentOrganization(tx, ctx.principal, kept!, "manage");
+    return presentOrganization(tx, ctx.principal, kept, "manage");
   });
 }

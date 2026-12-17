@@ -4,6 +4,7 @@ import type { BulkAction, BulkResult } from "@crm/shared/api/records";
 import type { Actor } from "@crm/shared/attribution";
 import type { RecordType } from "@crm/shared/entities";
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
+import type { WebhookTopic } from "@crm/shared/webhooks";
 import type { DbOrTx } from "../db/client";
 import { teams, users } from "../db/schema";
 import { actorOf, updatedByColumns, type Principal } from "../auth/principal";
@@ -14,16 +15,16 @@ import { requireScope, type ServiceContext } from "../core/context";
 import { audit, diff } from "../core/audit";
 import { emitEvent } from "../core/events";
 import { notifyOwnerChange } from "../core/notify";
-import { refreshSearchText } from "../core/search-text";
+import { changesSearchText, refreshSearchText } from "../core/search-text";
 import { fieldError, forbidden, notFound, validationError } from "../http/errors";
 import type { RecordTypeDefinition } from "./definition";
 import { TYPE_SCOPES } from "./scopes";
 import { ensureTags } from "./tags";
 
 /**
- * The lifecycle of core records: delete, restore and bulk actions for every
- * record type, each in one transaction with its access check, version bump,
- * attribution, audit entry, owner notification and webhook event.
+ * The lifecycle of core records: changing a record (`changeRecord`), and
+ * delete, restore and bulk actions for every record type, each in one
+ * transaction with its access check.
  *
  * A record module describes its type with a `RecordWriter` and passes it in;
  * the writer's hooks handle type-specific rules such as a contact's email addresses.
@@ -73,6 +74,61 @@ async function writeRow<Row extends LifecycleRow>(
     .where(where)
     .returning();
   return rows[0] as Row | undefined;
+}
+
+// ── Change ───────────────────────────────────────────────────────────────
+
+export type RecordChange = {
+  /** The columns that change. None for a change around the record, such as its links. */
+  values?: Record<string, unknown>;
+  /** What the record's history shows: `{ field: [before, after] }`. */
+  changes: Record<string, unknown>;
+  /** Default: an `update` with the event `<type>.updated`. */
+  as?: { action: string; topic: WebhookTopic; data?: Record<string, unknown> };
+};
+
+/**
+ * Every change to an existing record goes through here, also one that only
+ * concerns its links. It writes the columns and everything that belongs to a
+ * change: the version, who changed it, the search text, the history entry, the
+ * new owner's notification and the webhook event. The caller has checked
+ * access and holds the lock on the row (`current`, as it was before). A
+ * deleted record can change too, when a merge moves its links: no event then.
+ */
+export async function changeRecord<Row extends LifecycleRow>(
+  tx: DbOrTx,
+  ctx: ServiceContext,
+  writer: RecordWriter<Row>,
+  current: Pick<LifecycleRow, "id" | "ownerId" | "deletedAt">,
+  { values = {}, changes, as }: RecordChange,
+): Promise<Row> {
+  const { type, table } = writer.definition;
+  const row = (await writeRow(
+    tx,
+    writer,
+    { ...values, version: sql`${table.version} + 1`, ...updatedByColumns(actorOf(ctx.principal)) },
+    eq(table.id, current.id),
+  ))!;
+  if (changesSearchText(type, Object.keys(values))) await refreshSearchText(tx, type, [row.id]);
+  await audit(tx, ctx, {
+    action: as?.action ?? "update",
+    entityType: type,
+    entityId: row.id,
+    changes,
+  });
+  if (current.deletedAt) return row;
+  await notifyOwnerChange(tx, ctx, {
+    entityType: type,
+    entityId: row.id,
+    title: writer.title(row),
+    previousOwnerId: current.ownerId,
+    newOwnerId: row.ownerId,
+  });
+  await emitEvent(tx, as?.topic ?? `${type}.updated`, {
+    ...(await writer.representation(tx, row)),
+    ...as?.data,
+  });
+  return row;
 }
 
 // ── Shared checks ────────────────────────────────────────────────────────
@@ -252,7 +308,7 @@ export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }
   input: BulkAction,
 ): Promise<BulkResult> {
   const { definition } = writer;
-  const { type, table } = definition;
+  const { type } = definition;
   requireRecordWriter(ctx, type);
   const action = input.action;
   const tagAction = action.type === "add_tags" || action.type === "remove_tags";
@@ -272,7 +328,6 @@ export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }
           : "tags";
   if (fieldKey) await assertFieldsWritable(ctx.db, ctx.principal, type, [fieldKey]);
   const allowed = await filterAccessible(ctx, type, ids, needs);
-  const actor = actorOf(ctx.principal);
   let updated = 0;
   await ctx.db.transaction(async (tx) => {
     if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
@@ -303,26 +358,7 @@ export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }
       const changes = diff(current as unknown as Record<string, unknown>, values);
       updated++;
       if (Object.keys(changes).length === 0) continue;
-      const row = (await writeRow(
-        tx,
-        writer,
-        { ...values, version: current.version + 1, ...updatedByColumns(actor) },
-        eq(table.id, id),
-      ))!;
-      await audit(tx, ctx, {
-        action: "update",
-        entityType: type,
-        entityId: id,
-        changes: { ...changes, bulk: true },
-      });
-      await notifyOwnerChange(tx, ctx, {
-        entityType: type,
-        entityId: id,
-        title: writer.title(row),
-        previousOwnerId: current.ownerId,
-        newOwnerId: row.ownerId,
-      });
-      await emitEvent(tx, `${type}.updated`, await writer.representation(tx, row));
+      await changeRecord(tx, ctx, writer, current, { values, changes: { ...changes, bulk: true } });
     }
   });
   return { updated, skipped: ids.filter((id) => !allowed.has(id)) };

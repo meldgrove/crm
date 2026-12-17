@@ -6,6 +6,7 @@ import type { EmailAccount, InboundSecret } from "@crm/shared/api/email-accounts
 import { SUPPRESSION_REASONS, type Suppression, type SuppressionReason } from "@crm/shared/api/email";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { DraftDialog } from "@/components/draft";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
@@ -225,6 +226,10 @@ function AccountsTab() {
   const [rotating, setRotating] = useState<EmailAccount | null>(null);
   const [secret, setSecret] = useState<InboundSecret | null>(null);
 
+  // The dialog follows the list, so it notices when somebody else changes the account.
+  const listed = accounts.data?.find((item) => editing !== "new" && item.id === editing?.id);
+  if (listed && listed !== editing) setEditing(listed);
+
   const createSecret = async (account: EmailAccount) => {
     try {
       setSecret(await rotate.mutateAsync(account.id));
@@ -268,13 +273,15 @@ function AccountsTab() {
         </div>
       )}
       <SystemEmailCard />
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
-          {editing !== null ? (
-            <AccountForm account={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <DraftDialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+      >
+        {editing !== null ? (
+          <AccountForm account={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
+        ) : null}
+      </DraftDialog>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}

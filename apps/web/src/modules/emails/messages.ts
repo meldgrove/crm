@@ -83,8 +83,6 @@ export const messages = defineMessages({
     reason_bounced: "address bounced",
     reason_complained: "marked mail as spam",
     reason_manual: "blocked by an administrator",
-    discardTitle: "Discard this email?",
-    discardText: "What you wrote will be lost.",
     replaceBodyTitle: "Replace your text with the template?",
 
     // Templates
@@ -302,8 +300,6 @@ export const messages = defineMessages({
     reason_bounced: "Adresse unzustellbar",
     reason_complained: "hat Mail als Spam markiert",
     reason_manual: "von einer Administratorin gesperrt",
-    discardTitle: "Diese E-Mail verwerfen?",
-    discardText: "Was du geschrieben hast, geht verloren.",
     replaceBodyTitle: "Deinen Text durch die Vorlage ersetzen?",
 
     templatesTitle: "E-Mail-Vorlagen",

@@ -1,9 +1,15 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { EmailAccount, EmailAccountPatch, MailSecurity } from "@crm/shared/api/email-accounts";
 import { MAIL_SECURITY } from "@crm/shared/api/email-accounts";
 import { Button } from "@meldgrove/ui/button";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@meldgrove/ui/dialog";
+import {
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@meldgrove/ui/dialog";
 import {
   Field,
   FieldContent,
@@ -19,7 +25,8 @@ import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Switch } from "@meldgrove/ui/switch";
-import { ApiError, errorMessage } from "@/lib/api";
+import { DraftConflict, useDraft } from "@/components/draft";
+import { errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { useSaveEmailAccount, useTeams } from "../api";
@@ -37,8 +44,6 @@ export function nextPort(
 ) {
   return current === "" || Number(current) === ports[from] ? String(ports[to]) : current;
 }
-
-type FieldErrors = Record<string, string[]>;
 
 function ErrorText({ errors }: { errors?: string[] }) {
   return <FieldError errors={errors?.map((message) => ({ message }))} />;
@@ -112,6 +117,33 @@ function SecuritySelect(props: { id: string; value: MailSecurity; onChange: (val
   );
 }
 
+/** A saved password is never shown; what is typed replaces it. */
+const accountValues = (account?: EmailAccount) => ({
+  name: account?.name ?? "",
+  teamId: account?.team?.id ?? "organization",
+  fromName: account?.fromName ?? "",
+  fromEmail: account?.fromEmail ?? "",
+  replyTo: account?.replyTo ?? "",
+  isDefault: account?.isDefault ?? false,
+  isActive: account?.isActive ?? true,
+  sendRatePerMinute: String(account?.sendRatePerMinute ?? 120),
+  smtpHost: account?.smtpHost ?? "",
+  smtpPort: String(account?.smtpPort ?? 587),
+  smtpSecurity: (account?.smtpSecurity ?? "starttls") as MailSecurity,
+  smtpUser: account?.smtpUser ?? "",
+  smtpPassword: "",
+  smtpPasswordCleared: false,
+  imapEnabled: account?.imapEnabled ?? false,
+  imapHost: account?.imapHost ?? "",
+  imapPort: String(account?.imapPort ?? 993),
+  imapSecurity: (account?.imapSecurity ?? "tls") as MailSecurity,
+  imapUser: account?.imapUser ?? "",
+  imapPassword: "",
+  imapPasswordCleared: false,
+  imapMailbox: account?.imapMailbox ?? "INBOX",
+  trustedAuthservId: account?.trustedAuthservId ?? "",
+});
+
 /** Creates or edits an email account: sender, SMTP, and the IMAP logging mailbox. */
 export function AccountForm(props: { account: EmailAccount | null; onDone: () => void }) {
   const t = useT(messages);
@@ -120,39 +152,20 @@ export function AccountForm(props: { account: EmailAccount | null; onDone: () =>
   const save = useSaveEmailAccount();
   const teams = useTeams();
   const account = props.account;
-  const [form, setForm] = useState({
-    name: account?.name ?? "",
-    teamId: account?.team?.id ?? "organization",
-    fromName: account?.fromName ?? "",
-    fromEmail: account?.fromEmail ?? "",
-    replyTo: account?.replyTo ?? "",
-    isDefault: account?.isDefault ?? false,
-    isActive: account?.isActive ?? true,
-    sendRatePerMinute: String(account?.sendRatePerMinute ?? 120),
-    smtpHost: account?.smtpHost ?? "",
-    smtpPort: String(account?.smtpPort ?? 587),
-    smtpSecurity: (account?.smtpSecurity ?? "starttls") as MailSecurity,
-    smtpUser: account?.smtpUser ?? "",
-    smtpPassword: "",
-    smtpPasswordCleared: false,
-    imapEnabled: account?.imapEnabled ?? false,
-    imapHost: account?.imapHost ?? "",
-    imapPort: String(account?.imapPort ?? 993),
-    imapSecurity: (account?.imapSecurity ?? "tls") as MailSecurity,
-    imapUser: account?.imapUser ?? "",
-    imapPassword: "",
-    imapPasswordCleared: false,
-    imapMailbox: account?.imapMailbox ?? "INBOX",
-    trustedAuthservId: account?.trustedAuthservId ?? "",
-  });
-  const [fields, setFields] = useState<FieldErrors>({});
-  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
-    setForm((current) => ({ ...current, [key]: value }));
+  const {
+    values: form,
+    set,
+    setValues: setForm,
+    errors: fields,
+    conflict,
+    reload,
+    save: saveDraft,
+  } = useDraft(account ?? undefined, accountValues);
   const invalid = (key: string) => (fields[key] ? true : undefined);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setFields({});
+    if (conflict) return;
     const password = (value: string, cleared: boolean) => (cleared ? null : value ? value : undefined);
     const input: EmailAccountPatch = {
       name: form.name.trim(),
@@ -178,11 +191,10 @@ export function AccountForm(props: { account: EmailAccount | null; onDone: () =>
       trustedAuthservId: form.trustedAuthservId.trim() || null,
     };
     try {
-      await save.mutateAsync({ id: account?.id, ...input });
+      await saveDraft(() => save.mutateAsync({ id: account?.id, ...input }));
       toast.success(t("accountSaved"));
       props.onDone();
     } catch (error) {
-      if (error instanceof ApiError && error.fields) setFields(error.fields);
       toast.error(errorMessage(error));
     }
   };
@@ -358,11 +370,14 @@ export function AccountForm(props: { account: EmailAccount | null; onDone: () =>
         {text("trustedAuthservId", t("trustedAuthservId"), { hint: t("trustedAuthservIdHint"), max: 255 })}
       </FieldSet>
 
+      {conflict ? <DraftConflict onReload={reload} /> : null}
       <DialogFooter className="gap-2">
-        <Button type="button" variant="outline" onClick={props.onDone}>
-          {tc("cancel")}
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            {tc("cancel")}
+          </Button>
+        </DialogClose>
+        <Button type="submit" disabled={save.isPending || conflict}>
           {save.isPending ? <Spinner /> : null}
           {save.isPending ? tc("saving") : tc("save")}
         </Button>

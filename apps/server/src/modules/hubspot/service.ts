@@ -17,8 +17,18 @@ export async function inspectHubSpot(ctx: ServiceContext, token: string) {
 }
 
 function present(row: HubSpotRunRow): HubSpotRun {
-  const { id, hubId, stage, created, matched, review, started } = row;
-  return { id, hubId, stage, created, matched, review, started: started.toISOString(), issues: [] };
+  const { id, hubId, stage, created, matched, review, started, waitingSince } = row;
+  return {
+    id,
+    hubId,
+    stage,
+    created,
+    matched,
+    review,
+    started: started.toISOString(),
+    waitingSince: waitingSince?.toISOString() ?? null,
+    issues: [],
+  };
 }
 
 export async function latestRun(ctx: ServiceContext, page: number) {
@@ -110,7 +120,7 @@ export async function stopHubSpot(ctx: ServiceContext, id: string) {
   return ctx.db.transaction(async (tx) => {
     const [row] = await tx
       .update(runs)
-      .set({ secret: null, owners: {}, stage: "stopped" })
+      .set({ secret: null, owners: {}, stage: "stopped", waitingSince: null })
       .where(and(eq(runs.id, id), isNotNull(runs.secret)))
       .returning();
     if (!row) throw conflict("This import has already stopped.");
