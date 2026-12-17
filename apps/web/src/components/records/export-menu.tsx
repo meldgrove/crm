@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
-import type { RecordType } from "@crm/shared/entities";
+import { RECORD_PATHS, type RecordType } from "@crm/shared/entities";
 import { EXPORT_ROW_LIMIT } from "@crm/shared/api/records";
 import { Button } from "@meldgrove/ui/button";
 import {
@@ -14,8 +14,8 @@ import {
 import { Spinner } from "@meldgrove/ui/spinner";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { errorMessage } from "@/lib/api";
-import { downloadExport, ruleCount, type ListState } from "@/lib/records";
+import { api, errorMessage } from "@/lib/api";
+import { ruleCount, type ListState } from "@/lib/records";
 import { recordMessages } from "./messages";
 
 export type ExportMenuProps = {
@@ -40,14 +40,16 @@ export function ExportMenu({ entityType, state, selected, total, scope }: Export
     setPending(true);
     const toastId = toast.loading(t("exporting"));
     try {
-      await downloadExport(entityType, {
+      const path = RECORD_PATHS[entityType];
+      const body = {
         ...(state.q ? { q: state.q } : {}),
         ...(ruleCount(state.filter) ? { filter: JSON.stringify(state.filter) } : {}),
         ...(state.sort ? { sort: state.sort, direction: state.direction } : {}),
         columns: state.columns.map((column) => column.key),
         ...(ids ? { ids } : {}),
         ...scope,
-      });
+      };
+      await api.download(`/${path}/export`, body, `${path}.csv`);
       toast.success(t("exportDone"), { id: toastId });
     } catch (error) {
       toast.error(errorMessage(error), { id: toastId });

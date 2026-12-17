@@ -33,7 +33,7 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { useFormatter } from "@/hooks/use-me";
 import { useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { errorMessage } from "@/lib/api";
+import { errorMessage, saveFile } from "@/lib/api";
 import {
   commitBatch,
   finishRun,
@@ -41,7 +41,6 @@ import {
   importKeys,
   importRunsQuery,
   reviewBatch,
-  saveFile,
   startRun,
 } from "./api";
 import { nextBatch, RowTooLargeError, toImportRow } from "./batches";

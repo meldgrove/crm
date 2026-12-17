@@ -18,7 +18,7 @@ import type { SavedView } from "@crm/shared/api/views";
 import type { SearchType } from "@crm/shared/api/search";
 import { isCalendarDate } from "@crm/shared/custom-fields";
 import { hasFullYear } from "@crm/shared/dates";
-import { ApiError, apiUrl } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 
 /**
  * Pure helpers behind record lists, filters, inline editing and record
@@ -689,51 +689,4 @@ export function zonedInputToIso(local: string, timeZone: string): string | null 
   const result = new Date(instant);
   if (isoToZonedInput(result.toISOString(), timeZone) !== local) return null;
   return result.toISOString();
-}
-
-// ── CSV export ──────────────────────────────────────────────────────────
-
-/**
- * A downloaded CSV file with a byte order mark, so spreadsheet programs open
- * it as UTF-8 (`text()` already drops one the server may have sent).
- */
-export function csvBlob(text: string): Blob {
-  return new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" });
-}
-
-/** Posts an export request and saves the CSV file the server returns. */
-export async function downloadExport(type: RecordType, body: unknown): Promise<void> {
-  const response = await fetch(apiUrl(`/${RECORD_PATHS[type]}/export`), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { accept: "text/csv, application/json", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let error: { code?: string; message?: string; fields?: Record<string, string[]> } | undefined;
-    try {
-      error = ((await response.json()) as { error?: typeof error }).error;
-    } catch {
-      error = undefined;
-    }
-    throw new ApiError(
-      response.status,
-      error?.code ?? "internal_error",
-      error?.message ?? `Request failed (${response.status})`,
-      error?.fields,
-    );
-  }
-  const blob = csvBlob(await response.text());
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const name =
-    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ??
-    `${RECORD_PATHS[type]}-${new Date().toISOString().slice(0, 10)}.csv`;
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = decodeURIComponent(name);
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

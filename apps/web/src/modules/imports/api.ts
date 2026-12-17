@@ -10,7 +10,7 @@ import type {
   ImportRunStart,
   ImportType,
 } from "@crm/shared/api/imports";
-import { api, apiUrl, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 
 export const importKeys = {
   all: ["imports"] as const,
@@ -43,43 +43,3 @@ export const startRun = (body: ImportRunStart) => api.post<ImportRun>("/imports/
 
 export const finishRun = (id: string, body: ImportRunFinish) =>
   api.post<ImportRun>(`/imports/runs/${id}/finish`, body);
-
-/** Downloads the full JSON export (a POST, so links on other sites can't start one). */
-export async function downloadFullExport(): Promise<void> {
-  const response = await fetch(apiUrl("/exports/full"), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { accept: "application/json" },
-  });
-  if (!response.ok) {
-    let error: { code?: string; message?: string } | undefined;
-    try {
-      error = ((await response.json()) as { error?: typeof error }).error;
-    } catch {
-      error = undefined;
-    }
-    throw new ApiError(
-      response.status,
-      error?.code ?? "internal_error",
-      error?.message ?? `Request failed (${response.status})`,
-    );
-  }
-  const blob = await response.blob();
-  const disposition = response.headers.get("content-disposition") ?? "";
-  const name =
-    /filename="?([^";]+)"?/i.exec(disposition)?.[1] ??
-    `crm-export-${new Date().toISOString().slice(0, 10)}.json`;
-  saveFile(blob, name);
-}
-
-/** Offers a blob as a file download. */
-export function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
