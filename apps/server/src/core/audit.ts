@@ -1,6 +1,7 @@
 import type { DbOrTx } from "../db/client";
 import { auditLog } from "../db/schema";
 import { actorOf, isOperator } from "../auth/principal";
+import { auditIp } from "../http/client-ip";
 import type { Actor } from "@crm/shared/attribution";
 import type { AdminContext, RequestInfo } from "./context";
 
@@ -42,7 +43,7 @@ export async function auditBy(db: DbOrTx, actor: AuditActor, entry: AuditEntry, 
     actorId: actor.id,
     actorLabel: actor.label,
     subjectUserId: entry.subjectUserId ?? null,
-    ipAddress: request?.ip ?? null,
+    ipAddress: auditIp(request?.ip),
     userAgent: request?.userAgent?.slice(0, 500) ?? null,
   });
 }

@@ -47,7 +47,7 @@ logo and the privacy policy. Pages follow the visitor's light or dark mode.
 Public forms are open to everyone, including scripts that send spam. Several
 layers keep that in check, and none of them depends on an outside service:
 
-- **Rate limits.** Each form counts submissions per visitor (by IP address)
+- **Rate limits.** Each form counts submissions per visitor (by IPv4 address or IPv6 /64 network)
   within a time window. Too many in a row show "Too many requests" until the
   window ends. The counters are kept in the database and shared by all server
   processes.

@@ -4,8 +4,7 @@ import type { DbOrTx } from "../db/client";
 import { getDb } from "../db/client";
 import { rateLimitBuckets } from "../db/schema";
 import type { AppEnv } from "./env";
-import { clientAddressKey } from "../core/crypto";
-import { clientIp } from "./client-ip";
+import { clientKey } from "./client-ip";
 import { tooManyRequests } from "./errors";
 
 /**
@@ -30,11 +29,10 @@ export async function consumeRateLimit(
   return { allowed: row.count <= limit, retryAfterSeconds };
 }
 
-/** Middleware: at most `limit` requests per client IP per window for the routes it guards. */
+/** Middleware: at most `limit` requests per client (`clientNetwork`) per window for the routes it guards. */
 export function rateLimit(name: string, limit: number, windowSeconds: number): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const visitor = clientAddressKey(clientIp(c) ?? "unknown");
-    const result = await consumeRateLimit(getDb(), `${name}:${visitor}`, limit, windowSeconds);
+    const result = await consumeRateLimit(getDb(), `${name}:${clientKey(c)}`, limit, windowSeconds);
     if (!result.allowed) {
       c.header("Retry-After", String(result.retryAfterSeconds));
       throw tooManyRequests();

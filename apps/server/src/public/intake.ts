@@ -3,8 +3,7 @@ import type { AppEnv } from "../http/env";
 import type { Locale } from "@crm/shared/locales";
 import { getDb } from "../db/client";
 import { consumeRateLimit } from "../http/rate-limit";
-import { clientIp } from "../http/client-ip";
-import { clientAddressKey } from "../core/crypto";
+import { clientKey } from "../http/client-ip";
 import { logger } from "../logger";
 import { loadBrand } from "./brand";
 import { negotiateLocale, publicT, type PublicMessageKey } from "./i18n";
@@ -12,15 +11,6 @@ import { MessagePage, type Brand } from "./layout";
 
 /** Name of the honeypot input (see `HoneypotField` in fields.tsx). */
 export const HONEYPOT_FIELD = "_homepage";
-
-/**
- * The rate-limit identity of a public visitor: a keyed hash of the client IP,
- * so the counters never store addresses. Behind a reverse proxy, set
- * TRUST_PROXY, or every visitor shares one counter.
- */
-export function visitorKey(c: Context<AppEnv>): string {
-  return clientAddressKey(clientIp(c) ?? "unknown");
-}
 
 /** A parsed form body as Hono returns it from `c.req.parseBody({ all: true })`. */
 export type IntakeBody = Record<string, string | File | (string | File)[]>;
@@ -94,7 +84,7 @@ export async function publicIntakeGuard(
 ): Promise<IntakeGuardResult> {
   const limit = await consumeRateLimit(
     getDb(),
-    `public:${options.name}:${visitorKey(c)}`,
+    `public:${options.name}:${clientKey(c)}`,
     options.limit,
     options.windowSeconds,
   );
