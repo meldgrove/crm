@@ -96,7 +96,9 @@ Bind them to the initiating Hub session, connection and CRM origin.
 Token and revocation requests accept no cookies, authorization headers or
 query strings. Malformed requests return 400 with `error=invalid_request`.
 Invalid, expired and revoked grants return 400 with `error=invalid_grant`
-on exchange. Start a new approval after a failed exchange. CRM accepts 120
+on exchange. Start a new approval after a failed exchange. While IAM gives no
+answer about the person, an exchange returns 503: the approval and its tokens
+stay valid, so try again later with the same token. CRM accepts 120
 OAuth requests per minute per client IP.
 
 ## REST API v1

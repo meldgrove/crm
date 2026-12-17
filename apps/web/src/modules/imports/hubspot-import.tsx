@@ -305,8 +305,8 @@ export function HubSpotImport() {
                   {t("account", { id: run.hubId })} · {format.dateTime(run.started)}
                 </p>
                 <div role="status" className="flex flex-wrap items-center gap-2">
-                  {active(run) && <Spinner />}
-                  <strong>{t(`stage_${run.stage}`)}</strong>
+                  {active(run) && !run.waitingSince && <Spinner />}
+                  <strong>{t(run.waitingSince ? "waiting" : `stage_${run.stage}`)}</strong>
                   <span>
                     {t("counts", {
                       created: format.number(run.created),
@@ -320,6 +320,7 @@ export function HubSpotImport() {
             )}
             {active(run) && run ? (
               <>
+                {run.waitingSince && <p className="text-sm">{t("waitingText")}</p>}
                 <p className="text-muted-foreground text-sm">{t("progress")}</p>
                 <Button variant="outline" onClick={() => void stop(run.id)}>
                   {t("stop")}

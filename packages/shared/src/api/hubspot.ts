@@ -41,6 +41,8 @@ export const hubSpotRunSchema = z.object({
   hubId: z.string(),
   started: z.iso.datetime(),
   stage: z.enum(hubSpotStage),
+  /** The import is paused: the administrator's access can't be confirmed right now. */
+  waitingSince: z.iso.datetime().nullable(),
   created: z.number(),
   matched: z.number(),
   review: z.number(),

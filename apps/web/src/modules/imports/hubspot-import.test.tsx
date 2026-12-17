@@ -6,6 +6,27 @@ import { HubSpotImport } from "./hubspot-import";
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("says that an import is paused, and lets people stop it", async () => {
+  stubApi({
+    "GET /hubspot/imports/latest": () => ({
+      id: "run",
+      hubId: "42",
+      started: "2026-03-01T10:00:00Z",
+      stage: "contacts",
+      waitingSince: "2026-03-01T10:05:00Z",
+      created: 2,
+      matched: 1,
+      review: 0,
+      issues: [],
+    }),
+  });
+  renderWithApp(<HubSpotImport />, { role: "admin" });
+  expect(await screen.findByRole("status")).toHaveTextContent("Import paused");
+  expect(screen.getByText(/may have to sign in again/)).toBeInTheDocument();
+  expect(screen.queryByText("Importing contacts")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Stop import" })).toBeEnabled();
+});
+
 it("keeps input on failure, submits only selected extras, and shows review links", async () => {
   const user = userEvent.setup();
   const report = {
@@ -13,6 +34,7 @@ it("keeps input on failure, submits only selected extras, and shows review links
     hubId: "42",
     started: "2026-03-01T10:00:00Z",
     stage: "completed",
+    waitingSince: null,
     created: 2,
     matched: 1,
     review: 1,

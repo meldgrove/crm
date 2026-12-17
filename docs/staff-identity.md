@@ -122,6 +122,13 @@ back-channel logout requires the browser session ID. Personal Hub grants
 survive browser logout. A changed access revision blocks those grants,
 including token renewal, and requires a new sign-in.
 
+While IAM gives no answer, nobody gets access on an old check, but background
+work that can wait does so: scheduled mailings and HubSpot imports try again
+for up to 24 hours, and a Hub connection stays (token renewal returns 503).
+The same 24 hours apply to mailings and imports of a person who has to sign in
+again. When IAM refuses the person, the work fails and the connection ends at
+once.
+
 #### First bundled superadmin
 
 For guided setup on an empty CRM, use

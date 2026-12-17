@@ -26,7 +26,7 @@ export function passwordSecurity(oidc: boolean, hasPassword: boolean, enabled: b
   };
 }
 
-async function checkStaffAccount(
+async function staffAccount(
   db: DbOrTx,
   userId: string,
   sessionId?: string,
@@ -53,19 +53,12 @@ async function checkStaffAccount(
   return { user, access, sessionId };
 }
 
-type StaffAccount = Exclude<Awaited<ReturnType<typeof checkStaffAccount>>, { refused: AccessRefusal }>;
+type StaffAccount = Exclude<Awaited<ReturnType<typeof staffAccount>>, { refused: AccessRefusal }>;
 
-async function staffAccount(
-  db: DbOrTx,
-  userId: string,
-  sessionId?: string,
-  staffRevision?: string | null,
-): Promise<StaffAccount | null> {
-  const account = await checkStaffAccount(db, userId, sessionId, staffRevision);
-  return "refused" in account ? null : account;
-}
-
-/** One live decision per session or Hub credential. Never reuse it across requests. */
+/**
+ * One live decision per session or Hub credential, with the reason when the
+ * person has no access now. Never reuse it across requests.
+ */
 export async function resolveStaff(
   db: DbOrTx,
   userId: string,
@@ -73,14 +66,18 @@ export async function resolveStaff(
   staffRevision?: string | null,
 ) {
   const account = await staffAccount(db, userId, sessionId, staffRevision);
-  if (!account) return null;
+  if ("refused" in account) return account;
   const { user, access } = account;
   const security = passwordSecurity(Boolean(access.revision), user.hasPassword, user.twoFactorEnabled);
   const twoFactorEnrollmentRequired = security.needsEnrollment && (await getSetting(db, "requireTwoFactor"));
   return { ...account, twoFactorEnrollmentRequired };
 }
 
-/** Background work needs current access and teams without interactive enrollment checks. */
+/**
+ * Background work needs current access and teams without interactive enrollment
+ * checks. Work that can wait uses `checkUserPrincipal`. Both may ask IAM, which
+ * can take seconds: better before a transaction than inside.
+ */
 export async function loadUserPrincipal(
   db: DbOrTx,
   userId: string,
@@ -88,7 +85,7 @@ export async function loadUserPrincipal(
   staffRevision?: string | null,
 ): Promise<UserPrincipal | null> {
   const account = await staffAccount(db, userId, sessionId, staffRevision);
-  return account ? staffPrincipal(db, account) : null;
+  return "refused" in account ? null : staffPrincipal(db, account);
 }
 
 /**
@@ -99,7 +96,7 @@ export async function checkUserPrincipal(
   db: DbOrTx,
   userId: string,
 ): Promise<UserPrincipal | { refused: AccessRefusal }> {
-  const account = await checkStaffAccount(db, userId, undefined, undefined, true);
+  const account = await staffAccount(db, userId, undefined, undefined, true);
   return "refused" in account ? account : staffPrincipal(db, account);
 }
 
@@ -172,7 +169,7 @@ export async function resolvePrincipal(
     .where(and(eq(sessions.id, session.session.id), gt(sessions.expiresAt, new Date())));
   if (!live) return null;
   const account = await resolveStaff(db, live.userId, session.session.id, live.staffRevision);
-  if (!account) return null;
+  if ("refused" in account) return null;
   return {
     principal: await staffPrincipal(db, account),
     via: "session",

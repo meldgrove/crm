@@ -1,6 +1,6 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { loadUserPrincipal } from "../../auth/resolve";
+import { checkUserPrincipal } from "../../auth/resolve";
 import { actorOf, systemPrincipal } from "../../auth/principal";
 import { auditBy } from "../../core/audit";
 import { decryptSecret } from "../../core/crypto";
@@ -9,11 +9,20 @@ import { hubSpotRuns as runs } from "../../db/schema";
 import { AppError } from "../../http/errors";
 import { defineTask } from "../../jobs/define";
 import { enqueue } from "../../jobs/queue";
+import { logger } from "../../logger";
 import { HubSpot } from "./client";
 import { importPage } from "./import-page";
 
-// Fetch outside the transaction. Recheck under lock before writing so that
-// a late retry, a stopped run or a revoked admin cannot commit another page.
+/** While the administrator's access can't be confirmed, the next try comes after this time … */
+const RETRY_MS = 5 * 60_000;
+/** … until it could not be confirmed for this long. */
+const WAIT_MS = 24 * 3_600_000;
+
+const accessLost = () => new AppError(403, "forbidden", "The importing administrator no longer has access.");
+
+// Fetch and check the administrator before the transaction: HubSpot and IAM
+// can take seconds to answer. Recheck the run under lock before writing so
+// that a late retry or a stopped run cannot commit another page.
 const page = defineTask(
   "hubspot.page",
   z.object({ id: z.uuid(), step: z.int().nonnegative() }),
@@ -26,18 +35,43 @@ const page = defineTask(
     try {
       const api = new HubSpot(decryptSecret(run.secret));
       const { records, cursor } = await api.page(object, run.properties[object], run.cursor);
+      const admin = run.adminId && (await checkUserPrincipal(db, run.adminId));
+      if (!admin) throw accessLost();
+      if ("refused" in admin) {
+        const { refused } = admin;
+        const gaveUp = run.waitingSince && run.waitingSince.getTime() + WAIT_MS <= Date.now();
+        if (refused === "denied" || gaveUp) throw accessLost();
+        logger.warn({ importId: id, access: refused }, "HubSpot import waits");
+        await db.transaction(async (tx) => {
+          const [waiting] = await tx
+            .update(runs)
+            .set({ waitingSince: sql`coalesce(${runs.waitingSince}, now())` })
+            .where(current)
+            .returning({ id: runs.id });
+          if (waiting)
+            await enqueue(tx, "hubspot.page", { id, step }, { runAt: new Date(Date.now() + RETRY_MS) });
+        });
+        return;
+      }
+      if (admin.role !== "superadmin") throw accessLost();
       await db.transaction(async (tx) => {
         const [locked] = await tx.select().from(runs).where(current).for("update");
         if (!locked) return;
-        const admin = locked.adminId && (await loadUserPrincipal(tx, locked.adminId));
-        if (!admin || admin.role !== "superadmin")
-          throw new AppError(403, "forbidden", "The importing administrator no longer has access.");
+        // Their account was deleted in the meantime.
+        if (locked.adminId !== admin.id) throw accessLost();
         const counts = await importPage(tx, admin, locked, object, records);
         const stage = cursor ? object : object === "companies" ? "contacts" : "completed";
         const done = stage === "completed";
         await tx
           .update(runs)
-          .set({ ...counts, step: step + 1, cursor, stage, ...(done ? { secret: null, owners: {} } : {}) })
+          .set({
+            ...counts,
+            step: step + 1,
+            cursor,
+            stage,
+            waitingSince: null,
+            ...(done ? { secret: null, owners: {} } : {}),
+          })
           .where(current);
         if (done)
           await auditBy(tx, actorOf(admin), {
@@ -57,7 +91,7 @@ const page = defineTask(
       await db.transaction(async (tx) => {
         const [failed] = await tx
           .update(runs)
-          .set({ stage: "failed", secret: null, owners: {} })
+          .set({ stage: "failed", secret: null, owners: {}, waitingSince: null })
           .where(current)
           .returning();
         if (failed)

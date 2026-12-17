@@ -56,9 +56,9 @@ export async function remindDue(now: Date) {
         hourCycle: "h23",
       }).format(now);
       if (local.slice(0, 10) !== candidate.dueDate || Number(local.slice(-2)) < 9) continue;
+      const principal = await loadUserPrincipal(db, candidate.owner);
+      if (!principal) continue;
       await db.transaction(async (tx) => {
-        const principal = await loadUserPrincipal(tx, candidate.owner);
-        if (!principal) return;
         const [item] = await tx
           .select({ action: followUps.action })
           .from(table)
