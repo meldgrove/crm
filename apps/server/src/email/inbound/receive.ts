@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { DbOrTx } from "../../db/client";
 import { emailAccounts, inboundMessages } from "../../db/schema";
@@ -13,7 +14,12 @@ export async function storeInbound(
   db: DbOrTx,
   input: { accountId: string; raw: Buffer; source: "imap" | "webhook" },
 ): Promise<{ id: string | null; duplicate: boolean }> {
-  const hash = messageIdHash(headerValues(input.raw, "message-id")[0]);
+  // First sync can repeat unseen messages after a crash. Webhooks may legitimately repeat a body.
+  const hash =
+    messageIdHash(headerValues(input.raw, "message-id")[0]) ??
+    (input.source === "imap"
+      ? createHash("sha256").update("imap-raw:").update(input.raw).digest("hex")
+      : null);
   const [row] = await db
     .insert(inboundMessages)
     .values({

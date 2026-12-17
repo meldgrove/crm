@@ -10,6 +10,7 @@ import { systemPrincipal } from "../../auth/principal";
 import { logger } from "../../logger";
 import { recordEmail } from "../../email/log";
 import { newMessageId } from "../../email/outbox";
+import { suppressionReason } from "../../email/suppression";
 import { mailErrorMessage } from "../../email/errors";
 import { reserveSendSlot, retryAt } from "../../email/throttle";
 import {
@@ -361,25 +362,29 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
     db,
     pendingRows.map((row) => row.email),
   );
-  const optedOut = pendingRows.filter((row) => suppressed.has(row.email.toLowerCase()));
-  for (const row of optedOut) {
+  const suppress = async (id: string, reason: string, from: "pending" | "sending") => {
     await db.transaction(async (tx) => {
-      const [changed] = await tx
+      const changed = await tx
         .update(mailingRecipients)
         .set({
           status: "suppressed",
-          lastError: suppressed.get(row.email.toLowerCase())!,
+          lastError: reason,
+          // A claim counts an attempt, but no message was handed off.
+          ...(from === "sending" ? { attempts: sql`${mailingRecipients.attempts} - 1` } : {}),
           updatedAt: new Date(),
         })
-        .where(and(eq(mailingRecipients.id, row.id), eq(mailingRecipients.status, "pending")))
-        .returning({ id: mailingRecipients.id });
-      if (changed) {
+        .where(and(eq(mailingRecipients.id, id), eq(mailingRecipients.status, from)));
+      if (changed.rowCount) {
         await tx
           .update(mailings)
           .set({ suppressedCount: sql`${mailings.suppressedCount} + 1` })
           .where(eq(mailings.id, mailingId));
       }
     });
+  };
+  for (const row of pendingRows) {
+    const reason = suppressed.get(row.email.toLowerCase());
+    if (reason) await suppress(row.id, reason, "pending");
   }
   const pendingIds = new Set(
     pendingRows.filter((row) => !suppressed.has(row.email.toLowerCase())).map((row) => row.id),
@@ -444,6 +449,12 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
         "mailing message could not be built",
       );
       await fail(db, mailingId, [recipient.id], "The message could not be built", "sending");
+      continue;
+    }
+    // An opt-out can arrive while earlier recipients in this batch are being sent.
+    const reason = await suppressionReason(db, recipient.email);
+    if (reason) {
+      await suppress(recipient.id, reason, "sending");
       continue;
     }
     // The same for every attempt, so a mail program recognizes a copy.

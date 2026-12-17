@@ -278,7 +278,8 @@ export async function bulkRecords<Row extends LifecycleRow & { tags?: string[] }
     if (action.type === "set_owner") await assertOwnerAndTeam(tx, action.ownerId, undefined);
     if (action.type === "set_team") await assertOwnerAndTeam(tx, undefined, action.teamId);
     const tagNames = action.type === "add_tags" ? await ensureTags(tx, action.tags) : [];
-    for (const id of ids) {
+    // Overlapping edits lock rows in the same order. Keep skipped IDs in request order.
+    for (const id of ids.toSorted()) {
       if (!allowed.has(id)) continue;
       if (action.type === "delete") {
         await deleteWithEvent(tx, ctx, writer, id);

@@ -1,6 +1,4 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import Papa from "papaparse";
-import { guardFormula } from "@crm/shared/api/imports";
 import type {
   DealExportRequest,
   DealListQuery,
@@ -8,15 +6,14 @@ import type {
   RelatedDealsQuery,
 } from "@crm/shared/api/deals";
 import { RELATED_DEALS_LIMIT } from "@crm/shared/api/deals";
-import { EXPORT_ROW_LIMIT, type RecordList } from "@crm/shared/api/records";
+import type { RecordList } from "@crm/shared/api/records";
 import { OPTION_COLORS, type OptionColor } from "@crm/shared/custom-fields";
 import { roleAtLeast, type AccessLevel } from "@crm/shared/roles";
 import { deals } from "../../db/schema";
 import { requireScope, type ServiceContext } from "../../core/context";
-import { audit } from "../../core/audit";
 import { requireAccess, visibleWhere } from "../../access/records";
 import { forbidden, validationError } from "../../http/errors";
-import { formatCell } from "../../records/export";
+import { exportPrepared, type CsvExport } from "../../records/export";
 import {
   accessLevelSql,
   countRows,
@@ -59,17 +56,12 @@ export async function listDeals(ctx: ServiceContext, query: Partial<DealListQuer
   return { items, total, page, pageSize };
 }
 
-const BATCH = 1000;
-
 /**
  * `POST /deals/export`: the list as CSV with its search, filters, sort,
  * columns and pipeline; amounts bring the currency column when it is
  * hidden. At most EXPORT_ROW_LIMIT rows; audited.
  */
-export async function exportDeals(
-  ctx: ServiceContext,
-  request: DealExportRequest,
-): Promise<{ csv: string; filename: string; rowCount: number }> {
+export async function exportDeals(ctx: ServiceContext, request: DealExportRequest): Promise<CsvExport> {
   if (!roleAtLeast(ctx.principal.role, "member")) throw forbidden("Viewers can't export records");
   const list = await prepareDeals(
     ctx,
@@ -83,39 +75,7 @@ export async function exportDeals(
     },
     request.pipelineId,
   );
-  const total = await countRows(ctx.db, list);
-  if (total > EXPORT_ROW_LIMIT) {
-    const message = `This view has ${total} deals; exports are limited to ${EXPORT_ROW_LIMIT}. Narrow the search or filters first.`;
-    throw validationError({ _: [message] }, message);
-  }
-  // An amount column brings the currency column with it.
-  const exported = withCurrency(list);
-  const rows: string[][] = [];
-  for (let offset = 0; offset < total; offset += BATCH) {
-    const batch = await selectRows(ctx, exported, BATCH, offset);
-    for (const row of batch) {
-      rows.push(exported.columns.map((field) => formatCell(field, row.values[field.key])));
-    }
-    if (batch.length < BATCH) break;
-  }
-  const csv = Papa.unparse(
-    { fields: exported.columns.map((field) => guardFormula(field.label)), data: rows },
-    { newline: "\r\n" },
-  );
-  await audit(ctx.db, ctx, {
-    action: "export",
-    entityType: "deal",
-    changes: {
-      rowCount: rows.length,
-      columns: exported.columns.map((field) => field.key),
-      q: request.q ?? null,
-      filter: request.filter ?? null,
-      pipelineId: request.pipelineId ?? null,
-      selected: request.ids?.length ?? null,
-    },
-  });
-  const date = new Date().toISOString().slice(0, 10);
-  return { csv, filename: `deals-${date}.csv`, rowCount: rows.length };
+  return exportPrepared(ctx, withCurrency(list), request, { pipelineId: request.pipelineId ?? null });
 }
 
 const color = (value: string): OptionColor =>

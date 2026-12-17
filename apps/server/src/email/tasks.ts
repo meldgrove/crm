@@ -4,7 +4,7 @@ import { defineTask, type CronDefinition } from "../jobs/define";
 import { getDb } from "../db/client";
 import { emailAccounts, inboundMessages } from "../db/schema";
 import { enqueue } from "../jobs/queue";
-import { sendOutbound } from "./send-outbound";
+import { recoverInterruptedOutbound, sendOutbound } from "./send-outbound";
 import { failInbound, processInbound } from "./inbound/process";
 import { pollImapAccount } from "./inbound/imap";
 
@@ -13,6 +13,12 @@ const sendOutboundTask = defineTask(
   "email.send-outbound",
   z.object({ messageId: z.uuid() }),
   async ({ messageId }, helpers) => sendOutbound(messageId, helpers),
+);
+
+const recoverOutbound = defineTask(
+  "email.recover-outbound",
+  z.object({}).passthrough(),
+  recoverInterruptedOutbound,
 );
 
 /** Processes one received message for email logging. */
@@ -84,12 +90,14 @@ const cleanupInbound = defineTask("email.cleanup-inbound", z.object({}).passthro
 
 export const emailTasks = [
   sendOutboundTask,
+  recoverOutbound,
   processInboundTask,
   pollImap,
   pollImapAccountTask,
   cleanupInbound,
 ] as const;
 export const emailCron: CronDefinition[] = [
+  { task: "email.recover-outbound", match: "*/5 * * * *" },
   { task: "email.poll-imap", match: "* * * * *" },
   { task: "email.cleanup-inbound", match: "41 3 * * *" },
 ];

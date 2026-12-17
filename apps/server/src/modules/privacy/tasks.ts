@@ -24,7 +24,7 @@ export async function applyRetention(db: Db) {
           .where(
             sql`deleted_at < now() - make_interval(days=>${deletedContactDays})
         and not exists(select 1 from mailing_recipients r where r.contact_id=contacts.id and r.status in ('pending','sending'))
-        and not exists(select 1 from outbound_messages o where o.status='pending' and
+        and not exists(select 1 from outbound_messages o where o.status in ('pending','sending') and
         (o.contact_id=contacts.id or o.contact_links @> jsonb_build_array(jsonb_build_object('contactId',contacts.id))))`,
           )
           .orderBy(contacts.deletedAt)

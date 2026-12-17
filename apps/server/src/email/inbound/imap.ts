@@ -1,6 +1,7 @@
 import { ImapFlow } from "imapflow";
-import { eq } from "drizzle-orm";
-import { getDb, getPool } from "../../db/client";
+import { and, DrizzleQueryError, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { getDb, getPool, schema, type Db } from "../../db/client";
 import { emailAccounts, inboundMessages } from "../../db/schema";
 import { decryptSecret } from "../../core/crypto";
 import { logger } from "../../logger";
@@ -103,30 +104,71 @@ export async function pollImapAccount(
   accountId: string,
   connector: ImapConnector = connectImap,
 ): Promise<PollResult> {
-  const lockClient = await getPool().connect();
+  const client = await getPool().connect();
+  const key = `imap-poll:${accountId}`;
+  let discard = true;
+  let account: EmailAccount;
+  let result: PollResult;
   try {
-    const key = `imap-poll:${accountId}`;
-    const locked = await lockClient.query<{ locked: boolean }>(
+    const locked = await client.query<{ locked: boolean }>(
       "select pg_try_advisory_lock(hashtext($1)) as locked",
       [key],
     );
-    if (!locked.rows[0]?.locked) return { stored: 0, skipped: "locked" };
+    if (!locked.rows[0]?.locked) {
+      discard = false;
+      return { stored: 0, skipped: "locked" };
+    }
     try {
-      return await poll(accountId, connector);
+      // The advisory lock already occupies one connection, possibly the only one.
+      const db = drizzle(client, { schema });
+      const [row] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
+      if (!row || !row.isActive || !row.imapEnabled || !row.imapHost) {
+        return { stored: 0, skipped: "disabled" };
+      }
+      account = row;
+      result = await poll(db, account, connector);
+      if (!result.error) return result;
     } finally {
-      await lockClient.query("select pg_advisory_unlock(hashtext($1))", [key]);
+      try {
+        const unlocked = await client.query<{ unlocked: boolean }>(
+          "select pg_advisory_unlock(hashtext($1)) as unlocked",
+          [key],
+        );
+        discard = !unlocked.rows[0]?.unlocked;
+      } catch (error) {
+        logger.warn({ accountId, err: error }, "could not release IMAP lock");
+      }
     }
   } finally {
-    lockClient.release();
+    client.release(discard);
   }
+
+  // The held connection itself may have failed. Never replace a newer poll's result.
+  await getDb()
+    .update(emailAccounts)
+    .set({ lastInboundError: result.error, imapLastPolledAt: new Date() })
+    .where(
+      and(
+        currentMailbox(account),
+        sql`${emailAccounts.imapLastPolledAt} is not distinct from ${account.imapLastPolledAt}`,
+      ),
+    );
+  return result;
 }
 
-async function poll(accountId: string, connector: ImapConnector): Promise<PollResult> {
-  const db = getDb();
-  const [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
-  if (!account || !account.isActive || !account.imapEnabled || !account.imapHost) {
-    return { stored: 0, skipped: "disabled" };
-  }
+function currentMailbox(account: EmailAccount) {
+  return and(
+    eq(emailAccounts.id, account.id),
+    eq(emailAccounts.isActive, true),
+    eq(emailAccounts.imapEnabled, true),
+    sql`${emailAccounts.imapHost} is not distinct from ${account.imapHost}`,
+    sql`${emailAccounts.imapUser} is not distinct from ${account.imapUser}`,
+    sql`${emailAccounts.imapMailbox} is not distinct from ${account.imapMailbox}`,
+  );
+}
+
+async function poll(db: Db, account: EmailAccount, connector: ImapConnector): Promise<PollResult> {
+  const accountId = account.id;
   let session: ImapSession | null = null;
   let stored = 0;
   try {
@@ -156,10 +198,11 @@ async function poll(accountId: string, connector: ImapConnector): Promise<PollRe
           });
         }
         // Starting fresh, the unread messages are read until none is left: no position yet.
-        await tx
+        const saved = await tx
           .update(emailAccounts)
           .set({ imapUidValidity: box.uidValidity, imapLastUid: lastUid === null ? null : uid })
-          .where(eq(emailAccounts.id, accountId));
+          .where(currentMailbox(account));
+        if (!saved.rowCount) throw new Error("The mailbox changed during polling");
       });
       stored++;
       await session.markSeen(uid).catch((error: unknown) => {
@@ -170,7 +213,7 @@ async function poll(accountId: string, connector: ImapConnector): Promise<PollRe
     // newest message, whether it was stored now or read by someone before.
     const freshStart = lastUid === null && found.length <= MAX_MESSAGES_PER_POLL;
     const uidNext = Number.isFinite(box.uidNext) ? box.uidNext : 0;
-    await db
+    const finished = await db
       .update(emailAccounts)
       .set({
         imapLastPolledAt: new Date(),
@@ -178,15 +221,16 @@ async function poll(accountId: string, connector: ImapConnector): Promise<PollRe
         imapUidValidity: box.uidValidity,
         ...(freshStart ? { imapLastUid: Math.max(uidNext - 1, uids.at(-1) ?? 0, 0) } : {}),
       })
-      .where(eq(emailAccounts.id, accountId));
+      .where(currentMailbox(account));
+    if (!finished.rowCount) throw new Error("The mailbox changed during polling");
     return { stored };
   } catch (error) {
-    const message = mailErrorMessage(error, "IMAP polling failed").slice(0, 300);
+    // A failed database query can include raw message data in its parameters.
+    const message =
+      error instanceof DrizzleQueryError
+        ? "The database could not save the mailbox poll."
+        : mailErrorMessage(error, "IMAP polling failed").slice(0, 300);
     logger.warn({ accountId, err: error }, "IMAP polling failed");
-    await db
-      .update(emailAccounts)
-      .set({ lastInboundError: message, imapLastPolledAt: new Date() })
-      .where(eq(emailAccounts.id, accountId));
     return { stored, error: message };
   } finally {
     await session?.close().catch(() => undefined);

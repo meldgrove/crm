@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, lt, sql, TransactionRollbackError } from "drizzle-orm";
 import type { JobHelpers } from "graphile-worker";
 import type { Actor } from "@crm/shared/attribution";
 import { getDb, type DbOrTx } from "../db/client";
@@ -76,10 +76,8 @@ const MAX_ATTEMPTS = 8;
 export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, "job">): Promise<void> {
   const db = getDb();
   const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
-  // Refuse a stale, directly retried or partially restored calendar job.
-  if (!message || message.status === "sent" || message.kind === "meeting_invitation") return;
-  // Given up already: a job rescheduled for the send rate starts its own attempt count.
-  if (message.status === "failed" || message.status === "unknown") return;
+  // A retried job must never repeat an interrupted handoff or a calendar send.
+  if (!message || message.status !== "pending" || message.kind === "meeting_invitation") return;
   const sender = await resolveSender(db, message.teamId, message.accountId);
   const switchedOff = isSwitchedOff(sender);
   if (sender.account && !switchedOff) {
@@ -103,6 +101,44 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
     headers["In-Reply-To"] = message.inReplyTo;
     headers.References ??= message.inReplyTo;
   }
+  const sameAttempt = and(
+    eq(outboundMessages.id, messageId),
+    eq(outboundMessages.attempts, message.attempts),
+  );
+  if (!switchedOff) {
+    // Commit the claim before SMTP. Even a crash after acceptance leaves a non-retryable row.
+    const claimed = await db
+      .update(outboundMessages)
+      .set({ status: "sending", sentAt: sql`clock_timestamp()` })
+      .where(and(sameAttempt, eq(outboundMessages.status, "pending")));
+    if (!claimed.rowCount) return;
+  }
+  // The sweep or another worker may have settled this attempt in the meantime.
+  const current = and(sameAttempt, eq(outboundMessages.status, switchedOff ? "pending" : "sending"));
+  const finish = async (status: "sent" | "failed" | "unknown" | "pending", reason: string | null) => {
+    try {
+      await db.transaction(async (tx) => {
+        // Keep the erasure lock order (contact before outbox). If recovery won, roll back the log too.
+        const emailId =
+          status !== "pending" && message.logToTimeline && !message.emailId
+            ? await logOutbound(tx, message, sender, { status, error: reason })
+            : message.emailId;
+        const changed = await tx
+          .update(outboundMessages)
+          .set({
+            status,
+            sentAt: status === "sent" ? new Date() : null,
+            attempts: message.attempts + 1,
+            lastError: reason,
+            emailId,
+          })
+          .where(current);
+        if (!changed.rowCount) tx.rollback();
+      });
+    } catch (error) {
+      if (!(error instanceof TransactionRollbackError)) throw error;
+    }
+  };
   try {
     if (switchedOff) throw new Error("The email account of this message is switched off");
     await sendMessage(
@@ -123,10 +159,11 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
     if (error instanceof SystemEmailUnreadableError) {
       logger.warn({ messageId, kind: message.kind }, "email waits: the system email can't be read");
       await db.transaction(async (tx) => {
-        await tx
+        const reset = await tx
           .update(outboundMessages)
-          .set({ lastError: error.message })
-          .where(eq(outboundMessages.id, messageId));
+          .set({ status: "pending", sentAt: null, lastError: error.message })
+          .where(current);
+        if (!reset.rowCount) return;
         await enqueue(
           tx,
           "email.send-outbound",
@@ -141,21 +178,7 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
       unconfirmed || helpers.job.attempts >= helpers.job.max_attempts || message.attempts + 1 >= MAX_ATTEMPTS;
     const finalStatus = unconfirmed ? "unknown" : "failed";
     const reason = mailErrorMessage(error, "Sending failed");
-    await db.transaction(async (tx) => {
-      const emailId =
-        lastAttempt && message.logToTimeline && !message.emailId
-          ? await logOutbound(tx, message, sender, { status: finalStatus, error: reason })
-          : message.emailId;
-      await tx
-        .update(outboundMessages)
-        .set({
-          status: lastAttempt ? finalStatus : "pending",
-          attempts: message.attempts + 1,
-          lastError: reason,
-          emailId,
-        })
-        .where(eq(outboundMessages.id, messageId));
-    });
+    await finish(lastAttempt ? finalStatus : "pending", reason);
     logger.warn(
       { messageId, kind: message.kind, err: error },
       unconfirmed ? "email not confirmed by the mail server" : "email failed",
@@ -164,14 +187,25 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
     if (unconfirmed) return;
     throw error;
   }
-  await db.transaction(async (tx) => {
-    const emailId =
-      message.logToTimeline && !message.emailId
-        ? await logOutbound(tx, message, sender, { status: "sent" })
-        : message.emailId;
-    await tx
-      .update(outboundMessages)
-      .set({ status: "sent", sentAt: new Date(), attempts: message.attempts + 1, lastError: null, emailId })
-      .where(eq(outboundMessages.id, messageId));
-  });
+  await finish("sent", null);
+}
+
+/** Allow well beyond the SMTP socket timeout (10 minutes), but do not wait for a locked job to retry. */
+export async function recoverInterruptedOutbound(): Promise<void> {
+  const interrupted = await getDb()
+    .update(outboundMessages)
+    .set({
+      status: "unknown",
+      lastError: "Sending was interrupted. It is unclear whether the message went out.",
+      sentAt: null,
+      attempts: sql`${outboundMessages.attempts} + 1`,
+    })
+    .where(
+      and(
+        eq(outboundMessages.status, "sending"),
+        lt(outboundMessages.sentAt, sql`now() - interval '30 minutes'`),
+      ),
+    )
+    .returning({ messageId: outboundMessages.id, kind: outboundMessages.kind });
+  for (const message of interrupted) logger.warn(message, "email interrupted, delivery unknown");
 }
