@@ -50,6 +50,8 @@ The repository contains the files to run it:
 | `compose.coolify.yaml`  | The same as `compose.yaml`, for [Coolify](coolify.md).                                                                                                              |
 
 The image runs as an unprivileged user (uid 1000) and listens on port 3000.
+The Compose files also drop all Linux capabilities (`cap_drop`) and forbid gaining
+new ones (`no-new-privileges`); a server gets this when its `compose.yaml` is replaced.
 `compose.yaml` publishes that port on `127.0.0.1` only, for a reverse proxy
 on the same machine; `CRM_PORT` changes the host port. With several apps on
 one server, give each its own port and its own site in the Caddyfile. The

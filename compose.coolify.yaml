@@ -37,6 +37,10 @@ x-app-environment: &app-environment
 x-app: &app
   image: *image
   pull_policy: always
+  # The app runs as an unprivileged user on port 3000 and needs no privileges:
+  # code that breaks into it cannot gain any either.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   env_file:
     - path: .env
       required: false
