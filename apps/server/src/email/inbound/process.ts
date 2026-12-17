@@ -28,6 +28,13 @@ export type InboundOutcome =
   | { status: "ignored"; reason: string }
   | { status: "failed"; reason: string };
 
+/**
+ * People of one message who are matched or created as contacts. Anyone can
+ * send a mail that lists thousands of made-up addresses; each would become a
+ * contact with its own lock, history and webhook, all in one transaction.
+ */
+export const MAX_PARTICIPANTS = 100;
+
 const LOGGING_ACTOR: Actor = { kind: "system", id: null, label: "Email logging" };
 
 async function finish(db: DbOrTx, inboundId: string, outcome: InboundOutcome) {
@@ -164,7 +171,7 @@ export async function processInbound(
     if (!user) return { status: "ignored", reason: "no_user" };
     const createContacts = await getSetting(tx, "createContactsFromEmail");
     const links: { contactId: string; role: Participant["role"] }[] = [];
-    for (const participant of classification.externals) {
+    for (const participant of classification.externals.slice(0, MAX_PARTICIPANTS)) {
       const domain = domainOf(participant.email) ?? "";
       const mayCreate = createContacts && !ownDomains.has(domain) && isPersonAddress(participant.email);
       const contactId = mayCreate

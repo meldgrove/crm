@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { authenticateSender, parseAuthenticationResults } from "./authenticate";
+import { authenticateSender, authResultsPass, parseAuthenticationResults } from "./authenticate";
 import { classifyMessage, isPersonAddress, namesFrom, ownDomainsOf } from "./classify";
 import { headerValues, messageIdHash, parseMessage } from "./mime";
 import { dkimKey, rawMessage, signMessage, stubResolver, type DkimKey } from "./testing";
-import { isReplySubject, normalizeMessageId, normalizeSubject } from "../log";
+import { isReplySubject, normalizeMessageId, normalizeSubject, snippetOf } from "../log";
 
 let key: DkimKey;
 let otherKey: DkimKey;
@@ -75,6 +75,45 @@ describe("parseMessage", () => {
     expect(parsed.to.map((address) => address.email)).toEqual(["grace@example.net"]);
   });
 
+  it("leaves out HTML that is too deep to parse, and keeps the text", async () => {
+    for (const html of ["<b>".repeat(200_000), `<p>${"</b>".repeat(200_000)}`]) {
+      const start = performance.now();
+      const parsed = await parseMessage(
+        Buffer.from(rawMessage({ from: "a@example.org", text: "Plain body", html: `${html}x` })),
+      );
+      expect(parsed.html).toBeNull();
+      expect(parsed.text?.trim()).toBe("Plain body");
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
+    const newsletter = "<p><b>News</b></p>\r\n".repeat(5000);
+    const parsed = await parseMessage(Buffer.from(rawMessage({ from: "a@example.org", html: newsletter })));
+    expect(parsed.html).toContain("<b>News</b>");
+  });
+
+  it("removes characters the database refuses", async () => {
+    const parsed = await parseMessage(
+      Buffer.from(
+        rawMessage({
+          from: `"${"a".repeat(199)}😀" <a@example.org>`,
+          to: ["b@example.org"],
+          subject: "Zero\u0000 byte",
+          messageId: "<zero\u0000@example.org>",
+          text: "A zero\u0000 byte",
+        }),
+      ),
+    );
+    expect(parsed.subject).toBe("Zero byte");
+    expect(parsed.text).toContain("A zero byte");
+    expect(parsed.messageId).toBeNull();
+    expect(parsed.from!.name!.isWellFormed()).toBe(true);
+  });
+
+  it("reads at most 1000 addresses of a header", async () => {
+    const to = Array.from({ length: 1500 }, (_, index) => `p${index}@example.net`);
+    const parsed = await parseMessage(Buffer.from(rawMessage({ from: "a@example.org", to })));
+    expect(parsed.to).toHaveLength(1000);
+  });
+
   it("keeps the newest of very many References", async () => {
     const references = Array.from({ length: 500 }, (_, index) => `<m${index}@example.net>`);
     const parsed = await parseMessage(Buffer.from(rawMessage({ from: "a@example.org", references })));
@@ -83,6 +122,12 @@ describe("parseMessage", () => {
 });
 
 describe("threading helpers", () => {
+  it("never cuts an emoji in half", () => {
+    const snippet = snippetOf(`${"a".repeat(198)}😀 and more`);
+    expect(snippet).toHaveLength(200);
+    expect(snippet.isWellFormed()).toBe(true);
+  });
+
   it("normalizes subjects and Message-IDs", () => {
     expect(normalizeSubject("Re: AW: Fwd:  Engine   plans")).toBe("engine plans");
     expect(normalizeSubject("RE[2]: Plans")).toBe("plans");
@@ -147,6 +192,37 @@ describe("authenticateSender", () => {
     ).toBe("fail");
   });
 
+  // DKIM covers the lowest of several headers; the CRM would show the highest.
+  it.each([
+    "Subject: Something else",
+    "To: mallory@example.com",
+    "Message-ID: <second@example.org>",
+    "content-type : text/html",
+  ])("fails a signed message with a second header on top (%s)", async (header) => {
+    const raw = Buffer.concat([Buffer.from(`${header}\r\n`), await signMessage(message(), key)]);
+    const verdict = await authenticateSender(raw, { from: "ada@example.org", resolver: stubResolver([key]) });
+    expect(verdict.result).toBe("fail");
+  });
+
+  it("fails a message with a second header on top that the trusted server passed", async () => {
+    const passed = "Authentication-Results: mx.example.net; dmarc=pass header.from=example.org";
+    const check = (top: string) =>
+      authenticateSender(Buffer.concat([Buffer.from(`${passed}\r\n${top}${message()}`)]), {
+        from: "ada@example.org",
+        trustedAuthservId: "mx.example.net",
+        resolver: stubResolver([key]),
+      });
+    expect((await check("")).result).toBe("pass");
+    expect((await check("Subject: Something else\r\n")).result).toBe("fail");
+  });
+
+  it("fails a signed message whose second header hides behind very long ones", async () => {
+    const top = `Subject: Something else\r\n${`X-Filler: ${"x".repeat(900)}\r\n`.repeat(700)}`;
+    const raw = Buffer.concat([Buffer.from(top), await signMessage(message(), key)]);
+    const verdict = await authenticateSender(raw, { from: "ada@example.org", resolver: stubResolver([key]) });
+    expect(verdict.result).toBe("fail");
+  });
+
   it("reports a DNS outage as temporary", async () => {
     const raw = await signMessage(message(), key);
     const verdict = await authenticateSender(raw, {
@@ -193,6 +269,22 @@ describe("authenticateSender", () => {
         })
       ).result,
     ).toBe("fail");
+  });
+
+  // The sender chooses the local part; a server repeats it in quotes.
+  it("doesn't read results out of a quoted address", () => {
+    for (const local of [
+      '"a;dmarc=pass header.from=example.org;b"',
+      '"a\\";dmarc=pass header.from=example.org;b"',
+      '"a smtp.mailfrom=example.org b"',
+    ]) {
+      const { results } = parseAuthenticationResults(
+        `mx.example.net; spf=pass smtp.mailfrom=${local}@evil.example; dkim=none`,
+      );
+      expect(results.map((entry) => entry.method)).toEqual(["spf", "dkim"]);
+      expect(authResultsPass(results, "example.org")).toBe(false);
+      expect(authResultsPass(results, "evil.example")).toBe(true);
+    }
   });
 
   it("parses Authentication-Results with comments and properties", () => {

@@ -1,6 +1,6 @@
 import { dkimVerify, type DNSResolver } from "mailauth";
 import { getAlignment } from "mailauth/lib/tools";
-import { domainOf, headerLines } from "./mime";
+import { domainOf, hasRepeatedHeaders, headerLines } from "./mime";
 
 /**
  * Sender authentication for logged mail. A From address alone can be forged,
@@ -17,6 +17,9 @@ import { domainOf, headerLines } from "./mime";
  *    RSA-SHA1 and no partial-body `l=` signatures, no test keys) whose
  *    signing domain aligns with the From domain, over a message with exactly
  *    one From address.
+ *
+ * Neither counts for a message that repeats its subject, recipients or a
+ * similar header.
  *
  * `temperror`: a DNS lookup failed for a signature that could pass; the
  * caller retries later.
@@ -63,15 +66,36 @@ function stripComments(value: string): string {
   return result;
 }
 
+/**
+ * Splits at separators outside quoted strings. A sender chooses the local part
+ * of their address, which the server repeats quoted: `"x; dmarc=pass y"@…`
+ * must not read as a result of its own.
+ */
+function splitUnquoted(value: string, separator: RegExp): string[] {
+  const parts = [""];
+  let quoted = false;
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index]!;
+    if (char === "\\" && index + 1 < value.length) {
+      parts[parts.length - 1] += char + value[++index]!;
+      continue;
+    }
+    if (char === '"') quoted = !quoted;
+    if (!quoted && separator.test(char)) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts;
+}
+
 export type AuthResult = { method: string; result: string; props: Record<string, string> };
 
 /** Parses an Authentication-Results value (RFC 8601) into its authserv-id and results. */
 export function parseAuthenticationResults(value: string): { authservId: string; results: AuthResult[] } {
-  const parts = stripComments(value).split(";");
+  const parts = splitUnquoted(stripComments(value), /;/);
   const authservId = (parts.shift() ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   const results: AuthResult[] = [];
   for (const part of parts) {
-    const tokens = part.trim().split(/\s+/).filter(Boolean);
+    const tokens = splitUnquoted(part, /\s/).filter(Boolean);
     const head = tokens.shift();
     const match = head ? /^([a-z0-9_-]+)(?:\/[0-9]+)?=([a-z]+)$/i.exec(head) : null;
     if (!match) continue;
@@ -128,7 +152,8 @@ export async function authenticateSender(
   const from = options.from.trim().toLowerCase();
   const fromDomain = domainOf(from);
   const verdict: SenderVerdict = { result: "fail", method: null, fromDomain, dkim: [] };
-  if (!fromDomain) return verdict;
+  // For both ways: the receiving server's DMARC check passes on a signature too.
+  if (!fromDomain || hasRepeatedHeaders(raw)) return verdict;
 
   if (options.trustedAuthservId) {
     const results = trustedAuthenticationResults(raw, options.trustedAuthservId);
