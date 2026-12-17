@@ -635,6 +635,19 @@ run old and new versions side by side for long. From version 0.2.3 or earlier,
 stop them all first: its worker can't deliver to a webhook whose URL the new
 version has encrypted.
 
+**Before rolling back to a worker without outbound send claims**, stop all
+workers (including `APP_ROLE=all`) and check the database.
+
+```sql
+select count(*) from outbound_messages where status = 'sending';
+```
+
+An older worker can send those messages again. If the count is positive,
+run only the current worker until it resolves the outstanding sends. Every
+five minutes it marks attempts older than 30 minutes as `unknown`. Stop the
+workers and check again. Start the older image only when the count is zero.
+Keep `unknown` messages out of the queue until delivery has been checked.
+
 Patch releases bring the security fixes of the Node.js base image. Images you
 build yourself need `docker build --pull` regularly instead.
 

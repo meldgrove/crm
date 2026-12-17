@@ -85,7 +85,7 @@ async function messageCounts(db: Db) {
     failed_webhooks: number;
     pending_webhooks: number;
   }>(sql`select
-    (select count(*)::int from outbound_messages where status = 'pending') as pending_outbound,
+    (select count(*)::int from outbound_messages where status in ('pending','sending')) as pending_outbound,
     (select count(*)::int from outbound_messages where status = 'failed') as failed_outbound,
     (select count(*)::int from outbound_messages where status = 'unknown') as unclear_outbound,
     (select count(*)::int from inbound_messages where status = 'failed') as failed_inbound,

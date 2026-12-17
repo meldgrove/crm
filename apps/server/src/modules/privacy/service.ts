@@ -199,7 +199,7 @@ async function inventory(tx: Tx, row: ContactRow) {
       },
     });
   const pendingMail =
-    outbound.some((m) => m.status === "pending") ||
+    outbound.some((m) => m.status === "pending" || m.status === "sending") ||
     recipients.some((r) => r.status === "pending" || r.status === "sending");
   const preview: PrivacyPreview = {
     revision: sha256(
@@ -286,7 +286,9 @@ export async function removeMessages(tx: Tx, ids: string[]) {
   await tx.execute(
     sql`delete from activities where related_type='email' and related_id=any(${refs}) and type in ('email','mailing')`,
   );
-  await tx.execute(sql`delete from outbound_messages where email_id=any(${refs}) and status<>'pending'`);
+  await tx.execute(
+    sql`delete from outbound_messages where email_id=any(${refs}) and status not in ('pending','sending')`,
+  );
   // Keep the temporary Message-ID hash to prevent re-ingestion. The FK clears email_id.
   await tx.execute(sql`update inbound_messages set raw=null where email_id=any(${refs})`);
   const removed = await tx
@@ -346,7 +348,7 @@ async function erase(
   await tx.delete(activities).where(contactTimeline(id));
   await removeMessages(tx, data.privateMail);
   await tx.execute(
-    sql`delete from outbound_messages where ${outboundLink(id)} and jsonb_array_length(to_more)=0 and jsonb_array_length(cc)=0 and status<>'pending'`,
+    sql`delete from outbound_messages where ${outboundLink(id)} and jsonb_array_length(to_more)=0 and jsonb_array_length(cc)=0 and status not in ('pending','sending')`,
   );
   await tx.execute(
     sql`update outbound_messages set contact_links=coalesce((select jsonb_agg(item) from jsonb_array_elements(contact_links) item where item->>'contactId'<>${id}),'[]') where ${outboundLink(id)}`,

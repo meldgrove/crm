@@ -321,13 +321,14 @@ export const outboundMessages = pgTable(
     /** The person who wrote the message; the logged email belongs to them. */
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     templateId: uuid("template_id").references(() => emailTemplates.id, { onDelete: "set null" }),
-    /** `unknown`: the mail server got the message but did not confirm it; it is never sent again. */
-    status: text("status", { enum: ["pending", "sent", "failed", "unknown"] })
+    /** Only pending messages may be sent. An interrupted or unconfirmed send becomes unknown. */
+    status: text("status", { enum: ["pending", "sending", "sent", "failed", "unknown"] })
       .notNull()
       .default("pending"),
     attempts: integer("attempts").notNull().default(0),
     lastError: text("last_error"),
     emailId: uuid("email_id").references(() => emails.id, { onDelete: "set null" }),
+    /** While sending, the start of this attempt. Once sent, the confirmation time. Otherwise null. */
     sentAt: timestamp("sent_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -341,6 +342,7 @@ export const inboundMessages = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     accountId: uuid("account_id").references(() => emailAccounts.id, { onDelete: "set null" }),
     source: text("source", { enum: ["imap", "webhook"] }).notNull(),
+    /** Hash of the Message-ID, or of the raw message for IMAP mail with no usable ID. */
     messageIdHash: text("message_id_hash"),
     raw: bytea("raw"),
     sizeBytes: integer("size_bytes").notNull().default(0),
