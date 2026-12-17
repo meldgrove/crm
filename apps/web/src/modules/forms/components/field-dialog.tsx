@@ -3,8 +3,7 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { FORM_FIELD_TYPES, MAX_FIELD_OPTIONS, isChoiceType, type FormFieldType } from "@crm/shared/api/forms";
 import { Button } from "@meldgrove/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -24,16 +23,17 @@ import { Input } from "@meldgrove/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
+import { DraftConflict, DraftDialog, useDraft } from "@/components/draft";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { sameValues, useUnsavedChanges } from "@/lib/unsaved";
-import { cn } from "@meldgrove/ui/utils";
+import { sameValues } from "@/lib/unsaved";
 import { messages } from "../messages";
 import {
   fieldProblems,
   hasProblems,
   moveItem,
   newOption,
+  toInputs,
   withType,
   type DraftField,
   type DraftOption,
@@ -173,33 +173,28 @@ export type FieldDialogProps = {
   onClose: () => void;
 };
 
-/** Edits one question: type, wording, help text, required, options. Applies to the draft. */
-export function FieldDialog({ field, isNew, typeLocked, onApply, onClose }: FieldDialogProps) {
+function QuestionForm({
+  field,
+  isNew,
+  typeLocked,
+  onApply,
+}: Omit<FieldDialogProps, "field" | "onClose"> & { field: DraftField }) {
   const t = useT(messages);
   const tc = useT(common);
   const id = useId();
-  const [draft, setDraft] = useState<DraftField | null>(field);
+  const question = useDraft(field, (saved = field) => saved, {
+    same: (a, b) => sameValues(toInputs([a]), toInputs([b])),
+  });
+  const { values: draft, setValues, conflict } = question;
   const [showErrors, setShowErrors] = useState(false);
-  useUnsavedChanges(field !== null && draft !== null && !sameValues(draft, field));
-  useEffect(() => {
-    setDraft(field);
-    setShowErrors(false);
-  }, [field]);
-
-  if (!draft) {
-    return (
-      <Dialog open={false} onOpenChange={() => onClose()}>
-        <DialogContent />
-      </Dialog>
-    );
-  }
   const problems = fieldProblems(draft, t);
   const visible = showErrors ? problems : {};
-  const set = (patch: Partial<DraftField>) => setDraft({ ...draft, ...patch });
+  const set = (patch: Partial<DraftField>) => setValues((current) => ({ ...current, ...patch }));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (conflict) return;
     if (hasProblems(problems)) {
       setShowErrors(true);
       const invalidOption = problems.optionKeys?.[0];
@@ -223,96 +218,111 @@ export function FieldDialog({ field, isNew, typeLocked, onApply, onClose }: Fiel
   };
 
   return (
-    <Dialog open={Boolean(field)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>{isNew ? t("newQuestion") : t("editQuestion")}</DialogTitle>
-            <DialogDescription className="sr-only">{t("question")}</DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor={`${id}-type`}>{t("type")}</FieldLabel>
-              <Select
-                value={draft.type}
-                disabled={typeLocked}
-                onValueChange={(type) => setDraft(withType(draft, type as FormFieldType, t))}
-              >
-                <SelectTrigger
-                  id={`${id}-type`}
-                  className="w-full"
-                  aria-describedby={typeLocked ? `${id}-type-hint` : undefined}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FORM_FIELD_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {t(`type_${type}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {typeLocked ? (
-                <FieldDescription id={`${id}-type-hint`}>{t("typeLocked")}</FieldDescription>
-              ) : null}
-            </Field>
-            <Field data-invalid={!!visible.label}>
-              <FieldLabel htmlFor={`${id}-label`}>{t("question")}</FieldLabel>
-              <Input
-                id={`${id}-label`}
-                value={draft.label}
-                maxLength={500}
-                placeholder={t("questionPlaceholder")}
-                autoFocus
-                aria-invalid={visible.label ? true : undefined}
-                aria-describedby={visible.label ? `${id}-label-error` : undefined}
-                onChange={(event) => set({ label: event.target.value })}
-              />
-              {visible.label ? <FieldError id={`${id}-label-error`}>{visible.label}</FieldError> : null}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-description`}>
-                {t("helpText")} <span className="text-muted-foreground font-normal">({tc("optional")})</span>
-              </FieldLabel>
-              <Textarea
-                id={`${id}-description`}
-                value={draft.description}
-                rows={2}
-                maxLength={2000}
-                onChange={(event) => set({ description: event.target.value })}
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <Switch
-                id={`${id}-required`}
-                checked={draft.required}
-                aria-describedby={`${id}-required-hint`}
-                onCheckedChange={(required) => set({ required })}
-              />
-              <FieldContent>
-                <FieldLabel htmlFor={`${id}-required`}>{t("required")}</FieldLabel>
-                <FieldDescription id={`${id}-required-hint`}>{t("requiredHint")}</FieldDescription>
-              </FieldContent>
-            </Field>
-            {isChoiceType(draft.type) ? (
-              <OptionsEditor
-                options={draft.options}
-                onChange={(options) => set({ options })}
-                invalidKeys={visible.optionKeys}
-                error={visible.options}
-                idPrefix={id}
-              />
-            ) : null}
-          </FieldGroup>
-          <DialogFooter className={cn("gap-2")}>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {tc("cancel")}
-            </Button>
-            <Button type="submit">{t("apply")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle>{isNew ? t("newQuestion") : t("editQuestion")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("question")}</DialogDescription>
+      </DialogHeader>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={`${id}-type`}>{t("type")}</FieldLabel>
+          <Select
+            value={draft.type}
+            disabled={typeLocked}
+            onValueChange={(type) => setValues((current) => withType(current, type as FormFieldType, t))}
+          >
+            <SelectTrigger
+              id={`${id}-type`}
+              className="w-full"
+              aria-describedby={typeLocked ? `${id}-type-hint` : undefined}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FORM_FIELD_TYPES.map((type) => (
+                <SelectItem key={type} value={type}>
+                  {t(`type_${type}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {typeLocked ? <FieldDescription id={`${id}-type-hint`}>{t("typeLocked")}</FieldDescription> : null}
+        </Field>
+        <Field data-invalid={!!visible.label}>
+          <FieldLabel htmlFor={`${id}-label`}>{t("question")}</FieldLabel>
+          <Input
+            id={`${id}-label`}
+            value={draft.label}
+            maxLength={500}
+            placeholder={t("questionPlaceholder")}
+            autoFocus
+            aria-invalid={visible.label ? true : undefined}
+            aria-describedby={visible.label ? `${id}-label-error` : undefined}
+            onChange={(event) => set({ label: event.target.value })}
+          />
+          {visible.label ? <FieldError id={`${id}-label-error`}>{visible.label}</FieldError> : null}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-description`}>
+            {t("helpText")} <span className="text-muted-foreground font-normal">({tc("optional")})</span>
+          </FieldLabel>
+          <Textarea
+            id={`${id}-description`}
+            value={draft.description}
+            rows={2}
+            maxLength={2000}
+            onChange={(event) => set({ description: event.target.value })}
+          />
+        </Field>
+        <Field orientation="horizontal">
+          <Switch
+            id={`${id}-required`}
+            checked={draft.required}
+            aria-describedby={`${id}-required-hint`}
+            onCheckedChange={(required) => set({ required })}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={`${id}-required`}>{t("required")}</FieldLabel>
+            <FieldDescription id={`${id}-required-hint`}>{t("requiredHint")}</FieldDescription>
+          </FieldContent>
+        </Field>
+        {isChoiceType(draft.type) ? (
+          <OptionsEditor
+            options={draft.options}
+            onChange={(options) => set({ options })}
+            invalidKeys={visible.optionKeys}
+            error={visible.options}
+            idPrefix={id}
+          />
+        ) : null}
+      </FieldGroup>
+      {conflict ? <DraftConflict onReload={question.reload} /> : null}
+      <DialogFooter className="gap-2">
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            {tc("cancel")}
+          </Button>
+        </DialogClose>
+        <Button type="submit" disabled={conflict}>
+          {t("apply")}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/**
+ * Edits one question: type, wording, help text, required, options. Applies to
+ * the draft of the form; `field` is the question as that draft has it now.
+ */
+export function FieldDialog({ field, ...props }: FieldDialogProps) {
+  return (
+    <DraftDialog
+      open={field !== null}
+      onClose={props.onClose}
+      className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+    >
+      {field ? <QuestionForm key={field.id} field={field} {...props} /> : null}
+    </DraftDialog>
   );
 }

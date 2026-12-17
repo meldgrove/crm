@@ -14,14 +14,14 @@ import {
 import type { EmailPreview, EmailTemplate } from "@crm/shared/api/email-templates";
 import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
+import { DraftConflict, DraftDialog, useDraft } from "@/components/draft";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Badge } from "@meldgrove/ui/badge";
 import { Button } from "@meldgrove/ui/button";
 import {
-  Dialog,
-  DialogContent,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -41,10 +41,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@meldgrove/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { useFormatter, useHasRole, useMe } from "@/hooks/use-me";
-import { ApiError, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { useUnsavedChanges } from "@/lib/unsaved";
 import { useDeleteTemplate, usePreview, useSaveTemplate, useTemplateCategories, useTemplates } from "../api";
 import { messages } from "../messages";
 import { EmailFrame } from "../components/email-frame";
@@ -56,6 +55,14 @@ export type TemplatesSearch = { q?: string; category?: string; page?: number };
 
 const PAGE_SIZE = 50;
 
+const templateValues = (template?: EmailTemplate) => ({
+  name: template?.name ?? "",
+  category: template?.category ?? "",
+  teamId: template?.team?.id ?? "none",
+  subject: template?.subject ?? "",
+  bodyHtml: template?.bodyHtml ?? "",
+});
+
 function TemplateForm(props: { template: EmailTemplate | null; onDone: () => void }) {
   const t = useT(messages);
   const tc = useT(common);
@@ -66,22 +73,19 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
   const save = useSaveTemplate();
   const previewMutation = usePreview();
   const editing = props.template;
-  const [name, setName] = useState(editing?.name ?? "");
-  const [category, setCategory] = useState(editing?.category ?? "");
-  const [teamId, setTeamId] = useState(editing?.team?.id ?? "none");
-  const [subject, setSubject] = useState(editing?.subject ?? "");
-  const [bodyHtml, setBodyHtml] = useState(editing?.bodyHtml ?? "");
-  const [fields, setFields] = useState<Record<string, string[]>>({});
+  const {
+    values,
+    set,
+    setValues,
+    errors: fields,
+    conflict,
+    reload,
+    save: saveDraft,
+  } = useDraft(editing ?? undefined, templateValues);
+  const { name, category, teamId, subject, bodyHtml } = values;
   const [tab, setTab] = useState("write");
   const [previewFor, setPreviewFor] = useState<Recipient[]>([]);
   const [preview, setPreview] = useState<EmailPreview | null>(null);
-  useUnsavedChanges(
-    name !== (editing?.name ?? "") ||
-      category !== (editing?.category ?? "") ||
-      teamId !== (editing?.team?.id ?? "none") ||
-      subject !== (editing?.subject ?? "") ||
-      bodyHtml !== (editing?.bodyHtml ?? ""),
-  );
   const contactId = previewFor.find((recipient) => recipient.contactId)?.contactId ?? null;
 
   const loadPreview = async () => {
@@ -99,20 +103,21 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setFields({});
+    if (conflict) return;
     try {
-      await save.mutateAsync({
-        id: editing?.id,
-        name: name.trim(),
-        subject,
-        bodyHtml,
-        category: category.trim() || null,
-        teamId: teamId === "none" ? null : teamId,
-      });
+      await saveDraft(() =>
+        save.mutateAsync({
+          id: editing?.id,
+          name: name.trim(),
+          subject,
+          bodyHtml,
+          category: category.trim() || null,
+          teamId: teamId === "none" ? null : teamId,
+        }),
+      );
       toast.success(t("templateSaved"));
       props.onDone();
     } catch (error) {
-      if (error instanceof ApiError && error.fields) setFields(error.fields);
       setTab("write");
       toast.error(errorMessage(error));
     }
@@ -130,7 +135,7 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
           <Input
             id={`${ids}-name`}
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => set("name", event.target.value)}
             maxLength={200}
             required
             autoFocus
@@ -143,7 +148,7 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
           <Input
             id={`${ids}-category`}
             value={category}
-            onChange={(event) => setCategory(event.target.value)}
+            onChange={(event) => set("category", event.target.value)}
             maxLength={100}
             list={`${ids}-categories`}
             placeholder={t("categoryPlaceholder")}
@@ -158,7 +163,7 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
       </div>
       <Field data-invalid={fields.teamId ? true : undefined}>
         <FieldLabel htmlFor={`${ids}-team`}>{t("shareWithTeam")}</FieldLabel>
-        <Select value={teamId} onValueChange={setTeamId}>
+        <Select value={teamId} onValueChange={(value) => set("teamId", value)}>
           <SelectTrigger id={`${ids}-team`} className="w-full sm:w-72" aria-describedby={`${ids}-team-hint`}>
             <SelectValue />
           </SelectTrigger>
@@ -183,7 +188,7 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
           <InputGroupInput
             id={`${ids}-subject`}
             value={subject}
-            onChange={(event) => setSubject(event.target.value)}
+            onChange={(event) => set("subject", event.target.value)}
             maxLength={500}
             aria-invalid={fields.subject ? true : undefined}
           />
@@ -201,7 +206,12 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
                   .map((field) => (
                     <DropdownMenuItem
                       key={field.key}
-                      onSelect={() => setSubject((value) => `${value}{{${field.key}}}`)}
+                      onSelect={() =>
+                        setValues((current) => ({
+                          ...current,
+                          subject: `${current.subject}{{${field.key}}}`,
+                        }))
+                      }
                     >
                       {field.label}
                     </DropdownMenuItem>
@@ -231,7 +241,7 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
             </FieldLabel>
             <RichTextEditor
               value={bodyHtml}
-              onChange={setBodyHtml}
+              onChange={(html) => set("bodyHtml", html)}
               mergeFields={mergeFields}
               placeholder={t("bodyPlaceholder")}
               aria-labelledby={`${ids}-body`}
@@ -270,11 +280,14 @@ function TemplateForm(props: { template: EmailTemplate | null; onDone: () => voi
           )}
         </TabsContent>
       </Tabs>
+      {conflict ? <DraftConflict onReload={reload} /> : null}
       <DialogFooter className="gap-2">
-        <Button type="button" variant="outline" onClick={props.onDone}>
-          {tc("cancel")}
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            {tc("cancel")}
+          </Button>
+        </DialogClose>
+        <Button type="submit" disabled={save.isPending || conflict}>
           {save.isPending ? <Spinner /> : null}
           {save.isPending ? tc("saving") : tc("save")}
         </Button>
@@ -375,6 +388,10 @@ export function TemplatesPage({ search }: { search: TemplatesSearch }) {
   const remove = useDeleteTemplate();
   const [editing, setEditing] = useState<EmailTemplate | "new" | null>(null);
   const [deleting, setDeleting] = useState<EmailTemplate | null>(null);
+
+  // The dialog follows the list, so it notices when somebody else changes the template.
+  const listed = templates.data?.items.find((item) => editing !== "new" && item.id === editing?.id);
+  if (listed && listed !== editing) setEditing(listed);
 
   const pages = templates.data ? Math.max(1, Math.ceil(templates.data.total / PAGE_SIZE)) : 1;
   const newButton = canCreate ? (
@@ -495,13 +512,15 @@ export function TemplatesPage({ search }: { search: TemplatesSearch }) {
           ) : null}
         </>
       )}
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
-          {editing !== null ? (
-            <TemplateForm template={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <DraftDialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl"
+      >
+        {editing !== null ? (
+          <TemplateForm template={editing === "new" ? null : editing} onDone={() => setEditing(null)} />
+        ) : null}
+      </DraftDialog>
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}

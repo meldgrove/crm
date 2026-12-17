@@ -77,6 +77,11 @@ record you are editing, the CRM asks first. If your session ends meanwhile,
 your text stays on the page: choose **Sign in (new tab)**, then come back
 and continue.
 
+If someone else saves the same thing while you edit it, for example a
+record, a segment, a template or a setting, your text stays too, and the CRM
+tells you. Copy what you want to keep, then choose **Reload** to continue
+with the newer version.
+
 **Overview** shows quick actions (new contact, deal), your
 open deals, the pipeline, recent activity and
 the records you own. In a new, empty CRM it suggests first steps.

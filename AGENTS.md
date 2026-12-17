@@ -136,8 +136,13 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   `Page`/`PageHeader`, `LoadingState`/`ErrorState`/`EmptyState`
   (`@meldgrove/ui/states`). Forms label every input, show
   field errors from `ApiError.fields`, and keep input after a failed submit.
-  Forms that hold written text report it with `useUnsavedChanges`
-  (`lib/unsaved.ts`), and navigate with `ignoreBlocker: true` after saving.
+  An editor of something saved keeps its values in `useDraft`
+  (`components/draft.tsx`; `useRecordDraft` for the record forms): typed text
+  stays when the data is read again, and `DraftConflict` offers the newer
+  version. In a dialog, put it into `DraftDialog`, which asks before closing
+  over typed text. Other forms that hold written text report it with
+  `useUnsavedChanges` (`lib/unsaved.ts`). Navigate with `ignoreBlocker: true`
+  after saving.
   Everything works with the keyboard and at 360px width.
 - Text: every string goes through `useT(messages)` with an English and a
   German catalog in the module's `messages.ts` (shared words in

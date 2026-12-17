@@ -34,13 +34,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@meldgrove/ui/alert-dialog";
+import { DraftConflict, useDraft } from "@/components/draft";
 import { DateInput, dateErrorKey } from "@/components/records/field-input";
 import { recordMessages } from "@/components/records/messages";
 import { useFormatter, useMe } from "@/hooks/use-me";
-import { ApiError, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { useUnsavedChanges } from "@/lib/unsaved";
 import { messages } from "../messages";
 import { useDeleteActivity, useUpdateActivity } from "../api";
 import { entityPath } from "../lib/entity-links";
@@ -175,55 +175,54 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
   const tr = useT(recordMessages);
   const timeZone = useMe().preferences.timeZone;
   const id = useId();
-  const initialWhen = toZonedInput(new Date(props.activity.occurredAt), timeZone);
-  const [title, setTitle] = useState(props.activity.title ?? "");
-  const [body, setBody] = useState(props.activity.body ?? "");
-  const [when, setWhen] = useState(initialWhen);
-  const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
-  const update = useUpdateActivity(props.owner.entityType, props.owner.entityId);
-  useUnsavedChanges(
-    title !== (props.activity.title ?? "") || body !== (props.activity.body ?? "") || when !== initialWhen,
+  const { activity } = props;
+  const draft = useDraft(
+    activity,
+    (saved = activity) => ({
+      title: saved.title ?? "",
+      body: saved.body ?? "",
+      when: toZonedInput(new Date(saved.occurredAt), timeZone),
+    }),
     { inTab: true },
   );
+  const { initial = draft.values, values, set, errors, setErrors, conflict } = draft;
+  const { title, body, when } = values;
+  const update = useUpdateActivity(props.owner.entityType, props.owner.entityId);
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     // Ctrl/⌘ + Enter submits even while the button is disabled.
-    if (update.isPending) return;
+    if (update.isPending || conflict) return;
     if (!title.trim() && !body.trim()) {
       setErrors({ title: [t("contentRequired")] });
       return;
     }
-    const problem = when !== initialWhen ? dateErrorKey(when) : null;
+    const problem = when !== initial.when ? dateErrorKey(when) : null;
     if (problem) {
       setErrors({ occurredAt: [tr(problem)] });
       return;
     }
-    const occurredAt = when !== initialWhen ? fromZonedInput(when, timeZone) : null;
-    update.mutate(
-      {
-        activity: props.activity,
-        patch: {
-          title: title.trim() || null,
-          body: body.trim() || null,
-          ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}),
-        },
-      },
-      {
-        onSuccess: () => {
-          toast.success(t("updated"));
-          props.onDone();
-        },
-        onError: (error) => {
-          setErrors(error instanceof ApiError && error.fields ? error.fields : {});
-          toast.error(errorMessage(error));
-        },
-      },
-    );
+    const occurredAt = when !== initial.when ? fromZonedInput(when, timeZone) : null;
+    try {
+      await draft.save(() =>
+        update.mutateAsync({
+          activity,
+          patch: {
+            title: title.trim() || null,
+            body: body.trim() || null,
+            ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}),
+          },
+        }),
+      );
+      toast.success(t("updated"));
+      props.onDone();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3" noValidate>
+    <form onSubmit={(event) => void submit(event)} className="space-y-3" noValidate>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Field>
           <FieldLabel htmlFor={`${id}-title`}>{t("title")}</FieldLabel>
@@ -232,7 +231,7 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
             value={title}
             maxLength={500}
             autoFocus
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => set("title", event.target.value)}
             aria-invalid={errors.title?.length ? true : undefined}
           />
           {errors.title?.length ? <FieldError>{errors.title[0]}</FieldError> : null}
@@ -243,7 +242,7 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
             id={`${id}-when`}
             type="datetime-local"
             value={when}
-            onChange={setWhen}
+            onChange={(next) => set("when", next)}
             aria-invalid={errors.occurredAt?.length ? true : undefined}
           />
           {errors.occurredAt?.length ? <FieldError>{errors.occurredAt[0]}</FieldError> : null}
@@ -256,16 +255,17 @@ function EditForm(props: { activity: Activity; owner: Owner; onDone: () => void 
           value={body}
           rows={3}
           maxLength={50_000}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => set("body", event.target.value)}
           onKeyDown={submitOnModEnter}
         />
         {errors.body?.length ? <FieldError>{errors.body[0]}</FieldError> : null}
       </Field>
+      {conflict ? <DraftConflict onReload={draft.reload} /> : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={props.onDone}>
           {c("cancel")}
         </Button>
-        <Button type="submit" disabled={update.isPending}>
+        <Button type="submit" disabled={update.isPending || conflict}>
           {update.isPending ? <Spinner /> : null}
           {c("save")}
         </Button>

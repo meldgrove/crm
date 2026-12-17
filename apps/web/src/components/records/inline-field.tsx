@@ -13,7 +13,8 @@ import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
 import { customKeyOf, isCustomKey, isRef, sameValue } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
-import { isVersionConflict, RecordConflict } from "./record-draft";
+import { DraftConflict } from "@/components/draft";
+import { isVersionConflict } from "./record-draft";
 import { DateInput, DateTimeInput, NumberInput, inputErrorKey } from "./field-input";
 import { FieldValue } from "./field-value";
 import { OptionChecklist, SingleOptionSelect, choosableOptions } from "./option-select";
@@ -147,7 +148,7 @@ export function InlineField(props: InlineFieldProps) {
   );
 
   const warning = (
-    <RecordConflict
+    <DraftConflict
       onReload={async () => {
         await props.onReload();
         cancel();

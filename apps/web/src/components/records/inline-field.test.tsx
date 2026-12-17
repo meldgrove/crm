@@ -137,7 +137,7 @@ describe("InlineField", () => {
     await user.clear(input);
     await user.type(input, "new@example.org{Enter}");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/changed this record/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Someone else changed this/);
     expect(screen.getByText("new@example.org")).toBeInTheDocument();
     expect(onReload).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Reload" }));
