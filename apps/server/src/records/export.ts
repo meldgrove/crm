@@ -7,9 +7,7 @@ import type { ServiceContext } from "../core/context";
 import { audit } from "../core/audit";
 import { forbidden, validationError } from "../http/errors";
 import type { ResolvedField } from "./fields";
-import { countRows, prepareList, selectRows } from "./listing";
-
-const BATCH = 1000;
+import { countRows, prepareList, selectRows, type PreparedList } from "./listing";
 
 type Ref = { id?: unknown; label?: unknown; kind?: unknown };
 
@@ -20,7 +18,7 @@ function optionLabel(field: ResolvedField, value: unknown): string {
 }
 
 /** One CSV cell: option labels, names of people and records, ISO dates. */
-export function formatCell(field: ResolvedField, value: unknown): string {
+function formatCell(field: ResolvedField, value: unknown): string {
   if (value === null || value === undefined) return "";
   switch (field.kind) {
     case "number":
@@ -71,18 +69,26 @@ export async function exportRecords(
     columns: request.columns,
     ids: request.ids,
   });
+  return exportPrepared(ctx, list, request);
+}
+
+export async function exportPrepared(
+  ctx: ServiceContext,
+  list: PreparedList,
+  request: ExportRequest,
+  extra?: { pipelineId: string | null },
+): Promise<CsvExport> {
   const { definition } = list;
-  const total = await countRows(ctx.db, list);
-  if (total > EXPORT_ROW_LIMIT) {
-    const message = `This view has ${total} ${definition.noun.other}; exports are limited to ${EXPORT_ROW_LIMIT}. Narrow the search or filters first.`;
+  // A single statement keeps records from moving between pages during an export,
+  // including when the idempotency handler already owns the transaction.
+  const records = await selectRows(ctx, list, EXPORT_ROW_LIMIT + 1, 0);
+  if (records.length > EXPORT_ROW_LIMIT) {
+    const total = await countRows(ctx.db, list);
+    const size = total > EXPORT_ROW_LIMIT ? total : `more than ${EXPORT_ROW_LIMIT}`;
+    const message = `This view has ${size} ${definition.noun.other}; exports are limited to ${EXPORT_ROW_LIMIT}. Narrow the search or filters first.`;
     throw validationError({ _: [message] }, message);
   }
-  const rows: string[][] = [];
-  for (let offset = 0; offset < total; offset += BATCH) {
-    const batch = await selectRows(ctx, list, BATCH, offset);
-    for (const row of batch) rows.push(list.columns.map((field) => formatCell(field, row.values[field.key])));
-    if (batch.length < BATCH) break;
-  }
+  const rows = records.map((row) => list.columns.map((field) => formatCell(field, row.values[field.key])));
   const csv = Papa.unparse(
     { fields: list.columns.map((field) => guardFormula(field.label)), data: rows },
     { newline: "\r\n" },
@@ -95,6 +101,7 @@ export async function exportRecords(
       columns: list.columns.map((field) => field.key),
       q: request.q ?? null,
       filter: request.filter ?? null,
+      ...extra,
       selected: request.ids?.length ?? null,
     },
   });
