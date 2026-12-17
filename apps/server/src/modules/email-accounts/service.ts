@@ -230,10 +230,24 @@ export async function updateAccount(
     await validate(tx, next);
     const scopeChanged = input.teamId !== undefined && input.teamId !== before.teamId;
     if (input.isDefault === true) await clearDefault(tx, id, next.teamId);
+    // Compare against the row being updated, including any intervening edits.
+    const changed = or(
+      ...(["imapHost", "imapUser", "imapMailbox"] as const)
+        .filter((key) => key in columns)
+        .map((key) => sql`${emailAccounts[key]} is distinct from ${columns[key]}`),
+    );
     await tx
       .update(emailAccounts)
       .set({
         ...(columns as Partial<typeof emailAccounts.$inferInsert>),
+        ...(changed
+          ? {
+              imapUidValidity: sql`case when ${changed} then null else ${emailAccounts.imapUidValidity} end`,
+              imapLastUid: sql`case when ${changed} then null else ${emailAccounts.imapLastUid} end`,
+              imapLastPolledAt: sql`case when ${changed} then null else ${emailAccounts.imapLastPolledAt} end`,
+              lastInboundError: sql`case when ${changed} then null else ${emailAccounts.lastInboundError} end`,
+            }
+          : {}),
         // Moving a default account to another scope gives up the default.
         isDefault: input.isDefault ?? (scopeChanged ? false : before.isDefault),
         updatedAt: new Date(),

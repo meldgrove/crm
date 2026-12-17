@@ -125,6 +125,12 @@ with merge fields, and a preview.
   closed), the message may have arrived: it is logged as _unknown_ and not sent
   again. Ask the recipient before sending it once more. **Administration →
   Status** counts these messages, also invitations and password links.
+- A worker can stop during a send, even before the mail server receives it.
+  The CRM never retries an interrupted send automatically. Every five minutes,
+  the worker marks sends older than 30 minutes as _unknown_. Check
+  **Administration → Status** for counts and the worker log for the message
+  kind and queue ID. An interrupted send may have no timeline entry. Check
+  delivery before sending another copy.
 - Addresses that unsubscribed or bounced still receive one-to-one mail; the
   dialog warns about them. Only mailings skip suppressed addresses.
 - **Reply** on a received message keeps the conversation: the answer carries
@@ -247,6 +253,12 @@ messages. A dropped connection loses nothing: the next poll continues after
 the last stored message. At most 200 messages are read per poll; messages
 larger than 10 MB are skipped (`too_large`). Connection problems are shown on
 the account card.
+
+Changing the IMAP host, user or folder starts a fresh read of unread messages.
+A poll of the old mailbox cannot advance the new mailbox's position. For mail
+without a usable Message-ID, IMAP treats identical raw messages on the same
+account as duplicates while the inbound record exists. Webhooks still accept
+repeated deliveries without a Message-ID.
 
 ### Inbound webhook
 
@@ -374,6 +386,8 @@ Changes to the list that affect the contact's status appear on its timeline.
 Editing addresses, merging contacts or restoring a deleted contact also
 recalculates the status. Mailings check the actual destination address, so
 an opt-out on an additional address alone does not block the primary address.
+The worker checks each address again just before sending, including opt-outs
+that arrived while it sent earlier messages in the batch.
 
 Administrators see and edit the list under **Administration → Email accounts →
 Suppressions**. An entry added from an unsubscribe link of a contact that no
