@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import {
   deliveryEventsResultSchema,
@@ -31,15 +32,25 @@ const accountParam = z.object({ accountId: z.uuid() });
 
 const verified = new WeakMap<Request, string>();
 
-/** Checks the bearer secret before anything else (also before body validation). */
+const limitBody = bodyLimit({
+  maxSize: MAX_INBOUND_BYTES,
+  onError: () => {
+    throw new AppError(413, "payload_too_large", "The message is larger than 10 MB");
+  },
+});
+
+/** Checks the bearer secret before anything else (also before the body is read). */
 const requireSecret: MiddlewareHandler<AppEnv> = async (c, next) => {
   const match = /^\/api\/v1\/(?:inbound-email|email-events)\/([^/]+)$/.exec(c.req.path);
   const authorization = c.req.header("authorization") ?? "";
   const secret = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7).trim() : null;
   const account = match ? await accountForInboundSecret(getDb(), match[1]!, secret) : null;
   if (!account) throw new AppError(401, "unauthorized", "Invalid account or secret");
-  verified.set(c.req.raw, account.id);
-  await next();
+  return limitBody(c, async () => {
+    // The limit may have replaced the request.
+    verified.set(c.req.raw, account.id);
+    await next();
+  });
 };
 
 const unauthorized = {
@@ -72,12 +83,7 @@ router.openapi(
   }),
   async (c) => {
     const accountId = verified.get(c.req.raw)!;
-    const declared = Number(c.req.header("content-length") ?? "0");
-    if (declared > MAX_INBOUND_BYTES)
-      throw new AppError(413, "payload_too_large", "The message is larger than 10 MB");
     const raw = Buffer.from(await c.req.arrayBuffer());
-    if (raw.length > MAX_INBOUND_BYTES)
-      throw new AppError(413, "payload_too_large", "The message is larger than 10 MB");
     if (raw.length === 0) throw new AppError(400, "bad_request", "The message is empty");
     const db = getDb();
     const result = await db.transaction((tx) => storeInbound(tx, { accountId, raw, source: "webhook" }));

@@ -29,13 +29,19 @@ export const savedViewSchema = z
   .meta({ id: "SavedView" });
 export type SavedView = z.infer<typeof savedViewSchema>;
 
+const MAX_VIEW_SETTINGS = 10_000;
+
 export const savedViewInputSchema = z.object({
   entityType: z.enum(RECORD_TYPES),
   name: z.string().trim().min(1).max(200),
   filters: filterStateSchema,
   columns: z.array(viewColumnSchema).max(100),
   sort: viewSortSchema.nullable(),
-  settings: z.record(z.string(), z.unknown()).optional(),
+  // Everyone who opens the list loads every shared view.
+  settings: z
+    .record(z.string(), z.unknown())
+    .refine((settings) => JSON.stringify(settings).length <= MAX_VIEW_SETTINGS, "The settings are too long")
+    .optional(),
   isShared: z.boolean().optional(),
 });
 export type SavedViewInput = z.infer<typeof savedViewInputSchema>;

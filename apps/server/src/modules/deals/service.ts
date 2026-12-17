@@ -538,10 +538,14 @@ export async function createDeal(ctx: ServiceContext, input: DealCreate): Promis
   return presentDeal(ctx.db, ctx.principal, row, level ?? "read");
 }
 
+/** Each contact once; ids may come in any letter case. */
 function uniqueContacts(links: DealContactInput[]): DealContactInput[] {
-  return links.filter(
-    (link, index) => links.findIndex((other) => other.contactId === link.contactId) === index,
-  );
+  const unique = new Map<string, DealContactInput>();
+  for (const link of links) {
+    const contactId = link.contactId.toLowerCase();
+    if (!unique.has(contactId)) unique.set(contactId, { ...link, contactId });
+  }
+  return [...unique.values()];
 }
 
 // ── Update and move ──────────────────────────────────────────────────────
@@ -728,13 +732,12 @@ export async function addDealContact(
   input: DealContactInput,
 ): Promise<Deal> {
   return linkWrite(ctx, dealId, async (tx) => {
-    await requireReadable(ctx, tx, "contact", input.contactId, "contactId");
+    const contactId = input.contactId.toLowerCase();
+    await requireReadable(ctx, tx, "contact", contactId, "contactId");
     const before = await contactIdsOf(tx, dealId);
-    if (before.includes(input.contactId)) throw conflict("This contact is already linked to the deal");
-    await tx
-      .insert(dealContacts)
-      .values({ dealId, contactId: input.contactId, role: cleanText(input.role) ?? null });
-    return { contactIds: [before, [...before, input.contactId]] };
+    if (before.includes(contactId)) throw conflict("This contact is already linked to the deal");
+    await tx.insert(dealContacts).values({ dealId, contactId, role: cleanText(input.role) ?? null });
+    return { contactIds: [before, [...before, contactId]] };
   });
 }
 

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { routePath } from "hono/route";
 import { config } from "../config";
 import { getDb } from "../db/client";
@@ -7,7 +8,7 @@ import { bearerToken, resolvePrincipal } from "../auth/resolve";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
 import { freshSeconds, nativeSessionSeconds } from "../auth/native";
-import { AppError } from "./errors";
+import { AppError, unauthorized } from "./errors";
 
 export const requestId: MiddlewareHandler<AppEnv> = async (c, next) => {
   const incoming = c.req.header("x-request-id");
@@ -84,6 +85,28 @@ export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set("authVia", resolved?.via ?? null);
   c.set("twoFactorEnrollmentRequired", resolved?.via === "session" && resolved.twoFactorEnrollmentRequired);
   await next();
+};
+
+const signedInBody = bodyLimit({ maxSize: 12 * 1024 * 1024 });
+/** Signing in, setup, invitations and the Zoom webhook: the only bodies anyone may send. */
+const anonymousBody = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: () => {
+    throw unauthorized();
+  },
+});
+/** These check the secret of an email account first, and limit the body themselves. */
+const SECRET_PATHS = /^\/api\/v1\/(?:inbound-email|email-events)\//;
+
+/**
+ * Limits the body of an API request, after `authenticate`: a body that doesn't
+ * declare its size is read into memory to count it, and JSON is parsed before
+ * a route asks who is there. Strangers could fill the memory with that.
+ */
+export const requestSize: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("principal")) return signedInBody(c, next);
+  if (SECRET_PATHS.test(c.req.path)) return next();
+  return anonymousBody(c, next);
 };
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

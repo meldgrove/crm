@@ -84,12 +84,15 @@ export const filterStateSchema = z
     groups: z.array(filterGroupSchema).max(MAX_FILTER_GROUPS),
   })
   .strict()
+  // Each rule is a condition the database evaluates per record. The limit per
+  // group alone would allow 2,000 of them.
+  .refine((state) => ruleCount(state) <= MAX_FILTER_RULES, `At most ${MAX_FILTER_RULES} filter rules`)
   .meta({ id: "FilterState" });
 export type FilterState = z.infer<typeof filterStateSchema>;
 
 export const EMPTY_FILTER: FilterState = { connector: "and", groups: [] };
 
-export function ruleCount(state: FilterState): number {
+export function ruleCount(state: { groups: { rules: unknown[] }[] }): number {
   return state.groups.reduce((count, group) => count + group.rules.length, 0);
 }
 
@@ -103,8 +106,10 @@ export function parseFilterParam(param: string | null | undefined): FilterState 
     throw new Error("The filter parameter is not valid JSON");
   }
   const parsed = filterStateSchema.safeParse(json);
-  if (!parsed.success) throw new Error("The filter parameter has an invalid format");
-  if (ruleCount(parsed.data) > MAX_FILTER_RULES) throw new Error(`At most ${MAX_FILTER_RULES} filter rules`);
+  if (!parsed.success) {
+    const tooMany = parsed.error.issues.find((issue) => issue.code === "custom");
+    throw new Error(tooMany?.message ?? "The filter parameter has an invalid format");
+  }
   return parsed.data;
 }
 
