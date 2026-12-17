@@ -125,7 +125,10 @@ field can be filled by one question only.
 
 Choice questions and other custom field types can't fill contact fields; their
 answers stay in the submission. If a question you connected is removed, or a
-custom field is archived, the connection is dropped. A custom field's own
+custom field is archived, the connection is dropped. You can't connect a
+question to a field that only others [may change](../records.md#custom-fields);
+connections that are already there keep working, and a copy of the form leaves
+them out. A custom field's own
 rules (pattern, minimum, maximum) still apply: a value it refuses is left out
 of the new contact, never out of the submission.
 

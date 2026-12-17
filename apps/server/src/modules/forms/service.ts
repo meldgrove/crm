@@ -21,6 +21,7 @@ import { requireRole, requireScope, type ServiceContext } from "../../core/conte
 import { audit, diff } from "../../core/audit";
 import { searchCondition } from "../../core/search-text";
 import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
+import { fieldWriteChecker } from "../../access/fields";
 import { levelFor, roleAllows, type Grant } from "../../access/rule";
 import { conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
 import { loadCustomDefinitions } from "../../records/fields";
@@ -267,6 +268,27 @@ function mappingErrors(
   return errors;
 }
 
+/**
+ * Questions newly connected to a contact field the person may not change: the
+ * form would fill it for them. Connections in `before` stay allowed.
+ */
+async function restrictedConnections(
+  db: DbOrTx,
+  ctx: ServiceContext,
+  mapping: Record<string, string>,
+  before: Record<string, string> = {},
+): Promise<string[]> {
+  const added = Object.entries(mapping).filter(([fieldId, target]) => before[fieldId] !== target);
+  if (added.length === 0) return [];
+  const canWrite = await fieldWriteChecker(db, ctx.principal, "contact");
+  return added.filter(([, target]) => !canWrite(target)).map(([fieldId]) => fieldId);
+}
+
+function refuseRestricted(fieldIds: string[]) {
+  const message = "You can't change this contact field";
+  throwIfErrors(Object.fromEntries(fieldIds.map((id) => [`contactMapping.${id}`, [message]])));
+}
+
 /** Drops mapping entries that no longer fit (question removed, type changed, custom field archived). */
 function keepValidMapping(
   fields: readonly StoredField[],
@@ -390,6 +412,7 @@ export async function createForm(ctx: ServiceContext, input: FormCreate): Promis
     const contactMode = data.contactMode ?? "none";
     const mapping = data.contactMapping ?? {};
     throwIfErrors(mappingErrors(contactMode, merged.fields, mapping, await contactCustomTypes(tx)));
+    refuseRestricted(await restrictedConnections(tx, ctx, mapping));
     return insertForm(
       ctx,
       tx,
@@ -444,6 +467,7 @@ export async function updateForm(ctx: ServiceContext, id: string, input: FormPat
         ? data.contactMapping
         : keepValidMapping(fields, before.contactMapping, customTypes);
     throwIfErrors(mappingErrors(contactMode, fields, mapping, customTypes));
+    refuseRestricted(await restrictedConnections(tx, ctx, mapping, before.contactMapping));
 
     const changes: Partial<typeof forms.$inferInsert> = {
       ...(data.title !== undefined ? { title: data.title } : {}),
@@ -554,6 +578,7 @@ export async function duplicateForm(ctx: ServiceContext, id: string): Promise<Fo
     const merged = mergeFields([], activeFields(source.fields).map(toInput), new Set());
     const customTypes = await contactCustomTypes(tx);
     const mapping = keepValidMapping(merged.fields, source.contactMapping, customTypes);
+    for (const fieldId of await restrictedConnections(tx, ctx, mapping)) delete mapping[fieldId];
     const contactValid =
       Object.keys(mappingErrors(source.contactMode, merged.fields, mapping, customTypes)).length === 0;
     const principal = ctx.principal;

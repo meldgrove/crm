@@ -32,6 +32,7 @@ const CATALOG = [
   field({ key: "custom.remarks", kind: "textarea", label: "Remarks" }),
   field({ key: "custom.old", kind: "number", label: "Old count", archived: true }),
   field({ key: "custom.region", kind: "select", label: "Region" }),
+  field({ key: "custom.giftAid", kind: "date", label: "Gift aid since", writable: false }),
 ];
 
 function Mapping(props: {
@@ -111,6 +112,24 @@ describe("MappingEditor", () => {
     await user.click(screen.getByRole("combobox", { name: "Contact field for First name" }));
     await user.click(await screen.findByRole("option", { name: "Not used" }));
     expect(onChange).toHaveBeenLastCalledWith({ mail: "email" });
+  });
+
+  it("offers a field the person may not change only where it is already connected", async () => {
+    stubApi({});
+    const user = userEvent.setup();
+    const fields = [
+      question("mail", "email", "Your email", true),
+      question("since", "date", "Donor since"),
+      question("until", "date", "Donor until"),
+    ];
+    const option = (disabled: boolean) => ({ label: "Gift aid since", disabled });
+    renderWithApp(<Mapping initial={{ mail: "email" }} fields={fields} />);
+    await screen.findByText("Donor since");
+    expect(await optionsOf(user, "Contact field for Donor since")).toContainEqual(option(true));
+    cleanup();
+    renderWithApp(<Mapping initial={{ mail: "email", since: "custom.giftAid" }} fields={fields} />);
+    await screen.findByText("Donor since");
+    expect(await optionsOf(user, "Contact field for Donor since")).toContainEqual(option(false));
   });
 
   it("marks fields another question fills and explains problems with a saved mapping", async () => {

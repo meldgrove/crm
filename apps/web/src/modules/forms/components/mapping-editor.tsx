@@ -112,9 +112,14 @@ export function MappingEditor(props: MappingEditorProps) {
           const custom = options.filter((target) => target.custom);
           const item = (target: (typeof options)[number]) => {
             const owner = usedBy.get(target.key);
-            const taken = owner !== undefined && owner !== field.id && props.mapping[field.id] !== target.key;
+            const current = props.mapping[field.id] === target.key;
+            const taken = owner !== undefined && owner !== field.id && !current;
             return (
-              <SelectItem key={target.key} value={target.key} disabled={taken}>
+              <SelectItem
+                key={target.key}
+                value={target.key}
+                disabled={taken || (!target.writable && !current)}
+              >
                 {taken ? t("alreadyUsed", { target: target.label }) : target.label}
               </SelectItem>
             );

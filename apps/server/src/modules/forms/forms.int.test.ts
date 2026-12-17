@@ -7,6 +7,7 @@ import {
   auditLog,
   contacts,
   customFieldDefinitions,
+  fieldPermissions,
   formSubmissions,
   forms,
 } from "../../db/schema";
@@ -277,6 +278,53 @@ describe("forms API", () => {
 
     const publish = await request("POST", `/api/v1/forms/${valid.body.id}/publish`, { cookie });
     expect(publish.status).toBe(200);
+  });
+
+  it("connects questions only to contact fields the person may change", async () => {
+    await getDb()
+      .insert(customFieldDefinitions)
+      .values({ entityType: "contact", key: "gift_aid", label: "Gift aid", type: "text" });
+    await getDb().insert(fieldPermissions).values({
+      entityType: "contact",
+      fieldKey: "custom.gift_aid",
+      principalType: "role",
+      principalId: "manager",
+    });
+    const { user, cookie } = await session();
+    const manager = await session({ role: "manager" });
+    const fields = [
+      { id: "mail", type: "email", label: "Email", required: true },
+      { id: "gift", type: "short_text", label: "Gift aid" },
+      { id: "other", type: "short_text", label: "Other" },
+    ];
+    const allowed = { mail: "email" };
+    const restricted = { mail: "email", gift: "custom.gift_aid" };
+    const create = (as: string, contactMapping: Record<string, string>) =>
+      request("POST", "/api/v1/forms", {
+        cookie: as,
+        body: { title: "Donors", fields, contactMode: "contact", contactMapping, ownerId: user.id },
+      });
+    const refused = await create(cookie, restricted);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.fields).toEqual({
+      "contactMapping.gift": ["You can't change this contact field"],
+    });
+
+    const own = await create(cookie, allowed);
+    const change = (id: string, body: Record<string, unknown>) =>
+      request("PATCH", `/api/v1/forms/${id}`, { cookie, body });
+    expect((await change(own.body.id, { contactMapping: restricted })).status).toBe(422);
+
+    // A connection somebody else made stays, but can't move to another question.
+    const form = await create(manager.cookie, restricted);
+    expect(form.status).toBe(200);
+    const id = form.body.id as string;
+    expect((await change(id, { title: "Friends", contactMapping: restricted })).status).toBe(200);
+    expect((await change(id, { contactMapping: { mail: "email", other: "custom.gift_aid" } })).status).toBe(
+      422,
+    );
+    const copy = await request("POST", `/api/v1/forms/${id}/duplicate`, { cookie });
+    expect(copy.body).toMatchObject({ contactMode: "contact", contactMapping: allowed });
   });
 
   it("keeps question ids stable and earlier answers readable when questions change", async () => {

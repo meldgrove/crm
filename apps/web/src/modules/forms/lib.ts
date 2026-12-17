@@ -140,7 +140,13 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
 
 // ── Contact targets ──────────────────────────────────────────────────────
 
-export type ContactTarget = { key: string; label: string; custom: boolean };
+export type ContactTarget = {
+  key: string;
+  label: string;
+  custom: boolean;
+  /** False when the person may not change the field, so they can't connect a question to it. */
+  writable: boolean;
+};
 
 function isCustomFieldType(kind: string): kind is CustomFieldType {
   return (CUSTOM_FIELD_TYPES as readonly string[]).includes(kind);
@@ -161,14 +167,19 @@ export function customTargetTypes(catalog: readonly FieldDescriptor[]): Map<stri
 export function contactTargets(catalog: readonly FieldDescriptor[], t: FormsT): ContactTarget[] {
   const types = customTargetTypes(catalog);
   return [
-    ...CONTACT_CORE_TARGETS.map((key) => ({ key, label: t(`target_${key}`), custom: false })),
+    ...CONTACT_CORE_TARGETS.map((key) => ({
+      key,
+      label: t(`target_${key}`),
+      custom: false,
+      writable: catalog.find((field) => field.key === key)?.writable ?? true,
+    })),
     ...catalog
       .filter(
         (field) =>
           types.has(field.key.slice(CUSTOM_TARGET_PREFIX.length)) &&
           field.key.startsWith(CUSTOM_TARGET_PREFIX),
       )
-      .map((field) => ({ key: field.key, label: field.label, custom: true })),
+      .map((field) => ({ key: field.key, label: field.label, custom: true, writable: field.writable })),
   ];
 }
 
