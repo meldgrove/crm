@@ -214,6 +214,15 @@ const auditForm = (grants: StoredGrant[]) =>
     level: grant.level,
   }));
 
+/**
+ * One sharing change of a record at a time. Grants are replaced as a set: a
+ * change that ran next to another would bring back what the other removed.
+ */
+async function lockSharing(tx: DbOrTx, type: ShareableType, id: string) {
+  const table = SHAREABLE_TABLES[type];
+  await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).for("no key update");
+}
+
 async function writeGrants(
   db: DbOrTx,
   ctx: ServiceContext,
@@ -247,6 +256,7 @@ export async function replaceSharing(
   const grants = input.grants.map(toStored);
   // Answered from the transaction: the change may remove the caller's own access.
   return ctx.db.transaction(async (tx) => {
+    await lockSharing(tx, type, id);
     await requireAccess(ctx, type, id, "manage", tx, true);
     const before = await loadGrants(tx, type, id);
     await checkGrants(tx, ctx, grants, before);
@@ -274,7 +284,8 @@ export async function bulkShare(
 ): Promise<BulkResult> {
   const type = shareableType(entityType);
   requireScope(ctx, TYPE_SCOPES[type].write);
-  const ids = [...new Set(input.ids.map((id) => id.toLowerCase()))];
+  // Sorted, so that two bulk changes lock the same records in the same order.
+  const ids = [...new Set(input.ids.map((id) => id.toLowerCase()))].sort();
   const additions = input.grants.map(toStored);
   const manageable = await filterAccessible(ctx, type, ids, "manage");
   let updated = 0;
@@ -282,6 +293,7 @@ export async function bulkShare(
     await checkGrants(tx, ctx, additions, []);
     for (const id of ids) {
       if (!manageable.has(id)) continue;
+      await lockSharing(tx, type, id);
       await requireAccess(ctx, type, id, "manage", tx, true);
       const before = await loadGrants(tx, type, id);
       const merged = new Map(before.map((grant) => [grantKey(grant), grant as StoredGrant]));

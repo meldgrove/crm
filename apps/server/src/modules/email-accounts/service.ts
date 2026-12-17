@@ -13,6 +13,7 @@ import { emailAccounts, mailings, teams } from "../../db/schema";
 import {
   requireSuperadminOrOperator,
   requireRole,
+  requireScope,
   type AdminContext,
   type ServiceContext,
 } from "../../core/context";
@@ -22,6 +23,7 @@ import { conflict, fieldError, notFound } from "../../http/errors";
 import { config } from "../../config";
 import { accountSender, type EmailAccount } from "../../email/transport";
 import { sendTestMessage, testRecipient, type TestRecipient } from "../../email/test-message";
+import { isOperator } from "../../auth/principal";
 import { failureWithCode } from "../../email/errors";
 import { testImap, type ImapConnector } from "../../email/inbound/imap";
 
@@ -160,6 +162,30 @@ async function validate(db: DbOrTx, row: Pick<Row, "teamId" | "imapEnabled" | "i
   if (row.imapEnabled && !row.imapUser) throw fieldError("imapUser", "Enter the IMAP user name");
 }
 
+/**
+ * A saved password is write-only: nobody can read it back. Sending it to
+ * another server would give it to whoever runs that server, so a new host
+ * needs the password again. The operator command can read every secret anyway.
+ */
+function requirePasswordForNewServer(before: Row, next: Row, input: EmailAccountPatch) {
+  // Also from no host: the old one may have been removed a moment ago.
+  const moved = (from: string | null, to: string | null) =>
+    to !== null && from?.toLowerCase() !== to.toLowerCase();
+  const message = "Enter the password again for the new server";
+  if (
+    input.smtpPassword === undefined &&
+    before.smtpPasswordEncrypted &&
+    moved(before.smtpHost, next.smtpHost)
+  )
+    throw fieldError("smtpPassword", message);
+  if (
+    input.imapPassword === undefined &&
+    before.imapPasswordEncrypted &&
+    moved(before.imapHost, next.imapHost)
+  )
+    throw fieldError("imapPassword", message);
+}
+
 /** Clears the default of a scope (team or organization) other than `id`, before `id` takes it. */
 async function clearDefault(db: DbOrTx, id: string, teamId: string | null) {
   await db.execute(
@@ -228,6 +254,7 @@ export async function updateAccount(
     const columns = columnsFrom(input);
     const next = { ...before, ...columns } as Row;
     await validate(tx, next);
+    if (!isOperator(ctx.principal)) requirePasswordForNewServer(before, next, input);
     const scopeChanged = input.teamId !== undefined && input.teamId !== before.teamId;
     if (input.isDefault === true) await clearDefault(tx, id, next.teamId);
     // Compare against the row being updated, including any intervening edits.
@@ -374,6 +401,7 @@ export async function accountForInboundSecret(
 /** Accounts the principal may send one-to-one email from: organization-wide ones and their teams'. */
 export async function senderAccounts(ctx: ServiceContext): Promise<{ items: SenderAccount[] }> {
   requireRole(ctx, "member");
+  requireScope(ctx, "mailings:write");
   const teamIds = ctx.principal.kind === "user" ? ctx.principal.teamIds : [];
   const everything = ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
   const rows = await ctx.db
@@ -408,11 +436,16 @@ export async function senderAccounts(ctx: ServiceContext): Promise<{ items: Send
 }
 
 /** May the principal send from this account? Same rule as `senderAccounts`. */
+export function maySendFrom(ctx: ServiceContext, account: Pick<Row, "teamId">): boolean {
+  const { principal } = ctx;
+  if (!account.teamId || principal.kind === "system" || roleAtLeast(principal.role, "admin")) return true;
+  return principal.kind === "user" && principal.teamIds.includes(account.teamId);
+}
+
+/** The account, when it is active and the principal may send from it. */
 export async function usableSenderAccount(ctx: ServiceContext, accountId: string): Promise<Row> {
   const [row] = await ctx.db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
-  const teamIds = ctx.principal.kind === "user" ? ctx.principal.teamIds : [];
-  const everything = ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin");
-  if (!row?.isActive || !(everything || !row.teamId || teamIds.includes(row.teamId))) {
+  if (!row?.isActive || !maySendFrom(ctx, row)) {
     throw fieldError("accountId", "You can't send from this email account");
   }
   return row;

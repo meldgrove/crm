@@ -20,7 +20,7 @@ import type { ListResponse } from "@crm/shared/api/common";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
 import { contacts, mailings, objectGrants, segmentMembers, segments, teams, users } from "../../db/schema";
-import { requireRole, requireScope, type ServiceContext } from "../../core/context";
+import { hasScope, requireRole, requireScope, type ServiceContext } from "../../core/context";
 import { filterAccessible, grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { seesEveryContact } from "../../access/contacts";
 import { levelFor, type Grant } from "../../access/rule";
@@ -158,7 +158,10 @@ export async function refreshMemberCount(
 ): Promise<number | null> {
   let total: number;
   try {
-    total = await countAllMembers({ db, principal: systemPrincipal("Segments") }, segment);
+    // Nested, so that a filter the database refuses doesn't end the caller's transaction.
+    total = await db.transaction((inner) =>
+      countAllMembers({ db: inner, principal: systemPrincipal("Segments") }, segment),
+    );
   } catch (error) {
     // A filter that no longer evaluates keeps its last count.
     if (error instanceof AppError && error.status === 422) return null;
@@ -387,7 +390,7 @@ export async function previewSegment(
   return { count: total[0]?.count ?? 0, sample: sample.map(toMember) };
 }
 
-/** Mailings that use a segment. */
+/** Mailings that use a segment. An API key sees which ones only with `mailings:read`. */
 export async function segmentUsage(ctx: ServiceContext, id: string): Promise<SegmentUsage> {
   requireScope(ctx, "segments:read");
   await requireAccess(ctx, "segment", id, "read");
@@ -400,7 +403,7 @@ export async function segmentUsage(ctx: ServiceContext, id: string): Promise<Seg
     ctx.db
       .select({ id: mailings.id, name: mailings.name, status: mailings.status })
       .from(mailings)
-      .where(and(visibleWhere(ctx, "mailing", "read"), usedBy))
+      .where(and(hasScope(ctx, "mailings:read") ? visibleWhere(ctx, "mailing", "read") : sql`false`, usedBy))
       .orderBy(sql`${mailings.createdAt} desc`)
       .limit(100),
   ]);

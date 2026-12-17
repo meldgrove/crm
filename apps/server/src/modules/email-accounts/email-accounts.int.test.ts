@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { auditLog, emailAccounts } from "../../db/schema";
-import { decryptSecret, sha256 } from "../../core/crypto";
+import { decryptSecret, encryptSecret, sha256 } from "../../core/crypto";
 import {
   contextFor,
   createApiKey,
@@ -12,7 +12,7 @@ import {
   resetDatabase,
   signIn,
 } from "../../test/helpers";
-import { mailTo, mailpitMessage, uniqueAddress } from "../../email/test-support";
+import { insertAccount, mailTo, mailpitMessage, uniqueAddress } from "../../email/test-support";
 import { testImapAccount } from "./service";
 import type { ImapSession } from "../../email/inbound/imap";
 
@@ -77,6 +77,36 @@ describe("email accounts", () => {
     const audits = await getDb().select().from(auditLog).where(eq(auditLog.entityId, created.body.id));
     expect(JSON.stringify(audits)).not.toContain("smtp-secret-123");
     expect(audits.map((entry) => entry.action)).toContain("email_account.created");
+  });
+
+  it("asks for the password again before it goes to another server", async () => {
+    const { cookie } = await adminCookie();
+    const { account } = await insertAccount({
+      imapHost: "imap.example.org",
+      imapPasswordEncrypted: encryptSecret("imap-secret-456"),
+    });
+    const change = (body: Record<string, unknown>) =>
+      request("PATCH", `/api/v1/email-accounts/${account.id}`, { cookie, body });
+    for (const [host, password] of [
+      ["smtpHost", "smtpPassword"],
+      ["imapHost", "imapPassword"],
+    ] as const) {
+      const refused = await change({ [host]: "mail.evil.example" });
+      expect(refused.status).toBe(422);
+      expect(Object.keys(refused.body.error.fields)).toEqual([password]);
+      // The same server, a new password or no password at all are fine.
+      expect((await change({ [host]: account[host]!.toUpperCase() })).status).toBe(200);
+      expect((await change({ [host]: "new.example.org", [password]: "another-secret" })).status).toBe(200);
+      expect((await change({ [host]: "third.example.org", [password]: null })).status).toBe(200);
+      expect((await change({ [host]: "fourth.example.org" })).status).toBe(200);
+    }
+    const [row] = await getDb().select().from(emailAccounts).where(eq(emailAccounts.id, account.id));
+    expect(row).toMatchObject({ smtpHost: "fourth.example.org", imapHost: "fourth.example.org" });
+
+    // Removing the host first doesn't help.
+    expect((await change({ imapPassword: "imap-secret-456" })).status).toBe(200);
+    expect((await change({ imapHost: null })).status).toBe(200);
+    expect((await change({ imapHost: "mail.evil.example" })).status).toBe(422);
   });
 
   it("is for superadmins only, never for API keys", async () => {
@@ -229,5 +259,12 @@ describe("email accounts", () => {
     const { senderAccounts } = await import("./service");
     const result = await senderAccounts(contextFor(member));
     expect(result.items.map((item) => item.name)).toEqual(["Org", "Youth"]);
+    for (const [scope, status] of [
+      ["contacts:read", 403],
+      ["mailings:write", 200],
+    ] as const) {
+      const { token } = await createApiKey({ scopes: [scope] });
+      expect((await request("GET", "/api/v1/emails/accounts", { token })).status).toBe(status);
+    }
   });
 });
