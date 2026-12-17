@@ -26,6 +26,7 @@ import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
 import { useComposeEmail } from "@/modules/emails/compose";
+import { ContactSegments } from "@/modules/segments/contact-segments";
 import { Mail } from "lucide-react";
 import { appRoute } from "@/routes/app";
 import { contactKeys, contactQuery, DETAIL_FIELDS } from "./api";
@@ -222,6 +223,9 @@ function ContactPage() {
               </div>
               <div className="flex min-w-0 flex-col gap-6">
                 <ContactOrganizations contact={record} canWrite={canWrite} />
+                {!record.deletedAt && (
+                  <ContactSegments key={record.id} contactId={record.id} version={record.version} />
+                )}
                 {catalog.data ? (
                   <PropertiesPanel entityType="contact" record={editable} catalog={catalog.data} />
                 ) : null}

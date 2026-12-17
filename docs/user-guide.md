@@ -168,7 +168,7 @@ has a page with:
 - the **details**: click a value to edit it in place. Fields you may not
   change can't be edited. Custom **properties** appear in their groups;
 - related records, for example a contact's organizations, deals,
-  and form submissions;
+  [segments](guide/segments-and-mailings.md#segments) and form submissions;
 - the **timeline** (see below), and for superadmins the **History** of
   every change.
 

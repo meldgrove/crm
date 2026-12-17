@@ -25,8 +25,18 @@ many contacts you can read match, and the first few names. A condition without
 a value is marked; the segment can be saved once it is complete or removed. A
 dynamic segment without any condition holds all contacts.
 
+On a contact's **Overview**, **Segments** lists the groups you can see that
+include this person. Choose **Add to segment** to search for a static group
+or create one. Use the remove button beside a static group to take the
+contact out of it. You need write access to the segment and read access to
+the contact. Dynamic memberships follow the saved conditions. If a condition
+stops working, the overview flags that the list may be incomplete.
+
 On a segment's page:
 
+- **New mailing** opens the editor with this segment selected. You can
+  change the audience before sending. Searching the member list on the
+  segment page has no effect on the audience.
 - **Contacts** lists the members you can read, with search. In a static
   segment, **Add contact** adds one; the button next to a contact removes it.
   To add many at once, select them in the **contact list** and choose **Add to
@@ -219,9 +229,19 @@ API keys need `segments:read` / `segments:write` or `mailings:read` /
 `mailings:write`, plus `contacts:read` for anything that lists contacts. Sending and scheduling need a key with the
 manager role. Test copies are for signed-in people only.
 
+To reuse a group in another app, search with `GET /segments?q=…` and keep
+the selected segment's ID. Read `GET /segments/{id}/members` with `page`
+and `pageSize` (up to 200) for the current contacts. The API key needs
+both `segments:read` and `contacts:read` and access to the records.
+Membership alone does not mean someone can receive email. The list
+includes people without an address and people who opted out. For a CRM
+mailing, pass the segment ID as the audience so the CRM checks addresses
+and opt-outs at send time.
+
 | Endpoint                                                 | Purpose                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------- |
-| `GET /segments`, `POST /segments`                        | list (search `q`, `type`) and create                     |
+| `GET /segments`, `POST /segments`                        | list (search `q`, `type`, `minAccess`) and create        |
+| `GET /contacts/{id}/segments`                            | memberships and whether the list is incomplete           |
 | `GET`, `PATCH`, `DELETE /segments/{id}`                  | one segment (`filterProblem` explains broken conditions) |
 | `GET /segments/{id}/members`                             | contacts you can read, paged, with `q`                   |
 | `POST`, `DELETE /segments/{id}/members` `{ contactIds }` | add / remove contacts of a static segment                |

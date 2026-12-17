@@ -212,8 +212,14 @@ export async function filterCondition(
   type: RecordType,
   state: FilterState,
 ): Promise<SQL | undefined> {
+  const compile = await loadFilterCompiler(ctx, type);
+  return compile(state);
+}
+
+/** Reuse the same settings and field catalog when checking several saved filters. */
+export async function loadFilterCompiler(ctx: { db: DbOrTx; principal: Principal }, type: RecordType) {
   const definition = recordType(type);
   const env = await loadSqlEnv(ctx.db, ctx.principal);
   const set = await loadFieldSet(ctx.db, definition, env.currency);
-  return compileFilter(set, state, env);
+  return (state: FilterState) => compileFilter(set, state, env);
 }

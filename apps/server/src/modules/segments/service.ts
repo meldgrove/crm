@@ -1,6 +1,7 @@
 import { roleAtLeast } from "@crm/shared/roles";
-import { and, asc, count, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
+  ContactSegments,
   Segment,
   SegmentCreate,
   SegmentDetail,
@@ -33,6 +34,7 @@ import {
   countReadableMembers,
   evaluating,
   loadSegmentRow,
+  matchingDynamicSegments,
   segmentCondition,
   type SegmentRow,
 } from "./evaluate";
@@ -63,6 +65,24 @@ async function grantsFor(db: DbOrTx, ids: string[]): Promise<Map<string, Grant[]
   return result;
 }
 
+function segmentSummary(
+  ctx: ServiceContext,
+  row: Pick<SegmentRow, "id" | "name" | "type" | "ownerId" | "teamId">,
+  grants: Map<string, Grant[]>,
+) {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    access:
+      levelFor(ctx.principal, {
+        ownerId: row.ownerId,
+        teamId: row.teamId,
+        grants: grants.get(row.id) ?? [],
+      }) ?? "read",
+  };
+}
+
 async function toDtos(ctx: ServiceContext, rows: SegmentRow[]): Promise<Segment[]> {
   const ownerIds = [...new Set(rows.map((row) => row.ownerId).filter((id): id is string => id !== null))];
   const teamIds = [...new Set(rows.map((row) => row.teamId).filter((id): id is string => id !== null))];
@@ -83,21 +103,13 @@ async function toDtos(ctx: ServiceContext, rows: SegmentRow[]): Promise<Segment[
   const own = seesEveryContact(ctx.principal) ? null : await countReadableMembers(ctx, rows);
   const now = new Date().toISOString();
   return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
+    ...segmentSummary(ctx, row, grants),
     description: row.description,
-    type: row.type,
     filters: row.type === "dynamic" ? (row.filters ?? { connector: "and", groups: [] }) : null,
     memberCount: own ? (own.get(row.id) ?? 0) : row.memberCount,
     countedAt: own ? (own.has(row.id) ? now : null) : (row.countedAt?.toISOString() ?? null),
     owner: row.ownerId ? { id: row.ownerId, label: ownerNames.get(row.ownerId) ?? "" } : null,
     team: row.teamId ? { id: row.teamId, label: teamNames.get(row.teamId) ?? "" } : null,
-    access:
-      levelFor(ctx.principal, {
-        ownerId: row.ownerId,
-        teamId: row.teamId,
-        grants: grants.get(row.id) ?? [],
-      }) ?? "read",
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }));
@@ -203,12 +215,51 @@ async function addMembers(
 
 // ---------------------------------------------------------------- reads
 
+/** Static links and live filter matches, limited to the caller's visible segments. */
+export async function contactSegments(ctx: ServiceContext, contactId: string): Promise<ContactSegments> {
+  requireScope(ctx, "segments:read");
+  requireScope(ctx, "contacts:read");
+  await requireAccess(ctx, "contact", contactId, "read");
+  const linked = ctx.db
+    .select({ id: segmentMembers.segmentId })
+    .from(segmentMembers)
+    .where(eq(segmentMembers.contactId, contactId));
+  const candidates = await ctx.db
+    .select({
+      id: segments.id,
+      name: segments.name,
+      type: segments.type,
+      filters: segments.filters,
+      ownerId: segments.ownerId,
+      teamId: segments.teamId,
+    })
+    .from(segments)
+    .where(
+      and(
+        visibleWhere(ctx, "segment", "read"),
+        or(eq(segments.type, "dynamic"), inArray(segments.id, linked)),
+      ),
+    )
+    .orderBy(sql`lower(${segments.name})`, asc(segments.id));
+  const { matches, incomplete } = await matchingDynamicSegments(
+    ctx,
+    contactId,
+    candidates.filter((row) => row.type === "dynamic"),
+  );
+  const memberships = candidates.filter((row) => row.type === "static" || matches.has(row.id));
+  const grants = await grantsFor(
+    ctx.db,
+    memberships.map((row) => row.id),
+  );
+  return { items: memberships.map((row) => segmentSummary(ctx, row, grants)), incomplete };
+}
+
 export async function listSegments(
   ctx: ServiceContext,
   query: SegmentListQuery,
 ): Promise<ListResponse<Segment>> {
   requireScope(ctx, "segments:read");
-  const conditions: (SQL | undefined)[] = [visibleWhere(ctx, "segment", "read")];
+  const conditions: (SQL | undefined)[] = [visibleWhere(ctx, "segment", query.minAccess ?? "read")];
   if (query.type) conditions.push(eq(segments.type, query.type));
   if (query.q) {
     conditions.push(

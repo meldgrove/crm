@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ListResponse } from "@crm/shared/api/common";
 import type {
+  ContactSegments,
   Segment,
   SegmentCreate,
   SegmentDetail,
@@ -21,24 +22,34 @@ export const segmentKeys = {
   all: ["segments"] as const,
   list: (query: Partial<SegmentListQuery>) => ["segments", "list", query] as const,
   detail: (id: string) => ["segments", "detail", id] as const,
+  contact: (id: string, version: number) => ["segments", "contact", id, version] as const,
   members: (id: string, query: Partial<SegmentMembersQuery>) => ["segments", "members", id, query] as const,
   preview: (filters: FilterState) => ["segments", "preview", JSON.stringify(filters)] as const,
   usage: (id: string) => ["segments", "usage", id] as const,
 };
 
-export function useSegments(query: Partial<SegmentListQuery>, enabled = true) {
+export function useSegments(query: Partial<SegmentListQuery>) {
   return useQuery({
     queryKey: segmentKeys.list(query),
     queryFn: ({ signal }) => api.get<ListResponse<Segment>>("/segments", { ...query }, signal),
     placeholderData: keepPreviousData,
-    enabled,
   });
 }
 
-export function useSegment(id: string) {
+export function useSegment(id: string | null) {
   return useQuery({
-    queryKey: segmentKeys.detail(id),
+    queryKey: segmentKeys.detail(id ?? ""),
     queryFn: ({ signal }) => api.get<SegmentDetail>(`/segments/${id}`, undefined, signal),
+    enabled: !!id,
+  });
+}
+
+/** Editing a contact can change which dynamic groups it belongs to. */
+export function useContactSegments(id: string, version: number) {
+  return useQuery({
+    queryKey: segmentKeys.contact(id, version),
+    queryFn: ({ signal }) => api.get<ContactSegments>(`/contacts/${id}/segments`, undefined, signal),
+    staleTime: 0,
   });
 }
 
@@ -68,6 +79,7 @@ export function useSegmentUsage(id: string) {
   return useQuery({
     queryKey: segmentKeys.usage(id),
     queryFn: ({ signal }) => api.get<SegmentUsage>(`/segments/${id}/usage`, undefined, signal),
+    staleTime: 0,
   });
 }
 
@@ -115,23 +127,21 @@ export function useSnapshotSegment(id: string) {
 }
 
 /** Adds or removes contacts of a static segment. */
-export function useChangeMembers(id: string) {
+export function useChangeMembers() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ change, contactIds }: { change: "add" | "remove"; contactIds: string[] }) =>
+    mutationFn: ({
+      segmentId,
+      change,
+      contactIds,
+    }: {
+      segmentId: string;
+      change: "add" | "remove";
+      contactIds: string[];
+    }) =>
       change === "add"
-        ? api.post<SegmentMembersResult>(`/segments/${id}/members`, { contactIds })
-        : api.delete<SegmentMembersResult>(`/segments/${id}/members`, { contactIds }),
-    onSuccess: invalidate,
-  });
-}
-
-/** Adds contacts to any static segment (the contact list's bulk action). */
-export function useAddToSegment() {
-  const invalidate = useInvalidate();
-  return useMutation({
-    mutationFn: ({ segmentId, contactIds }: { segmentId: string; contactIds: string[] }) =>
-      api.post<SegmentMembersResult>(`/segments/${segmentId}/members`, { contactIds }),
+        ? api.post<SegmentMembersResult>(`/segments/${segmentId}/members`, { contactIds })
+        : api.delete<SegmentMembersResult>(`/segments/${segmentId}/members`, { contactIds }),
     onSuccess: invalidate,
   });
 }

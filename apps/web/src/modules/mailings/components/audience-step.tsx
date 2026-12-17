@@ -16,14 +16,14 @@ import {
   FieldSet,
 } from "@meldgrove/ui/field";
 import { RadioGroup, RadioGroupItem } from "@meldgrove/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { FilterBuilder } from "@/components/records/filter-builder";
-import { RecordMultiPicker } from "@/components/records/pickers";
+import { RecordMultiPicker, SearchCombobox } from "@/components/records/pickers";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
-import { useSegments } from "@/modules/segments/api";
+import { useSegment } from "@/modules/segments/api";
+import { useSegmentChoices } from "@/modules/segments/use-segment-choices";
 import type { AudienceDraft } from "../audience-draft";
 import { mailingMessages } from "../messages";
 
@@ -103,6 +103,34 @@ function AudienceSummary(props: { complete: boolean; preview: UseQueryResult<Mai
   );
 }
 
+function SegmentField(props: { id: string; value: string | null; onChange: (id: string | null) => void }) {
+  const t = useT(mailingMessages);
+  const format = useFormatter();
+  const { choices, empty, search } = useSegmentChoices();
+  const option = (segment: { id: string; name: string; memberCount: number }) => ({
+    id: segment.id,
+    label: t("segmentOption", { name: segment.name, count: format.number(segment.memberCount) }),
+  });
+  const items = choices.map(option);
+  const selected = items.find((item) => item.id === props.value);
+  // A saved audience can be outside the current search results.
+  const detail = useSegment(selected ? null : props.value);
+  const fallback = detail.isSuccess ? option(detail.data) : null;
+  return (
+    <Field>
+      <FieldLabel htmlFor={props.id}>{t("kind_segment")}</FieldLabel>
+      <SearchCombobox
+        {...search}
+        id={props.id}
+        value={selected ?? fallback}
+        onChange={(next) => props.onChange(next?.id ?? null)}
+        items={items}
+      />
+      {empty ? <FieldDescription>{t("noSegments")}</FieldDescription> : null}
+    </Field>
+  );
+}
+
 /** Step 2: who receives the mailing, with live counts and warnings. */
 export function AudienceStep(props: {
   value: AudienceDraft;
@@ -113,10 +141,8 @@ export function AudienceStep(props: {
   error?: string | null;
 }) {
   const t = useT(mailingMessages);
-  const format = useFormatter();
   const ids = useId();
   const { value, onChange } = props;
-  const segments = useSegments({ pageSize: 200 }, value.kind === "segment");
   const set = <K extends keyof AudienceDraft>(key: K, next: AudienceDraft[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -154,24 +180,11 @@ export function AudienceStep(props: {
         </FieldSet>
 
         {value.kind === "segment" ? (
-          <Field>
-            <FieldLabel htmlFor={`${ids}-segment`}>{t("kind_segment")}</FieldLabel>
-            <Select value={value.segmentId ?? ""} onValueChange={(next) => set("segmentId", next)}>
-              <SelectTrigger id={`${ids}-segment`} className="w-full">
-                <SelectValue placeholder={t("chooseSegment")} />
-              </SelectTrigger>
-              <SelectContent>
-                {(segments.data?.items ?? []).map((segment) => (
-                  <SelectItem key={segment.id} value={segment.id}>
-                    {t("segmentOption", { name: segment.name, count: format.number(segment.memberCount) })}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {segments.isSuccess && segments.data.items.length === 0 ? (
-              <FieldDescription>{t("noSegments")}</FieldDescription>
-            ) : null}
-          </Field>
+          <SegmentField
+            id={`${ids}-segment`}
+            value={value.segmentId}
+            onChange={(next) => set("segmentId", next)}
+          />
         ) : null}
 
         {value.kind === "filter" ? (

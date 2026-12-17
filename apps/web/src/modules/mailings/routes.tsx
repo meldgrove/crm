@@ -28,8 +28,12 @@ const mailingsRoute = createRoute({
 const newMailingRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/mailings/new",
+  validateSearch: z.object({ segmentId: z.uuid().optional().catch(undefined) }),
   component: function NewMailingRoute() {
-    return <MailingEditor step="content" onStep={() => undefined} />;
+    const { segmentId } = newMailingRoute.useSearch();
+    return (
+      <MailingEditor key={segmentId} initialSegmentId={segmentId} step="content" onStep={() => undefined} />
+    );
   },
 });
 

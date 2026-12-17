@@ -110,6 +110,38 @@ const writes = (calls: ApiCall[]) =>
   calls.filter((call) => call.method === "POST" || call.method === "PATCH");
 
 describe("MailingEditor", () => {
+  it("can clear an unavailable segment without losing the new message", async () => {
+    const calls = stubApi(routes());
+    renderWithApp(<MailingEditor initialSegmentId={VOLUNTEERS} step="content" onStep={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Subject"), "News");
+    expect(await screen.findByText(/This segment is unavailable/)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByLabelText("Subject")).toHaveValue("News");
+    expect(screen.getByRole("button", { name: /Next/ })).toBeEnabled();
+    expect(writes(calls)).toEqual([]);
+  });
+
+  it("shows a saved segment outside the first page of choices", async () => {
+    stubApi(
+      routes({
+        "GET /segments": () => ({ items: [{ id: EMPTY, name: "Nobody", memberCount: 0 }], total: 250 }),
+        [`GET /segments/${VOLUNTEERS}`]: () => ({ id: VOLUNTEERS, name: "Volunteers", memberCount: 6 }),
+      }),
+    );
+    renderWithApp(
+      <MailingEditor
+        mailing={draft({ audience: { kind: "segment", segmentId: VOLUNTEERS } })}
+        step="audience"
+        onStep={vi.fn()}
+      />,
+    );
+    const picker = await screen.findByRole("combobox", { name: "Segment" });
+    await waitFor(() => expect(picker).toHaveTextContent("Volunteers"));
+    expect(await screen.findByText("5 recipients")).toBeVisible();
+  });
+
   it("names what is missing before a new draft is created", async () => {
     const calls = stubApi(routes());
     renderWithApp(<MailingEditor step="content" onStep={vi.fn()} />);

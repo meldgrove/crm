@@ -1,5 +1,6 @@
 import { createRoute } from "@hono/zod-openapi";
 import {
+  contactSegmentsSchema,
   segmentCreateSchema,
   segmentDetailSchema,
   segmentListQuerySchema,
@@ -19,6 +20,7 @@ import { authenticated, conflictResponse, createRouter, errors, json, jsonBody }
 import { ctx } from "../../http/context";
 import {
   addSegmentMembers,
+  contactSegments,
   createSegment,
   deleteSegment,
   getSegment,
@@ -34,6 +36,21 @@ import {
 /** REST routes of the segments module, mounted under /api/v1. */
 const router = createRouter();
 const tags = ["Segments"];
+
+router.openapi(
+  createRoute({
+    method: "get",
+    path: "/contacts/{id}/segments",
+    tags,
+    summary: "Segments that include a contact",
+    description:
+      "Requires contacts:read and segments:read. Lists readable static and dynamic segments by name. If a filter can't be evaluated, its segment is omitted and incomplete is true.",
+    security: authenticated,
+    request: { params: idParamSchema },
+    responses: { 200: json(contactSegmentsSchema), ...errors },
+  }),
+  async (c) => c.json(await contactSegments(ctx(c), c.req.valid("param").id), 200),
+);
 
 router.openapi(
   createRoute({
