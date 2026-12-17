@@ -11,6 +11,7 @@ import {
   users,
 } from "../../db/schema";
 import { updateUser } from "./service";
+import { auth } from "../../auth/auth";
 import { logger } from "../../logger";
 import {
   contextFor,
@@ -185,6 +186,29 @@ describe("users and invitations", () => {
     const member = await createUser({ password: PASSWORD });
     const refused = await request("POST", `/api/v1/users/${member.id}/invitation`, { cookie });
     expect(refused.status).toBe(409);
+  });
+
+  it("closes the invitation once the person has a password", async () => {
+    const { cookie } = await admin();
+    const invited = await request("POST", "/api/v1/users", {
+      cookie,
+      body: { name: "Ada", email: "ada@example.org", role: "member" },
+    });
+    const path = `/api/v1/invitations/${tokenFrom(invited.body.invitationUrl)}`;
+    expect((await request("GET", path)).status).toBe(200);
+
+    // They used "Forgot your password?" instead of the link.
+    const context = await auth().$context;
+    await context.internalAdapter.createAccount({
+      accountId: invited.body.user.id,
+      userId: invited.body.user.id,
+      providerId: "credential",
+      password: await context.password.hash(PASSWORD),
+    });
+    expect((await request("GET", path)).status).toBe(404);
+    const other = { password: "somebody-elses-password" };
+    expect((await request("POST", `${path}/accept`, { body: other })).status).toBe(404);
+    expect((await signIn("ada@example.org", PASSWORD)).length).toBeGreaterThan(0);
   });
 
   it("refuses duplicate email addresses and inactive or archived teams", async () => {

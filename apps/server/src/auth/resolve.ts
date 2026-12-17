@@ -157,8 +157,7 @@ export async function resolvePrincipal(
   const disableRefresh = (await activePolicy(db))?.policy.mode !== "migration";
   const session = await auth().api.getSession({ headers, query: { disableRefresh } });
   if (!session) return null;
-  // The session cookie cache can outlive a revoked session by up to a minute;
-  // checking the row makes revocation and deactivation immediate.
+  // The row holds the staff policy the session was started under.
   const [live] = await db
     .select({
       staffRevision: sessions.staffRevision,

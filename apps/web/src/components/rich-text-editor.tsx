@@ -590,10 +590,3 @@ export function RichTextEditor(props: RichTextEditorProps) {
     </div>
   );
 }
-
-/** Shows stored rich text. Only for HTML the server sanitized (templates, notes, descriptions). */
-export function RichTextView(props: { html: string; className?: string }) {
-  return (
-    <div className={cn(richTextClass, props.className)} dangerouslySetInnerHTML={{ __html: props.html }} />
-  );
-}
