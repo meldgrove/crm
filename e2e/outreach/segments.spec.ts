@@ -1,9 +1,53 @@
 import { ADMIN_STATE } from "../support/accounts";
 import { uniqueEmail } from "../support/mailpit";
-import { api, createContact, unique } from "./api";
+import { api, createContact, createStaticSegment, unique } from "./api";
 import { expect, test } from "./fixtures";
 
 test.use({ storageState: ADMIN_STATE });
+
+test("a contact joins a segment and the segment becomes a mailing audience", async ({ page }) => {
+  const suffix = unique();
+  const contact = await createContact(page, {
+    firstName: "Ada",
+    lastName: `Example${suffix}`,
+    email: uniqueEmail("member"),
+  });
+  const segment = await createStaticSegment(page, `Volunteers ${suffix}`, []);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/contacts/${contact.id}`);
+  await page.getByRole("button", { name: "Add to segment" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Segment", { exact: true }).click();
+  await page.keyboard.type(suffix);
+  await page.getByRole("option", { name: segment.name }).click();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("link", { name: segment.name }).click();
+  await expect(page.getByText(/^1 contact you can read, counted/)).toBeVisible();
+  await expect(page.getByText("1 contact you can read", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "New mailing", exact: true }).click();
+  await expect(page.getByText(segment.name, { exact: true })).toBeVisible();
+  await page.getByLabel("Name", { exact: true }).fill(`News ${suffix}`);
+  await page.getByLabel("Subject").fill("Volunteer news");
+  await page.getByRole("textbox", { name: "Message" }).fill("Hello volunteers");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("radio", { name: /^Segment/ })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Segment" })).toContainText(segment.name);
+  await expect(page.getByRole("region", { name: "Recipients" })).toContainText(contact.email!);
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "Segment" })).toContainText(segment.name);
+
+  await page.goto(`/contacts/${contact.id}`);
+  await page.getByRole("button", { name: `Remove contact from “${segment.name}”` }).click();
+  await expect(page.getByRole("link", { name: segment.name })).toHaveCount(0);
+  await page.goto(`/segments/${segment.id}`);
+  await expect(page.getByText("No contacts yet")).toBeVisible();
+  // The draft keeps the segment ID, so a change in membership changes its audience.
+  await page.getByRole("link", { name: `News ${suffix}` }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("region", { name: "Recipients" })).toContainText(
+    "Nobody would receive this mailing yet.",
+  );
+});
 
 test("a dynamic segment counts matching contacts live and can be copied as a static one", async ({
   page,

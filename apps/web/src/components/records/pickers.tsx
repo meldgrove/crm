@@ -53,7 +53,7 @@ type ComboboxProps = {
 type Item = { id: string; label: string; detail?: string | null; icon?: LucideIcon };
 
 /** A button that opens a searchable list; the search runs on the server. */
-function SearchCombobox(
+export function SearchCombobox(
   props: ComboboxProps & {
     query: string;
     onQueryChange: (query: string) => void;

@@ -18,6 +18,7 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { useUnsavedChanges } from "@/lib/unsaved";
+import { useSegment } from "@/modules/segments/api";
 import { cn } from "@meldgrove/ui/utils";
 import { mailingKeys, useAudiencePreview, useCreateMailing, useDeleteMailing, useUpdateMailing } from "./api";
 import { audienceFromDraft, countedAudience, draftFromAudience, type AudienceDraft } from "./audience-draft";
@@ -49,11 +50,13 @@ function contentFrom(mailing: Mailing | undefined): ContentDraft {
  */
 type Draft = { base: Mailing | undefined; content: ContentDraft; audience: AudienceDraft };
 
-function draftOf(mailing: Mailing | undefined): Draft {
+function draftOf(mailing: Mailing | undefined, segmentId?: string): Draft {
   return {
     base: mailing,
     content: contentFrom(mailing),
-    audience: draftFromAudience(mailing?.audience ?? null),
+    audience: draftFromAudience(
+      mailing ? mailing.audience : segmentId ? { kind: "segment", segmentId } : null,
+    ),
   };
 }
 
@@ -136,6 +139,7 @@ function StepNav(props: {
  */
 export function MailingEditor(props: {
   mailing?: Mailing;
+  initialSegmentId?: string;
   step: MailingStep;
   onStep: (step: MailingStep) => void;
 }) {
@@ -148,9 +152,12 @@ export function MailingEditor(props: {
   const queryClient = useQueryClient();
   const catalog = useFieldCatalog("contact");
   const fields = useMemo(() => catalog.data?.fields ?? [], [catalog.data]);
-  const [draft, setDraft] = useState(() => draftOf(mailing));
+  const [draft, setDraft] = useState(() => draftOf(mailing, props.initialSegmentId));
   const [rejected, setRejected] = useState(false);
   const { base, content, audience } = draft;
+  const segmentId = base ? null : audience.segmentId;
+  const segment = useSegment(segmentId);
+  const segmentUnavailable = segment.isError || !!segment.data?.filterProblem;
   const [errors, setErrors] = useState<FieldErrors>({});
   const [audienceError, setAudienceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -177,7 +184,8 @@ export function MailingEditor(props: {
   const patch = contentPatch(content, base);
   const contentChanged = Object.keys(patch).length > 0;
   if (audienceChanged && apiAudience) patch.audience = apiAudience;
-  const edited = contentChanged || audienceChanged;
+  // A segment supplied by the link is a starting value, not an unsaved edit.
+  const edited = contentChanged || (!!base && audienceChanged);
 
   useUnsavedChanges(edited);
 
@@ -229,7 +237,11 @@ export function MailingEditor(props: {
     }
     try {
       if (!base) {
-        const created = await create.mutateAsync({ ...content, name: content.name.trim() });
+        const created = await create.mutateAsync({
+          ...content,
+          name: content.name.trim(),
+          ...(apiAudience ? { audience: apiAudience } : {}),
+        });
         toast.success(t("draftCreated"));
         void navigate({
           to: "/mailings/$id",
@@ -341,6 +353,23 @@ export function MailingEditor(props: {
         }
       />
       <StepNav step={step} reachable={reachable} onStep={props.onStep} />
+      {segmentId ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">{t("audience")}</span>
+          <span className="min-w-0 break-words">
+            {segmentUnavailable ? t("segmentUnavailable") : (segment.data?.name ?? tc("loading"))}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => setDraft((current) => ({ ...current, audience: draftFromAudience(null) }))}
+          >
+            {tc("remove")}
+          </Button>
+        </div>
+      ) : null}
       <h2 className="sr-only">
         {t(`step_${step}`)} ({t("stepOf", { number: MAILING_STEPS.indexOf(step) + 1 })})
       </h2>
@@ -411,7 +440,11 @@ export function MailingEditor(props: {
             </Button>
           ) : null}
           {step !== "review" ? (
-            <Button type="button" disabled={busy || conflict} onClick={() => void next()}>
+            <Button
+              type="button"
+              disabled={busy || conflict || (!!segmentId && (segmentUnavailable || segment.isPending))}
+              onClick={() => void next()}
+            >
               {busy ? <Spinner /> : null}
               {t("next")}
               <ChevronRight />

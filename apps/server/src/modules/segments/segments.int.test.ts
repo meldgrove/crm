@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { FilterState } from "@crm/shared/filters";
 import { getDb } from "../../db/client";
-import { customFieldDefinitions, mailings, objectGrants, segments } from "../../db/schema";
+import {
+  contactOrganizations,
+  customFieldDefinitions,
+  mailings,
+  objectGrants,
+  organizations,
+  segments,
+} from "../../db/schema";
 import {
   contextFor,
   createApiKey,
@@ -15,6 +22,7 @@ import {
 import { insertContact } from "../../email/test-support";
 import {
   addSegmentMembers,
+  contactSegments,
   createSegment,
   deleteSegment,
   getSegment,
@@ -40,6 +48,93 @@ const memberNames = async (principal: Parameters<typeof contextFor>[0], id: stri
 
 describe("segments", () => {
   beforeEach(resetDatabase);
+
+  it("shows a contact's current memberships only where both records are readable", async () => {
+    const member = await createUser();
+    const ctx = contextFor(member);
+    const admin = contextFor(await createUser({ role: "admin" }));
+    const contact = await insertContact({ ownerId: member.id, addressCity: "Springfield" });
+    const hidden = await insertContact();
+    const contactIds = [contact.id, hidden.id];
+    const shared = await createSegment(admin, { name: "Volunteers", type: "static", contactIds });
+    await getDb().insert(objectGrants).values({
+      entityType: "segment",
+      entityId: shared.id,
+      principalType: "user",
+      principalId: member.id,
+      level: "read",
+    });
+    await createSegment(admin, { name: "Private", type: "static", contactIds });
+    await createSegment(ctx, { name: "Empty", type: "static" });
+    const removed = await createSegment(ctx, { name: "Old", type: "static", contactIds });
+    await deleteSegment(ctx, removed.id);
+    const local = await createSegment(ctx, {
+      name: "Local",
+      type: "dynamic",
+      filters: rule("addressCity", "equals", "springfield"),
+    });
+    const volunteers = { id: shared.id, name: shared.name, type: "static", access: "read" };
+    expect(await contactSegments(ctx, contact.id)).toEqual({
+      items: [{ id: local.id, name: local.name, type: "dynamic", access: "manage" }, volunteers],
+      incomplete: false,
+    });
+    const writable = await listSegments(ctx, { ...page, type: "static", minAccess: "write" });
+    expect(writable.total).toBe(1);
+    expect(writable.items[0]?.name).toBe("Empty");
+    await expect(contactSegments(ctx, hidden.id)).rejects.toMatchObject({ status: 404 });
+    await updateSegment(ctx, local.id, { filters: rule("addressCity", "equals", "Elsewhere") });
+    expect(await contactSegments(ctx, contact.id)).toEqual({ items: [volunteers], incomplete: false });
+    await removeSegmentMembers(admin, shared.id, { contactIds });
+    expect((await contactSegments(ctx, contact.id)).items).toEqual([]);
+  });
+
+  it("checks all batches of dynamic memberships using the caller's access to linked records", async () => {
+    const member = await createUser();
+    const contact = await insertContact({ ownerId: member.id });
+    const db = getDb();
+    const [organization] = await db.insert(organizations).values({ name: "Garden club" }).returning();
+    await db.insert(contactOrganizations).values({ contactId: contact.id, organizationId: organization!.id });
+    await db.insert(segments).values(
+      Array.from({ length: 25 }, (_, index) => ({
+        name: `Group ${index}`,
+        type: "dynamic" as const,
+        ownerId: member.id,
+        filters:
+          index % 2 === 0
+            ? rule("organizationId", "is_not_empty")
+            : { connector: "and" as const, groups: [] },
+      })),
+    );
+    const mine = await contactSegments(contextFor(member), contact.id);
+    expect(mine.items).toHaveLength(12);
+    expect(mine.incomplete).toBe(false);
+    const admin = contextFor(await createUser({ role: "admin" }));
+    expect((await contactSegments(admin, contact.id)).items).toHaveLength(25);
+  });
+
+  it("requires both read scopes for membership lookups in either direction", async () => {
+    const contact = await insertContact({ email: "reader@example.org" });
+    const segment = await createSegment(contextFor(await createUser({ role: "admin" })), {
+      name: "Readers",
+      type: "static",
+      contactIds: [contact.id],
+    });
+    const memberships = `/api/v1/contacts/${contact.id}/segments`;
+    const members = `/api/v1/segments/${segment.id}/members`;
+    for (const scope of ["contacts:read", "segments:read"] as const) {
+      const { token } = await createApiKey({ role: "admin", scopes: [scope] });
+      expect((await request("GET", memberships, { token })).status).toBe(403);
+      expect((await request("GET", members, { token })).status).toBe(403);
+    }
+    const { token } = await createApiKey({ role: "admin", scopes: ["contacts:read", "segments:read"] });
+    expect((await request("GET", memberships, { token })).body).toMatchObject({
+      items: [{ id: segment.id, name: "Readers" }],
+      incomplete: false,
+    });
+    expect((await request("GET", members, { token })).body.items).toMatchObject([
+      { id: contact.id, email: contact.email },
+    ]);
+  });
 
   it("keeps static members, limited to contacts the principal can read", async () => {
     const owner = await createUser();
@@ -274,7 +369,7 @@ describe("segments", () => {
     await getDb()
       .insert(customFieldDefinitions)
       .values(field as typeof customFieldDefinitions.$inferInsert);
-    await insertContact({ customFields: { level: 7 }, ownerId: member.id });
+    const contact = await insertContact({ customFields: { level: 7 }, ownerId: member.id });
     const ctx = contextFor(member);
     await createSegment(ctx, { name: "High", type: "dynamic", filters: rule("custom.level", "gt", 5) });
     await createSegment(ctx, { name: "Low", type: "dynamic", filters: rule("firstName", "equals", "Ada") });
@@ -285,6 +380,10 @@ describe("segments", () => {
       { name: "High", memberCount: 0, countedAt: null },
       { name: "Low", memberCount: 1, countedAt: expect.any(String) },
     ]);
+    expect(await contactSegments(ctx, contact.id)).toMatchObject({
+      items: [{ name: "Low" }],
+      incomplete: true,
+    });
   });
 
   it("snapshots a dynamic segment into a static one", async () => {

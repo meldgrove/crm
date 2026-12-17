@@ -39,6 +39,16 @@ export const segmentSchema = z
   .meta({ id: "Segment" });
 export type Segment = z.infer<typeof segmentSchema>;
 
+/** Memberships on a contact, without counting or disclosing the other members. */
+export const contactSegmentsSchema = z
+  .object({
+    items: z.array(segmentSchema.pick({ id: true, name: true, type: true, access: true })),
+    /** Some readable dynamic segments have unusable conditions. */
+    incomplete: z.boolean(),
+  })
+  .meta({ id: "ContactSegments" });
+export type ContactSegments = z.infer<typeof contactSegmentsSchema>;
+
 export const segmentDetailSchema = segmentSchema
   .extend({
     /**
@@ -82,6 +92,7 @@ export const segmentListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
   q: z.string().trim().max(200).optional(),
   type: z.enum(SEGMENT_TYPES).optional(),
+  minAccess: z.enum(ACCESS_LEVELS).optional(),
 });
 export type SegmentListQuery = z.infer<typeof segmentListQuerySchema>;
 

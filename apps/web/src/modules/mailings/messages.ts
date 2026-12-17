@@ -70,7 +70,7 @@ export const mailingMessages = defineMessages({
     kindHint_segment: "Everyone in a segment when the mailing is sent.",
     kindHint_filter: "Contacts that match conditions when the mailing is sent.",
     contacts: "Contacts",
-    chooseSegment: "Choose a segment",
+    segmentUnavailable: "This segment is unavailable. Remove it to choose another audience in the next step.",
     segmentOption: "{name} ({count})",
     noSegments: "No segments yet.",
     recipients: "Recipients",
@@ -249,7 +249,8 @@ export const mailingMessages = defineMessages({
     kindHint_segment: "Alle im Segment zum Zeitpunkt des Versands.",
     kindHint_filter: "Kontakte, die beim Versand die Bedingungen erfüllen.",
     contacts: "Kontakte",
-    chooseSegment: "Segment auswählen",
+    segmentUnavailable:
+      "Dieses Segment ist nicht verfügbar. Entferne es, um im nächsten Schritt andere Empfänger zu wählen.",
     segmentOption: "{name} ({count})",
     noSegments: "Noch keine Segmente.",
     recipients: "Empfänger",

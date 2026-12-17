@@ -4,7 +4,7 @@ import { readableContact } from "../../access/contacts";
 import type { Principal } from "../../auth/principal";
 import type { DbOrTx } from "../../db/client";
 import { contacts, segmentMembers, segments } from "../../db/schema";
-import { filterCondition } from "../../records/listing";
+import { filterCondition, loadFilterCompiler } from "../../records/listing";
 import { AppError, fieldError, notFound } from "../../http/errors";
 
 /**
@@ -104,6 +104,43 @@ export async function countAllMembers(
       .where(and(sql`${contacts.deletedAt} is null`, condition)),
   );
   return Number(row?.count ?? 0);
+}
+
+/** Evaluate many saved filters against one contact in a single row per batch. */
+export async function matchingDynamicSegments(
+  ctx: EvaluationContext,
+  contactId: string,
+  rows: Pick<SegmentRow, "id" | "filters">[],
+) {
+  const matches = new Set<string>();
+  let incomplete = false;
+  if (!rows.length) return { matches, incomplete };
+  const compile = await loadFilterCompiler(ctx, "contact");
+  const where = and(eq(contacts.id, contactId), readableContact(ctx.principal));
+
+  async function check(batch: typeof rows): Promise<void> {
+    try {
+      const checks = Object.fromEntries(
+        batch.map(({ id, filters }) => [id, compile(filters ?? EMPTY_FILTER) ?? sql`true`]),
+      );
+      const [result] = await evaluating(() => ctx.db.select(checks).from(contacts).where(where));
+      for (const { id } of batch) if (result?.[id]) matches.add(id);
+    } catch (error) {
+      if (!(error instanceof AppError && error.status === 422)) throw error;
+      // Isolate a broken condition so it doesn't hide valid memberships.
+      if (batch.length === 1) {
+        incomplete = true;
+        return;
+      }
+      const middle = Math.floor(batch.length / 2);
+      await check(batch.slice(0, middle));
+      await check(batch.slice(middle));
+    }
+  }
+
+  const batchSize = 20;
+  for (let i = 0; i < rows.length; i += batchSize) await check(rows.slice(i, i + batchSize));
+  return { matches, incomplete };
 }
 
 /** Dynamic segments counted at the same time: a list stays fast and leaves connections to others. */

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Pencil, Share2, Trash2, TriangleAlert, UserMinus, Users } from "lucide-react";
+import { Copy, Mail, Pencil, Share2, Trash2, TriangleAlert, UserMinus, Users } from "lucide-react";
 import { toast } from "sonner";
 import type { SegmentDetail } from "@crm/shared/api/segments";
 import { EMPTY_FILTER, type FilterState } from "@crm/shared/filters";
@@ -275,14 +275,15 @@ function MembersCard(props: {
   const ids = useId();
   const page = props.search.page ?? 1;
   const members = useSegmentMembers(segment.id, { q: props.search.q, page, pageSize: PAGE_SIZE });
-  const change = useChangeMembers(segment.id);
+  const change = useChangeMembers();
   const editable = segment.type === "static" && props.canWrite;
 
   const add = async (ref: Ref | null) => {
     if (!ref) return;
     try {
-      const result = await change.mutateAsync({ change: "add", contactIds: [ref.id] });
+      const result = await change.mutateAsync({ segmentId: segment.id, change: "add", contactIds: [ref.id] });
       if (result.changed > 0) toast.success(t("memberAdded", { name: ref.label }));
+      else if (result.skipped.length) toast.warning(t("contactUnavailable"));
       else toast.info(t("alreadyMember", { name: ref.label }));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -290,8 +291,9 @@ function MembersCard(props: {
   };
   const remove = async (id: string, name: string) => {
     try {
-      await change.mutateAsync({ change: "remove", contactIds: [id] });
-      toast.success(t("memberRemoved", { name }));
+      const result = await change.mutateAsync({ segmentId: segment.id, change: "remove", contactIds: [id] });
+      if (result.skipped.length) toast.warning(t("contactUnavailable"));
+      else toast.success(t("memberRemoved", { name }));
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -488,6 +490,14 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
         }
         actions={
           <>
+            {isMember && !data.filterProblem ? (
+              <Button size="sm" asChild>
+                <Link to="/mailings/new" search={{ segmentId: data.id }}>
+                  <Mail />
+                  {t("newMailing")}
+                </Link>
+              </Button>
+            ) : null}
             {canWrite ? (
               <Button variant="outline" size="sm" onClick={() => setDialog("edit")}>
                 <Pencil />
