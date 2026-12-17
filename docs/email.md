@@ -380,7 +380,8 @@ Entries use a fingerprint of the lowercase address, so an opt-out outlives
 the contact. A contact's email status shows the strongest suppression across
 its primary and additional addresses. A manual suppression appears as
 `unsubscribed`. Removing one suppression leaves the others in effect. The
-status returns to `active` when no address is suppressed.
+status returns to `active` when no address is suppressed. A new status is a
+change of the contact, with a history entry and a `contact.updated` webhook.
 
 Changes to the list that affect the contact's status appear on its timeline.
 Editing addresses, merging contacts or restoring a deleted contact also

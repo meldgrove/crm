@@ -16,6 +16,7 @@ import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
 import type { DbOrTx } from "../../db/client";
 import { emailStatusFor } from "../../email/suppression";
+import { contactIdsOf, dealWriter } from "../deals/service";
 import {
   assertEmailsFree,
   contactName,
@@ -91,6 +92,7 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
 /**
  * The checks of the link endpoints for the organization and deal links that
  * move to the target (links the target already has stay with the source).
+ * Returns the deals, locked: they change with the merge.
  */
 async function assertLinksMovable(tx: DbOrTx, ctx: ServiceContext, sourceId: string, targetId: string) {
   const [organizationLink] = await tx
@@ -113,11 +115,13 @@ async function assertLinksMovable(tx: DbOrTx, ctx: ServiceContext, sourceId: str
         sql`${dealContacts.dealId} not in (select deal_id from deal_contacts where contact_id = ${targetId}::uuid)`,
       ),
     )
-    .orderBy(deals.id);
-  if (!moving.length) return;
+    .orderBy(deals.id)
+    .for("update", { of: deals });
+  if (!moving.length) return moving;
   requireScope(ctx, "deals:write");
   await assertFieldsWritable(tx, ctx.principal, "deal", ["contactIds"]);
   for (const deal of moving) await requireAccessOnRow(ctx, tx, "deal", deal, "write");
+  return moving;
 }
 
 /**
@@ -203,7 +207,7 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
     const changes = { ...diff(target, values), ...custom.changes };
     values.customFields = custom.values;
     await assertFieldsWritable(tx, ctx.principal, "contact", Object.keys(changes));
-    await assertLinksMovable(tx, ctx, source.id, target.id);
+    const movingDeals = await assertLinksMovable(tx, ctx, source.id, target.id);
     // Saving a follow-up locks its contact (locked above), but does not bump the version.
     const actions = await tx
       .select({ entityId: followUps.entityId })
@@ -220,12 +224,20 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       values.emailStatusChangedAt = new Date();
       changes.emailStatus = [target.emailStatus, status];
     }
+    const linkedBefore = new Map<string, string[]>();
+    for (const deal of movingDeals) linkedBefore.set(deal.id, await contactIdsOf(tx, deal.id));
     await moveRelations(tx, source.id, target.id);
     const updated = await changeRecord(tx, ctx, contactWriter, target, {
       values,
       changes: { ...changes, mergedFrom: source.id },
       as: { action: "merge", topic: "contact.merged", data: { mergedContactId: source.id } },
     });
+    for (const deal of movingDeals) {
+      const before = linkedBefore.get(deal.id)!;
+      await changeRecord(tx, ctx, dealWriter, deal, {
+        changes: { contactIds: [before, before.map((id) => (id === source.id ? target.id : id))] },
+      });
+    }
     await addActivity(tx, {
       entityType: "contact",
       entityId: target.id,

@@ -684,7 +684,8 @@ export function bulkDeals(ctx: ServiceContext, input: BulkAction): Promise<BulkR
 
 // ── Contacts ─────────────────────────────────────────────────────────────
 
-async function contactIdsOf(db: DbOrTx, dealId: string): Promise<string[]> {
+/** The contacts of a deal, in the order they were linked. */
+export async function contactIdsOf(db: DbOrTx, dealId: string): Promise<string[]> {
   const rows = await db
     .select({ contactId: dealContacts.contactId })
     .from(dealContacts)
