@@ -46,7 +46,7 @@ import { checkAudience, previewAudience } from "./audience";
 import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
-import { accountForRetry, checkContent, launchMailing } from "./start";
+import { accountForRetry, checkContent, launchMailing, senderFor } from "./start";
 import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
@@ -452,6 +452,8 @@ export async function sendMailing(
     }
     checkContent(row);
     if (!row.audience) throw fieldError("audience", "Choose who receives the mailing");
+    // Checked again at the start; better refused now than when it is due.
+    await senderFor(tx, ctx, row);
     const preview = await previewAudience(tx, ctx, row.audience);
     if (preview.recipients === 0) throw fieldError("audience", "The audience has no recipients");
     const actor = actorOf(ctx.principal);
@@ -574,7 +576,7 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
       .where(and(eq(mailingRecipients.mailingId, id), eq(mailingRecipients.status, "failed")))
       .returning({ id: mailingRecipients.id, email: mailingRecipients.email });
     if (requeued.length === 0) return { requeued: 0 };
-    const accountId = await accountForRetry(tx, row);
+    const accountId = await accountForRetry(tx, ctx, row);
     await tx
       .update(mailings)
       .set({

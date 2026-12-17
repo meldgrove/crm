@@ -10,6 +10,7 @@ import { actorOf } from "../../auth/principal";
 import { conflict, fieldError } from "../../http/errors";
 import { senderMergeData, validateMergeFields } from "../../email/merge";
 import { accountSender, canSend, resolveSender, type Sender } from "../../email/transport";
+import { maySendFrom } from "../email-accounts/service";
 import { resolveRecipients, suppressionsOf } from "./audience";
 import { completeIfDone, enqueueDelivery, senderOf } from "./delivery";
 import type { MailingRow } from "./dto";
@@ -88,8 +89,20 @@ export type LaunchOptions = {
   requireRecipients?: boolean;
 };
 
+/**
+ * The default account, for a mailing nobody chose one for. Managers may file a
+ * mailing under any team, but that must not let them send as a team whose
+ * account they can't choose either.
+ */
+function checkDefault(ctx: ServiceContext, sender: Sender): Sender {
+  if (sender.account && !maySendFrom(ctx, sender.account)) {
+    throw fieldError("accountId", "You can't send from this team's default account. Choose another one.");
+  }
+  return sender;
+}
+
 /** The account a mailing goes out through: its own (must be active), else the team's or the organization's default. */
-async function senderFor(db: DbOrTx, mailing: MailingRow): Promise<Sender> {
+export async function senderFor(db: DbOrTx, ctx: ServiceContext, mailing: MailingRow): Promise<Sender> {
   if (mailing.accountId) {
     const [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, mailing.accountId));
     if (!account?.isActive)
@@ -98,19 +111,27 @@ async function senderFor(db: DbOrTx, mailing: MailingRow): Promise<Sender> {
   }
   const sender = await resolveSender(db, mailing.teamId, null);
   if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
-  return sender;
+  return checkDefault(ctx, sender);
 }
 
 /**
  * The account to send to failed recipients again: the mailing's own. Only
  * when nobody chose it, the default of today replaces one that is off or gone.
  */
-export async function accountForRetry(db: DbOrTx, mailing: MailingRow): Promise<string | null> {
+export async function accountForRetry(
+  db: DbOrTx,
+  ctx: ServiceContext,
+  mailing: MailingRow,
+): Promise<string | null> {
   const found = await senderOf(db, mailing);
-  if ("sender" in found) return found.sender.account?.id ?? null;
+  if ("sender" in found) {
+    // Another account than at the start: that one was deleted, and today's default stepped in.
+    const replaced = (found.sender.account?.id ?? null) !== mailing.accountId;
+    return (replaced ? checkDefault(ctx, found.sender) : found.sender).account?.id ?? null;
+  }
   if (mailing.accountChosen === false) {
     const sender = await resolveSender(db, mailing.teamId, null);
-    if (canSend(sender)) return sender.account?.id ?? null;
+    if (canSend(sender)) return checkDefault(ctx, sender).account?.id ?? null;
   }
   throw conflict(`${found.problem}. Nothing was sent.`);
 }
@@ -157,7 +178,7 @@ export async function launchMailing(
   if (!mailing.audience) throw fieldError("audience", "Choose who receives the mailing");
   const recipients = await resolveRecipients(db, ctx, mailing.audience);
   checkContent(mailing);
-  const sender = await senderFor(db, mailing);
+  const sender = await senderFor(db, ctx, mailing);
   const person = await senderPerson(db, ctx, mailing);
   const senderData = await senderMergeData(db, person);
   const suppressed = await suppressionsOf(
