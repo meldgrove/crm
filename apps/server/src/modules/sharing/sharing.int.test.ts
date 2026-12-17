@@ -1,8 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { auditLog, contacts, organizations, teams, users } from "../../db/schema";
-import { createApiKey, createTeam, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { auditLog, contacts, objectGrants, organizations, teams, users } from "../../db/schema";
+import type { SharingInput } from "@crm/shared/api/sharing";
+import {
+  contextFor,
+  createApiKey,
+  createTeam,
+  createUser,
+  request,
+  resetDatabase,
+  signIn,
+} from "../../test/helpers";
+import { replaceSharing } from "./service";
 
 const PASSWORD = "long-enough-password";
 
@@ -134,6 +144,30 @@ describe("sharing", () => {
     });
     const again = await request("GET", `/api/v1/sharing/organization/${mine!.id}`, { cookie: owner.cookie });
     expect(again.body.grants).toMatchObject([{ level: "write" }]);
+  });
+
+  it("doesn't bring back a grant that another change removes at the same time", async () => {
+    const owner = await session();
+    const colleague = await session();
+    const [contact] = await getDb()
+      .insert(contacts)
+      .values({ firstName: "Shared", ownerId: owner.user.id })
+      .returning();
+    const grant = { principalType: "user" as const, principalId: colleague.user.id, level: "read" as const };
+    const change = (grants: SharingInput["grants"]) =>
+      replaceSharing(contextFor(owner.user), "contact", contact!.id, { grants });
+    await change([grant]);
+
+    // The first change has written its grants but not committed when the second starts.
+    let second: Promise<unknown> | undefined;
+    await getDb().transaction(async (tx) => {
+      const ctx = { ...contextFor(owner.user), db: tx as unknown as ReturnType<typeof getDb> };
+      await replaceSharing(ctx, "contact", contact!.id, { grants: [{ ...grant, level: "write" }] });
+      second = change([]);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await second;
+    expect(await getDb().select().from(objectGrants)).toEqual([]);
   });
 
   it("lists principals to share with", async () => {

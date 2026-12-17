@@ -1,4 +1,4 @@
-import { CLIENT_IP_HEADER } from "../http/client-ip";
+import { auditIp, CLIENT_IP_HEADER } from "../http/client-ip";
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { eq, sql } from "drizzle-orm";
@@ -21,13 +21,6 @@ export type SecurityEvent = {
   ipAddress?: string | null;
   userAgent?: string | null;
 };
-
-const IP_PATTERN = /^[0-9a-f.:]+$/i;
-
-/** A value for the `inet` column, or null. */
-export function auditIp(value: string | null | undefined): string | null {
-  return value && value.length <= 64 && IP_PATTERN.test(value) ? value : null;
-}
 
 /** Client IP and user agent of an authentication request (the app passes the IP it trusts in a header). */
 export function requestMeta(headers: Headers | null | undefined): {

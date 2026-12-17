@@ -44,4 +44,20 @@ describe("normalizeFieldValue", () => {
       value: "ada@example.org",
     });
   });
+
+  // Any member and any API key with a write scope can send such a value.
+  it("refuses a very long email address without blocking the server", () => {
+    const start = performance.now();
+    expect(normalizeFieldValue(field({ type: "email" }), `a@${".".repeat(200_000)}@`).ok).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("limits the length of a URL as it is stored", () => {
+    const url = field({ type: "url" });
+    const longest = `https://example.org/${"a".repeat(1980)}`;
+    expect(normalizeFieldValue(url, longest)).toEqual({ ok: true, value: longest });
+    expect(normalizeFieldValue(url, `${longest}a`).ok).toBe(false);
+    // Encoded, each of these takes six characters.
+    expect(normalizeFieldValue(url, `https://example.org/${"ü".repeat(500)}`).ok).toBe(false);
+  });
 });

@@ -18,6 +18,7 @@ import { audit } from "../../core/audit";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { randomToken, sha256 } from "../../core/crypto";
 import { getSettings } from "../../core/settings";
+import { forgetTrustedBrowsers } from "../../auth/trusted-browsers";
 import { conflict, fieldError, forbidden, notFound, validationError } from "../../http/errors";
 import { queueMessage } from "../../email/outbox";
 import { renderSystemMail } from "../../email/system-mail";
@@ -497,8 +498,9 @@ export async function updateUser(ctx: ServiceContext, id: string, input: UpdateU
       });
     }
     if (user.isActive && !nextActive) {
-      // Reactivation must never bring back a session, grant or invitation.
+      // Reactivation must never bring back a session, grant, trusted browser or invitation.
       const sessionsRevoked = await revokeStaffAccess(tx, id);
+      await forgetTrustedBrowsers(tx, id);
       await tx
         .update(invitations)
         .set({ revokedAt: new Date() })
@@ -554,6 +556,7 @@ export async function revokeUserSessions(ctx: ServiceContext, id: string): Promi
   requireAdmin(ctx);
   return ctx.db.transaction(async (tx) => {
     await requireManagedAccount(tx, ctx, id);
+    await forgetTrustedBrowsers(tx, id);
     const ended = await tx
       .delete(sessions)
       .where(eq(sessions.userId, id))
@@ -584,6 +587,7 @@ export async function resetTwoFactor(ctx: ServiceContext, id: string): Promise<U
     const user = await requireManagedAccount(tx, ctx, id);
     if (!user.twoFactorEnabled) throw conflict("This person doesn't use two-factor authentication");
     await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
+    await forgetTrustedBrowsers(tx, id);
     await tx.update(users).set({ twoFactorEnabled: false, updatedAt: new Date() }).where(eq(users.id, id));
     const ended = await tx.delete(sessions).where(eq(sessions.userId, id)).returning({ id: sessions.id });
     await audit(tx, ctx, {

@@ -3,6 +3,7 @@ import type { AcceptInvitation, InvitationInfo } from "@crm/shared/api/users";
 import type { Db, DbOrTx } from "../../db/client";
 import { accounts, invitations, users } from "../../db/schema";
 import { auth } from "../../auth/auth";
+import { hasPasswordAccount } from "../../auth/resolve";
 import { recordSecurityEvent } from "../../auth/security-events";
 import { sha256 } from "../../core/crypto";
 import { getSettings } from "../../core/settings";
@@ -11,7 +12,11 @@ import { signInOptions } from "../../auth/staff";
 
 const INVALID = "This invitation link is invalid or has expired. Ask an administrator for a new one.";
 
-/** The open, unexpired invitation of an active person for a token, or null. */
+/**
+ * The open, unexpired invitation of an active person for a token, or null.
+ * Someone who has a password (they used "Forgot your password?") needs no
+ * invitation any more: whoever still has the link must not replace it.
+ */
 async function findOpenInvitation(db: DbOrTx, token: string) {
   const [row] = await db
     .select({
@@ -23,11 +28,12 @@ async function findOpenInvitation(db: DbOrTx, token: string) {
       name: users.name,
       email: users.email,
       isActive: users.isActive,
+      hasPassword: hasPasswordAccount,
     })
     .from(invitations)
     .innerJoin(users, eq(users.id, invitations.userId))
     .where(eq(invitations.tokenHash, sha256(token)));
-  if (!row || row.acceptedAt || row.revokedAt || !row.isActive) return null;
+  if (!row || row.acceptedAt || row.revokedAt || !row.isActive || row.hasPassword) return null;
   if (row.expiresAt.getTime() <= Date.now()) return null;
   return row;
 }

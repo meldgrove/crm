@@ -40,13 +40,26 @@ export function normalizeMessageId(value: string | null | undefined): string | n
   while (end > start && trimmed[end - 1] === ">") end--;
   if (start === end || end - start > 990) return null;
   const id = trimmed.slice(start, end);
-  return /[\s<>]/.test(id) ? null : `<${id}>`;
+  // PostgreSQL stores no NUL characters.
+  return /[\s<>]/.test(id) || id.includes("\u0000") ? null : `<${id}>`;
 }
 
-/** The first characters of a text body, on one line. */
+/**
+ * The first characters of a text body, on one line. A cut through the middle
+ * of an emoji is repaired: timeline entries are JSON, which refuses half of one.
+ */
 export function snippetOf(text: string | null | undefined, length = 200): string {
   const flat = (text ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > length ? `${flat.slice(0, length - 1)}…` : flat;
+  return (flat.length > length ? `${flat.slice(0, length - 1)}…` : flat).toWellFormed();
+}
+
+/**
+ * Text or HTML with every unsubscribe link made inert, for the email log:
+ * everyone who can read the contact sees it, and a working link would let
+ * them unsubscribe the recipient.
+ */
+function withoutUnsubscribeTokens(content: string): string {
+  return content.replace(/(\/public\/unsubscribe\?token=)[\w.%-]+/g, "$1test");
 }
 
 /**
@@ -152,7 +165,9 @@ export async function recordEmail(db: DbOrTx, record: EmailRecord): Promise<stri
     threadId = thread!.id;
   }
 
-  const html = record.bodyHtml && record.bodyHtml.length <= HTML_MAX ? record.bodyHtml : null;
+  const text = record.bodyText && withoutUnsubscribeTokens(record.bodyText);
+  const html =
+    record.bodyHtml && record.bodyHtml.length <= HTML_MAX ? withoutUnsubscribeTokens(record.bodyHtml) : null;
   const [email] = await db
     .insert(emails)
     .values({
@@ -167,7 +182,7 @@ export async function recordEmail(db: DbOrTx, record: EmailRecord): Promise<stri
       to: record.to,
       cc: record.cc ?? [],
       subject,
-      bodyText: record.bodyText?.slice(0, TEXT_MAX) ?? null,
+      bodyText: text?.slice(0, TEXT_MAX) ?? null,
       bodyHtml: html,
       occurredAt,
       userId: record.userId ?? null,
@@ -206,7 +221,7 @@ export async function recordEmail(db: DbOrTx, record: EmailRecord): Promise<stri
             origin: record.origin,
             status: record.status,
             from: record.from.email,
-            snippet: snippetOf(record.bodyText),
+            snippet: snippetOf(text),
           },
           related: { type: "email", id: emailId },
           actor: record.actor,

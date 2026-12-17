@@ -265,6 +265,17 @@ describe("segments", () => {
     expect((await getSegment(ctx, segment.id)).memberCount).toBe(1);
   });
 
+  it("saves a filter the database refuses without a count", async () => {
+    const admin = await createUser({ role: "admin" });
+    const segment = await createSegment(contextFor(admin), {
+      name: "Impossible day",
+      type: "dynamic",
+      filters: rule("createdAt", "gt", "2026-02-30T00:00:00Z"),
+    });
+    const [row] = await getDb().select().from(segments).where(eq(segments.id, segment.id));
+    expect(row).toMatchObject({ name: "Impossible day", countedAt: null });
+  });
+
   it("follows the sharing rule and the roles", async () => {
     const team = await createTeam("Outreach");
     const owner = await createUser({ teams: [{ id: team.id }] });
@@ -470,6 +481,19 @@ describe("segments", () => {
       "Draft",
       "Hidden",
     ]);
+    // The names of mailings need their own scope.
+    for (const [scopes, names] of [
+      [["segments:read"], []],
+      [
+        ["segments:read", "mailings:read"],
+        ["Draft", "Hidden"],
+      ],
+    ] as const) {
+      const { token } = await createApiKey({ role: "admin", scopes: [...scopes] });
+      const { body } = await request("GET", `/api/v1/segments/${segment.id}/usage`, { token });
+      expect(body.mailings.map((mailing: { name: string }) => mailing.name).sort()).toEqual(names);
+      expect(body.hidden).toBe(2 - names.length);
+    }
     await expect(deleteSegment(ctx, segment.id)).rejects.toMatchObject({ status: 409 });
     await getDb().update(mailings).set({ status: "draft" }).where(eq(mailings.name, "Hidden"));
     await deleteSegment(ctx, segment.id);

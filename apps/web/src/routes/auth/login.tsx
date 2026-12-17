@@ -8,7 +8,7 @@ import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
 import { authClient } from "@/lib/auth-client";
-import { queryClient } from "@/lib/query";
+import { startSession } from "@/lib/query";
 import { useT } from "@/i18n";
 import { rootRoute } from "../root";
 import { AuthLayout, authConfigQuery, useAuthConfig } from "./auth-layout";
@@ -34,7 +34,7 @@ function LoginPage() {
   const [pending, setPending] = useState(false);
 
   const done = async () => {
-    await queryClient.invalidateQueries();
+    await startSession();
     await navigate({ to: safeRedirect(target) });
   };
 

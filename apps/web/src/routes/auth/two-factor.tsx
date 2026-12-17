@@ -6,7 +6,7 @@ import { Input } from "@meldgrove/ui/input";
 import { Checkbox } from "@meldgrove/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@meldgrove/ui/field";
 import { authClient } from "@/lib/auth-client";
-import { queryClient } from "@/lib/query";
+import { startSession } from "@/lib/query";
 import { useT } from "@/i18n";
 import { rootRoute } from "../root";
 import { AuthLayout } from "./auth-layout";
@@ -35,7 +35,7 @@ function TwoFactorPage() {
       setError(result.error.status === 429 ? t("tooManyAttempts") : t("invalidCode"));
       return;
     }
-    await queryClient.invalidateQueries();
+    await startSession();
     await navigate({ to: safeRedirect(target) });
   };
 

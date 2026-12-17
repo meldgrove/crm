@@ -3,6 +3,7 @@ import { resolvePreferences } from "@crm/shared/preferences";
 import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
 import { sessions, teams, users } from "../../db/schema";
 import { hasPasswordAccount, passwordSecurity } from "../../auth/resolve";
+import { forgetTrustedBrowsers } from "../../auth/trusted-browsers";
 import { getSettings } from "../../core/settings";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
@@ -143,6 +144,7 @@ export async function revokeMySession(ctx: ServiceContext, id: string): Promise<
 export async function signOutEverywhere(ctx: ServiceContext): Promise<{ revoked: number }> {
   const principal = requireUser(ctx);
   return ctx.db.transaction(async (tx) => {
+    await forgetTrustedBrowsers(tx, principal.id);
     const removed = await tx
       .delete(sessions)
       .where(eq(sessions.userId, principal.id))

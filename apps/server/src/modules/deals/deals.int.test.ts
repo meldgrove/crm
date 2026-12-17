@@ -383,6 +383,20 @@ describe("deals API", () => {
     expect(notified.map((row) => row.title)).toContain("Via API");
   });
 
+  it("links a contact once, in any letter case of its id", async () => {
+    const pipeline = await pipelineFixture();
+    const { user, cookie } = await session();
+    const contact = await contactFixture("Ada", user.id);
+    const ids = [contact.id, contact.id.toUpperCase()];
+    const deal = await newDeal(cookie, pipeline, { contacts: ids.map((contactId) => ({ contactId })) });
+    expect(deal.contacts).toHaveLength(1);
+    const again = await request("POST", `/api/v1/deals/${deal.id}/contacts`, {
+      cookie,
+      body: { contactId: contact.id.toUpperCase() },
+    });
+    expect(again.status).toBe(409);
+  });
+
   it("links contacts with roles", async () => {
     const pipeline = await pipelineFixture();
     const { user, cookie } = await session();

@@ -58,7 +58,8 @@ identity. A pending invitation alone grants no access.
 
 During a legacy password migration, the invitation link allows a person
 to choose a password. It expires after seven days. Treat it as a secret.
-**Send new invitation** replaces the old link.
+**Send new invitation** replaces the old link. The link stops working once the
+person has a password, also one they chose with **Forgot your password?**.
 
 ## Single sign-on
 
@@ -82,7 +83,9 @@ from an authenticator app.
   create new ones (the old ones stop working) and turn two-factor off again
   with their password.
 - At sign-in, after the password, the CRM asks for the code. People can trust
-  a browser for 30 days.
+  a browser for 30 days. Signing out everywhere, deactivating the person, turning
+  their two-factor off and resetting a forgotten password end this on every
+  browser.
 
 To require it for everyone, turn on **Require two-factor authentication** in
 **Administration → Settings**. From then on, people who sign in with a password and

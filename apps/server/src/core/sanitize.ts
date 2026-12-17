@@ -271,14 +271,18 @@ const BLOCK_TAGS = new Set(
   ).split(" "),
 );
 
+/** Elements nested deeper are left out of the text: each level is a function call, and the stack is finite. */
+const MAX_TEXT_DEPTH = 500;
+
 /** What a table cell holds: paragraphs or other blocks, text on one line, or nothing. */
-function cellContent(nodes: DomNode[]): "blocks" | "text" | "nothing" {
+function cellContent(nodes: DomNode[], depth = 0): "blocks" | "text" | "nothing" {
+  if (depth > MAX_TEXT_DEPTH) return "nothing";
   let found: "text" | "nothing" = "nothing";
   for (const node of nodes) {
     if (node.type === "text" && node.data?.trim()) found = "text";
     if (node.type !== "tag") continue;
     if (node.name && BLOCK_TAGS.has(node.name)) return "blocks";
-    const inner = cellContent(node.children ?? []);
+    const inner = cellContent(node.children ?? [], depth + 1);
     if (inner === "blocks") return inner;
     if (inner === "text") found = inner;
   }
@@ -315,6 +319,7 @@ const tableRow: FormatCallback = (row, walk, builder) => {
 export function htmlToText(html: string, options: { wordwrap?: number | false } = {}): string {
   return convert(html, {
     wordwrap: options.wordwrap ?? false,
+    limits: { maxDepth: MAX_TEXT_DEPTH },
     formatters: { tableRow },
     selectors: [
       { selector: "a", options: { hideLinkHrefIfSameAsText: true, linkBrackets: ["[", "]"] } },

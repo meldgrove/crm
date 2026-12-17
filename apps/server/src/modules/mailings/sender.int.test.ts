@@ -6,9 +6,9 @@ import { emailAccounts, emails, mailingRecipients, mailings, outboundMessages } 
 import { queueMessage } from "../../email/outbox";
 import { insertAccount, insertContact, jobsOf, runJobs } from "../../email/test-support";
 import { clearTransportCache } from "../../email/transport";
-import { contextFor, createUser, resetDatabase, runTask } from "../../test/helpers";
+import { contextFor, createTeam, createUser, resetDatabase, runTask } from "../../test/helpers";
 import { deleteAccount } from "../email-accounts/service";
-import { backToDraft, cancelMailing, retryFailed, startDueMailings } from "./service";
+import { backToDraft, cancelMailing, retryFailed, sendMailing, startDueMailings } from "./service";
 import { startMailing } from "./start";
 import { fakeSmtp, type FakeSmtp } from "./test-support";
 
@@ -179,6 +179,82 @@ describe("a scheduled mailing", () => {
     await cancelMailing(contextFor(manager), id);
     await deleteAccount(admin, chosen.id);
     expect(await getDb().select().from(emailAccounts)).toEqual([]);
+  });
+});
+
+describe("the default account of another team", () => {
+  const REFUSED = "You can't send from this team's default account. Choose another one.";
+  const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString();
+
+  async function boardDraft(values: Partial<typeof mailings.$inferInsert> = {}) {
+    const team = await createTeam("Board");
+    const board = await account("board", true);
+    await getDb().update(emailAccounts).set({ teamId: team.id }).where(eq(emailAccounts.id, board.id));
+    const contact = await insertContact({ ownerId: manager.id, email: "person@example.org" });
+    const [row] = await getDb()
+      .insert(mailings)
+      .values({
+        name: "Board news",
+        subject: "News",
+        bodyHtml: "<p>Our news.</p>",
+        audience: { kind: "contacts", contactIds: [contact.id] },
+        ownerId: manager.id,
+        teamId: team.id,
+        ...values,
+      })
+      .returning();
+    return { team, board, id: row!.id };
+  }
+
+  it("is refused for managers outside the team, now and for later", async () => {
+    const { team, id } = await boardDraft();
+    const refused = { status: 422, fields: { accountId: [REFUSED] } };
+    await expect(sendMailing(contextFor(manager), id, {})).rejects.toMatchObject(refused);
+    await expect(sendMailing(contextFor(manager), id, { scheduledAt: inAnHour() })).rejects.toMatchObject(
+      refused,
+    );
+    expect(await mailingRow(id)).toMatchObject({ status: "draft", accountId: null });
+
+    const contactIds = [(await insertContact({ teamId: team.id, email: "board@example.org" })).id];
+    await getDb()
+      .update(mailings)
+      .set({ audience: { kind: "contacts", contactIds } })
+      .where(eq(mailings.id, id));
+    const colleague = await createUser({ role: "manager", teams: [{ id: team.id }] });
+    await sendMailing(contextFor(colleague), id, {});
+    await runJobs(["mailings.deliver"]);
+    expect(await sentFrom()).toEqual(["board@example.org"]);
+  });
+
+  it("still goes out when someone of the team chose the account", async () => {
+    const { board, id } = await boardDraft();
+    await getDb().update(mailings).set({ accountId: board.id }).where(eq(mailings.id, id));
+    await sendMailing(contextFor(manager), id, {});
+    await runJobs(["mailings.deliver"]);
+    expect(await sentFrom()).toEqual(["board@example.org"]);
+  });
+
+  it("doesn't take over a scheduled start or a retry", async () => {
+    const { team, id } = await boardDraft({
+      status: "scheduled",
+      scheduledAt: new Date(Date.now() - 1000),
+      sentByKind: "user",
+      sentById: manager.id,
+      sentByLabel: manager.name,
+    });
+    await startDueMailings();
+    expect(await mailingRow(id)).toMatchObject({ status: "failed", startedAt: null, lastError: REFUSED });
+
+    const office = await account("office", true);
+    const started = await launch(null);
+    await setActive(office.id, false);
+    await runJobs(["mailings.deliver"]);
+    await getDb().update(mailings).set({ teamId: team.id }).where(eq(mailings.id, started));
+    const retry = () => retryFailed(contextFor(manager), started);
+    await expect(retry()).rejects.toMatchObject({ message: REFUSED });
+    await deleteAccount(await superadmin(), office.id);
+    await expect(retry()).rejects.toMatchObject({ message: REFUSED });
+    expect(smtp.delivered).toEqual([]);
   });
 });
 

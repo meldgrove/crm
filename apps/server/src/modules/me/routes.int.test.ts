@@ -142,6 +142,69 @@ describe("account security", () => {
     ).toBe(409);
   });
 
+  it("asks trusted browsers for the second factor again after access was ended", async () => {
+    const person = await createUser({ password: PASSWORD });
+    const admin = await createUser({ role: "admin", password: PASSWORD });
+    const adminCookie = await signIn(admin.email, PASSWORD);
+    const headers = new Headers({ cookie: await signIn(person.email, PASSWORD), ...ORIGIN });
+    const enabled = await auth().api.enableTwoFactor({ body: { password: PASSWORD }, headers });
+    if (enabled.method !== "totp") throw new Error("expected TOTP");
+    await auth().api.verifyTOTP({ body: { code: totp(enabled.totpURI) }, headers });
+
+    const password = async (cookie = "") => {
+      const response = await auth().api.signInEmail({
+        body: { email: person.email, password: PASSWORD },
+        headers: new Headers({ cookie, ...ORIGIN }),
+        asResponse: true,
+      });
+      return { headers: response.headers, body: (await response.json()) as { twoFactorRedirect?: boolean } };
+    };
+    /** Signs in with a code and trusts the browser. Returns its cookies. */
+    const trust = async () => {
+      const second = await auth().api.verifyTOTP({
+        body: { code: totp(enabled.totpURI), trustDevice: true },
+        headers: new Headers({ cookie: cookiesOf((await password()).headers), ...ORIGIN }),
+        asResponse: true,
+      });
+      expect(second.status).toBe(200);
+      return cookiesOf(second.headers);
+    };
+    const trusted = (cookies: string) => cookies.split("; ").find((pair) => pair.includes("trust_device"))!;
+
+    // Trusted: the password is enough. The browser gets a new cookie each time.
+    let browser = await trust();
+    const again = await password(trusted(browser));
+    expect(again.body.twoFactorRedirect).toBeUndefined();
+    browser = cookiesOf(again.headers);
+    expect((await request("GET", "/api/v1/me", { cookie: browser })).status).toBe(200);
+
+    await request("POST", `/api/v1/users/${person.id}/revoke-sessions`, { cookie: adminCookie });
+    expect((await password(trusted(browser))).body.twoFactorRedirect).toBe(true);
+
+    browser = await trust();
+    expect((await request("POST", "/api/v1/me/sign-out-everywhere", { cookie: browser })).status).toBe(200);
+    expect((await password(trusted(browser))).body.twoFactorRedirect).toBe(true);
+  });
+
+  it("refuses an ended session at the authentication endpoints too", async () => {
+    const person = await createUser({ password: PASSWORD });
+    const cookie = await signIn(person.email, PASSWORD);
+    const passkeys = () => request("GET", "/api/auth/passkey/list-user-passkeys", { cookie });
+    expect((await passkeys()).status).toBe(200);
+    await getDb().delete(sessions).where(eq(sessions.userId, person.id));
+    expect((await passkeys()).status).toBe(401);
+  });
+
+  it("changes a name only through the API, which limits its length", async () => {
+    const person = await createUser({ name: "Ada", password: PASSWORD });
+    const cookie = await signIn(person.email, PASSWORD);
+    const body = { name: "x".repeat(5000) };
+    expect((await request("POST", "/api/auth/update-user", { cookie, body })).status).toBe(404);
+    expect((await request("PATCH", "/api/v1/me", { cookie, body })).status).toBe(422);
+    const [user] = await getDb().select().from(users).where(eq(users.id, person.id));
+    expect(user!.name).toBe("Ada");
+  });
+
   it("requires two-factor setup when the organization asks for it", async () => {
     const person = await createUser({ password: PASSWORD });
     const cookie = await signIn(person.email, PASSWORD);

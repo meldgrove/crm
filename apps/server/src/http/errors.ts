@@ -36,6 +36,16 @@ export function fieldError(field: string, message: string) {
   return validationError({ [field]: [message] }, message);
 }
 
+/**
+ * A value PostgreSQL can't store or compare, such as a NUL character, the year
+ * 0 or a number out of range: the request is wrong, not the server.
+ */
+const REFUSED_VALUE_CODES = new Set(["22003", "22007", "22008", "22021", "22P02", "22P05"]);
+
+export function isRefusedValue(error: unknown): boolean {
+  return REFUSED_VALUE_CODES.has(databaseErrorCode(error) ?? "");
+}
+
 /** The SQLSTATE of a database error, also when Drizzle wrapped it (`cause`). */
 export function databaseErrorCode(error: unknown): string | undefined {
   let current = error;

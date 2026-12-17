@@ -140,6 +140,13 @@ describe("htmlToText", () => {
     ).toBe("News\n\nHello Ada\n\nSecond column");
   });
 
+  it.each(["<div>", "<b>", "<table><tr><td>", "<table><tr><td><b>"])(
+    "converts %s nested thousands of times",
+    (tags) => {
+      expect(htmlToText(`<p>Hello</p>${tags.repeat(5000)}deep`)).toContain("Hello");
+    },
+  );
+
   // A table that is expanded to its spans ends the process, which no try/catch
   // can stop, so this runs in a process of its own.
   it.each(['rowspan="100000000"', 'colspan="100000000"'])(

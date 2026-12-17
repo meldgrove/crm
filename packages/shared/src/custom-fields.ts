@@ -96,7 +96,10 @@ export type CustomFieldValues = Record<string, unknown>;
 
 export type FieldValueIssue = { key: string; message: string };
 
+/** Needs quadratic time on long input, so check the length first. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 320;
+const MAX_URL_LENGTH = 2000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A real calendar date as YYYY-MM-DD (rejects 2026-02-30). */
@@ -149,20 +152,26 @@ export function normalizeFieldValue(
       return { ok: true, value };
     }
     case "email": {
-      if (typeof input !== "string" || !EMAIL.test(input.trim()) || input.length > 320) {
+      if (typeof input !== "string" || input.length > MAX_EMAIL_LENGTH || !EMAIL.test(input.trim())) {
         return { ok: false, message: "Enter a valid email address" };
       }
       return { ok: true, value: input.trim().toLowerCase() };
     }
     case "url": {
       if (typeof input !== "string") return { ok: false, message: "Enter a valid URL" };
+      let value: string;
       try {
         const url = new URL(input.trim());
         if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("protocol");
-        return { ok: true, value: url.toString() };
+        value = url.toString();
       } catch {
         return { ok: false, message: "Enter a valid http(s) URL" };
       }
+      // Encoding can make it longer, and the stored value is what lists and webhooks carry.
+      if (value.length > MAX_URL_LENGTH) {
+        return { ok: false, message: `At most ${MAX_URL_LENGTH} characters` };
+      }
+      return { ok: true, value };
     }
     case "number":
     case "currency": {
@@ -235,7 +244,9 @@ export function maxTextLength(type: CustomFieldType, validation: FieldValidation
     case "textarea":
       return validation.maxLength ?? 10_000;
     case "email":
-      return 320;
+      return MAX_EMAIL_LENGTH;
+    case "url":
+      return MAX_URL_LENGTH;
     default:
       return null;
   }

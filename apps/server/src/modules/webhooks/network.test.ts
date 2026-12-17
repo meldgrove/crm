@@ -48,6 +48,11 @@ describe("isPublicAddress", () => {
     "fec0::1",
     "ff02::1",
     "2001:db8::1",
+    "2001::7f00:1",
+    "2001:20::1",
+    "3fff::1",
+    "5f00::1",
+    "::ffff:0:7f00:1",
     "100::1",
   ])("refuses the IPv6 address %s", (address) => {
     expect(isPublicAddress(address)).toBe(false);
@@ -64,6 +69,8 @@ describe("isPublicAddress", () => {
     "223.255.255.254",
     "2606:4700:4700::1111",
     "2a00:1450:4001:80b::200e",
+    "2001:4860:4860::8888",
+    "2001:200::1",
     "::ffff:8.8.8.8",
     "64:ff9b::808:808",
     "2002:808:808::1",

@@ -7,8 +7,8 @@ import { routePath } from "hono/route";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { ZodError } from "zod";
 import type { AppEnv } from "./env";
-import { AppError } from "./errors";
-import { authenticate, requestId, requestLog, sameOrigin } from "./middleware";
+import { AppError, isRefusedValue } from "./errors";
+import { authenticate, requestId, requestLog, requestSize, sameOrigin } from "./middleware";
 import { idempotency } from "./idempotency";
 import { apiKeyRateLimit } from "../auth/api-keys";
 import { zodFieldErrors } from "./openapi";
@@ -92,14 +92,24 @@ export function createApp() {
         error.status,
       );
     }
-    logger.error(
-      {
-        err: errorForLog(error),
-        requestId: c.get("requestId"),
-        route: `${c.req.method} ${routePath(c)}`,
-      },
-      "unhandled error",
-    );
+    const details = {
+      err: errorForLog(error),
+      requestId: c.get("requestId"),
+      route: `${c.req.method} ${routePath(c)}`,
+    };
+    if (isRefusedValue(error)) {
+      logger.warn(details, "the database refused a value");
+      return c.json(
+        {
+          error: {
+            code: "validation_error",
+            message: "A value can't be used. Check for unusual characters, dates or numbers.",
+          },
+        },
+        422,
+      );
+    }
+    logger.error(details, "unhandled error");
     return c.json({ error: { code: "internal_error", message: "Something went wrong. Try again." } }, 500);
   });
 
@@ -155,9 +165,8 @@ export function createApp() {
   app.route("/api/v1/hooks/switcher", switcherHooks);
   const api = new OpenAPIHono<AppEnv>();
   api.route("/hub", lookup);
-  api.use("*", bodyLimit({ maxSize: 12 * 1024 * 1024 }), sameOrigin, authenticate);
   // API keys: per-key rate limit, then Idempotency-Key replays (docs/api.md).
-  api.use("*", apiKeyRateLimit, idempotency);
+  api.use("*", sameOrigin, authenticate, apiKeyRateLimit, requestSize, idempotency);
   for (const module of API_MODULES) api.route("/", module);
   api.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",

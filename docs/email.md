@@ -30,7 +30,8 @@ sender address with its SMTP server and, optionally, a logging mailbox.
 
 Passwords are stored encrypted with `ENCRYPTION_KEY` and are never returned by
 the API; it only says whether one is stored. When editing, leave a password
-empty to keep it, or remove it explicitly.
+empty to keep it, or remove it explicitly. A new SMTP or IMAP host needs its
+password again, so that a saved password never goes to another server.
 
 **Which account sends a message:** the account chosen in the compose dialog;
 otherwise the default account of one of the sender's teams; otherwise the
@@ -225,7 +226,8 @@ the inbound message (status `processed`, `ignored` with a reason, or `failed`).
    owned by the user, marked as created automatically, with source `email`;
    they are in the audit log and send `contact.created`. No contact is
    created for the organization's own domains or for addresses such as
-   `noreply@…`, bounce addresses and generated addresses.
+   `noreply@…`, bounce addresses and generated addresses. Only the first 100
+   external addresses of a message are matched or created.
    A message that ends up linked to no contact is not logged (`no_contact`).
 5. **Threading:** a message joins the thread of the message it answers
    (In-Reply-To and References); a `Re:` subject without those headers joins a
@@ -233,8 +235,10 @@ the inbound message (status `processed`, `ignored` with a reason, or `failed`).
    contacts.
 6. The email is stored with sanitized HTML (scripts, forms, style sheets and
    unsafe styles removed; at most 300 000 characters) and its text (at most
-   100 000 characters), linked to the contacts (`from`, `to`, `cc`), and each
-   contact gets an `email` timeline entry. Attachments are not stored.
+   100 000 characters). An HTML body over 2 MB or with more than 50 000 tags
+   is left out, because reading it could block the server. The email is linked
+   to the contacts (`from`, `to`, `cc`), and each contact gets an `email`
+   timeline entry. Attachments are not stored.
 
 The raw message is deleted once its outcome is final (kept for failures, for
 investigation). Inbound records are removed after 30 days (failed ones after
@@ -313,13 +317,19 @@ One of these must hold:
    Its header sits above any the sender could have added, so forged headers
    are ignored.
 
+Neither counts for a message that repeats a header it may have only once (From,
+Subject, Date, To, Cc, Message-ID, In-Reply-To, References, Content-Type): a
+signature still holds when someone puts a second one on top.
+
 In practice: make sure your organization's outgoing mail is DKIM-signed for
 the domain in your users' addresses. Mail from contacts is logged when their
 domain signs its mail, which most providers do.
 
 A DKIM-signed message stays valid when someone resends it unchanged, so a
 recipient of a genuine message could submit it again; it is logged as the
-genuine message it is, and only once.
+genuine message it is, and only once. What a signature leaves out can be
+changed, though: some providers don't sign To and Cc, so the recipients of a
+resent message are only as reliable as the sender's signature.
 
 ## Delivery events
 

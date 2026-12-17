@@ -169,7 +169,8 @@ list-specific settings under a name.
 Administrators add fields to contacts, organizations and deals in
 **Administration → Properties** (`/metadata/{entityType}/custom-fields`).
 Types: text, long text, number, currency, date, date and time, select,
-multi-select, checkbox, email, phone and URL.
+multi-select, checkbox, email, phone and URL. An email address has at most 320
+characters, a URL 2000.
 
 Rules that keep data and integrations intact:
 

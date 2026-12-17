@@ -84,13 +84,17 @@ function isSpecialIpv6(groups: number[]): boolean {
   const firstFiveZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
   if (firstFiveZero && g5 === 0xffff) return isSpecialIpv4(embeddedIpv4); // ::ffff:0:0/96 IPv4-mapped
   if (firstFiveZero && g5 === 0) return true; // ::/96: unspecified, loopback, IPv4-compatible
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) return true; // ::ffff:0:0:0/96 IPv4-translated
   if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
     return isSpecialIpv4(embeddedIpv4); // 64:ff9b::/96 NAT64
   }
   if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return true; // 64:ff9b:1::/48 local NAT64
   if (g0 === 0x2002) return isSpecialIpv4([g1 >> 8, g1 & 0xff, g2 >> 8, g2 & 0xff]); // 6to4
   if (g0 === 0x100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // 100::/64 discard
+  if (g0 === 0x2001 && g1 < 0x0200) return true; // 2001::/23 protocol assignments: Teredo, ORCHID
   if (g0 === 0x2001 && g1 === 0x0db8) return true; // 2001:db8::/32 documentation
+  if (g0 === 0x3fff && g1 < 0x1000) return true; // 3fff::/20 documentation
+  if (g0 === 0x5f00) return true; // 5f00::/16 segment routing
   if ((g0 & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
   if ((g0 & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
   if ((g0 & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local (deprecated)

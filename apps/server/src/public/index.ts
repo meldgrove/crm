@@ -8,7 +8,8 @@ import emailPages from "../modules/emails/public";
 import mailingPages from "../modules/mailings/public";
 import { publicAssets } from "./assets";
 import { CAPTCHA_REFRESH_PATH, issueChallenge } from "./captcha";
-import { renderMessage, visitorKey } from "./intake";
+import { clientKey } from "../http/client-ip";
+import { renderMessage } from "./intake";
 
 /** Largest public form post. Answers are short; files are not accepted. */
 export const PUBLIC_BODY_LIMIT = 256 * 1024;
@@ -16,7 +17,7 @@ export const PUBLIC_BODY_LIMIT = 256 * 1024;
 /** Fresh security-check challenges for pages whose challenge expired. */
 const captchaRoutes = new Hono<AppEnv>();
 captchaRoutes.get(CAPTCHA_REFRESH_PATH, async (c) => {
-  const limit = await consumeRateLimit(getDb(), `public:captcha:${visitorKey(c)}`, 60, 600);
+  const limit = await consumeRateLimit(getDb(), `public:captcha:${clientKey(c)}`, 60, 600);
   c.header("cache-control", "no-store");
   if (!limit.allowed) {
     c.header("Retry-After", String(limit.retryAfterSeconds));

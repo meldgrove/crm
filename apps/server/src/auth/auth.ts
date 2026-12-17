@@ -22,6 +22,7 @@ import {
   signInMethod,
 } from "./security-events";
 import { errorForLog, logger } from "../logger";
+import { forgetTrustedBrowsers } from "./trusted-browsers";
 
 function createAuth() {
   const settings = config();
@@ -70,6 +71,7 @@ function createAuth() {
       revokeSessionsOnPasswordReset: true,
       resetPasswordTokenExpiresIn: 60 * 60,
       onPasswordReset: async ({ user }, request) => {
+        await forgetTrustedBrowsers(getDb(), user.id);
         const meta = requestMeta(request?.headers);
         await recordSecurityEvent(getDb(), {
           action: "user.password_reset",
@@ -103,12 +105,25 @@ function createAuth() {
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
-      // Short cache: deactivation and revocation take effect within a minute.
-      cookieCache: { enabled: true, maxAge: 60 },
+      // No cookie cache: each use of it renews it, so a script that keeps calling
+      // would stay signed in to the endpoints here after its session was ended.
+      cookieCache: { enabled: false },
     },
     account: {
       accountLinking: { enabled: false },
     },
+    // Endpoints the CRM doesn't use. `/update-user` would skip the length limit
+    // of names; `PATCH /api/v1/me` is the way to change one.
+    disabledPaths: [
+      "/update-user",
+      "/update-session",
+      "/list-sessions",
+      "/list-accounts",
+      "/get-access-token",
+      "/refresh-token",
+      "/account-info",
+      "/two-factor/get-totp-uri",
+    ],
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
     plugins: [
       // Passwordless: people who only use single sign-on can still set up two-factor.

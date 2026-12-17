@@ -118,6 +118,10 @@ links of deals and organizations) answer `403` without the scope.
 `POST /emails/send` still sends to plain addresses, but does not match them
 to contacts: no contact name, merge fields or timeline link.
 
+`GET /emails/accounts`, the accounts a key can send from, needs `mailings:write`
+like sending does. The mailings in `GET /segments/{id}/usage` need
+`mailings:read`; without it the answer only counts them.
+
 ## Managing API keys
 
 Superadmins manage keys in the app, or with these endpoints while signed in
@@ -152,7 +156,8 @@ there), lists and revokes them. The creator of such a key is empty.
 ## Requests and responses
 
 - Request and response bodies are JSON (`Content-Type: application/json`).
-  Bodies may be at most 12 MB.
+  Bodies may be at most 12 MB; without a valid sign-in or key, a body over
+  64 KB answers `401`.
 - Dates and times are ISO 8601 strings in UTC, such as
   `2026-05-04T09:30:00.000Z`; dates without a time are `2026-05-04`.
   Dates of records need a year from 1000 on; `0026-05-04` is refused.

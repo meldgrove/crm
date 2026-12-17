@@ -72,7 +72,9 @@ or higher write mailings; sending and scheduling needs the **manager** role.
 - **Name**: for you and your team; recipients don't see it.
 - **Template** (optional) copies a template's subject and message.
 - **Sender**: the email account it goes out through; by default the default
-  account of the mailing's team, otherwise the organization's.
+  account of the mailing's team, otherwise the organization's. The default of a
+  team you are not in works only when someone in that team chose it here;
+  otherwise choose another account before sending.
 - **Subject** and **Message**, with **merge fields** from the insert menu
   (see [Merge fields](../email.md#merge-fields)): `{{contact.firstName}}`,
   `{{organization.name}}`, `{{sender.name}}` and so on. A text written through

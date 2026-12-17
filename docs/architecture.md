@@ -87,12 +87,14 @@ be one transaction.
    token, requested scope and current access of the approving user.
    This router runs before the usual session and API key middleware.
 6. **`/api/v1/*`**, the rest of the REST API, through this middleware:
-   - body limit (12 MB);
    - `sameOrigin`: requests with a cookie that change data must come from
      `APP_URL` or `PUBLIC_URL` (cross-site request protection); bearer-token
      requests are exempt because they carry no ambient credentials;
    - `authenticate`: resolves the **principal** (see below);
-   - `apiKeyRateLimit` and `idempotency` (API keys only);
+   - `apiKeyRateLimit` (API keys only);
+   - `requestSize`: at most 12 MB, or 64 KB for anonymous requests, so that
+     strangers can't fill the memory;
+   - `idempotency` (API keys only);
    - the module routers listed in `src/modules/index.ts`.
 7. **`/mcp`**, the MCP endpoint.
 8. **`/public/*`**, the public site.

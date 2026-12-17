@@ -18,7 +18,7 @@ import { encryptSecret } from "../../core/crypto";
 import type { WebhookPayload } from "../../core/events";
 import { createUser, resetDatabase } from "../../test/helpers";
 import { insertAccount, insertContact, jobsOf, rawRequest } from "../test-support";
-import { processInbound } from "./process";
+import { MAX_PARTICIPANTS, processInbound } from "./process";
 import { pollImapAccount, type ImapSession } from "./imap";
 import { dkimKey, rawMessage, signMessage, stubResolver, type DkimKey, type TestMessage } from "./testing";
 
@@ -174,6 +174,45 @@ describe("logging received mail", () => {
     expect(thread).toMatchObject({ messageCount: 2, normalizedSubject: "visit" });
     const links = await getDb().select().from(emailContacts).where(eq(emailContacts.emailId, rows[1]!.id));
     expect(links).toEqual([{ emailId: rows[1]!.id, contactId: charles.id, role: "from" }]);
+  });
+
+  it("creates at most 100 contacts from one message", async () => {
+    const { account, secret } = await insertAccount({ fromEmail: "log@example.org" });
+    await createUser({ email: "grace@example.org" });
+    const { outcome } = await receive(
+      account.id,
+      secret,
+      {
+        from: "mallory@partner.example",
+        to: ["grace@example.org"],
+        cc: Array.from({ length: 300 }, (_, index) => `p${index}@made-up.example`),
+      },
+      partnerKey,
+    );
+    expect(outcome).toMatchObject({ status: "processed" });
+    expect(await getDb().$count(contacts)).toBe(MAX_PARTICIPANTS);
+  });
+
+  it("logs a message whose HTML is too deep to parse, without it", async () => {
+    const { account, secret } = await insertAccount({ fromEmail: "log@example.org" });
+    await createUser({ email: "grace@example.org" });
+    const start = performance.now();
+    const { outcome } = await receive(
+      account.id,
+      secret,
+      {
+        from: "mallory@partner.example",
+        to: ["grace@example.org"],
+        subject: "Zero\u0000 byte 😀",
+        text: " ",
+        html: `${"<b>".repeat(20)}\r\n`.repeat(100_000),
+      },
+      partnerKey,
+    );
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(outcome).toMatchObject({ status: "processed" });
+    const [email] = await getDb().select().from(emails);
+    expect(email).toMatchObject({ subject: "Zero byte 😀", bodyHtml: null });
   });
 
   it("threads by subject when reply headers are missing", async () => {

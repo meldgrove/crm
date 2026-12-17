@@ -104,6 +104,25 @@ describe("one-to-one email", () => {
     ]);
   });
 
+  it("logs a copy whose unsubscribe link does nothing", async () => {
+    await insertAccount();
+    const member = await createUser();
+    const contact = await insertContact({ email: uniqueAddress("ada"), ownerId: member.id });
+    const { id } = await sendEmail(contextFor(member), {
+      to: [{ contactId: contact.id }],
+      subject: "News",
+      bodyHtml: '<p><a href="{{unsubscribe.url}}">Unsubscribe</a> or {{unsubscribe.url}}</p>',
+    });
+    await runJobs(["email.send-outbound"]);
+    const [sent] = await getDb().select().from(outboundMessages).where(eq(outboundMessages.id, id));
+    const token = /token=([\w.-]{50,})/.exec(sent!.bodyHtml!)?.[1];
+    expect(token).toBeTruthy();
+    const [email] = await getDb().select().from(emails);
+    expect(email!.bodyHtml).toContain("/public/unsubscribe?token=test");
+    const entries = await getDb().select().from(activities);
+    expect(JSON.stringify([email, entries])).not.toContain(token);
+  });
+
   it("sends to suppressed addresses but names them", async () => {
     await insertAccount();
     const member = await createUser();
