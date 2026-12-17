@@ -1,8 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql, TransactionRollbackError } from "drizzle-orm";
 import type { Actor } from "@crm/shared/attribution";
 import { getDb, type DbOrTx } from "../../db/client";
 import { mailingRecipients, mailings } from "../../db/schema";
-import { enqueue } from "../../jobs/queue";
+import { enqueue, releaseInterruptedJobs } from "../../jobs/queue";
 import { getSettings } from "../../core/settings";
 import { addActivity } from "../../core/activities";
 import { emitEvent } from "../../core/events";
@@ -11,17 +11,8 @@ import { logger } from "../../logger";
 import { recordEmail } from "../../email/log";
 import { newMessageId } from "../../email/outbox";
 import { suppressionReason } from "../../email/suppression";
-import { mailErrorMessage } from "../../email/errors";
-import { reserveSendSlot, retryAt } from "../../email/throttle";
-import {
-  isSwitchedOff,
-  resolveSender,
-  sendMessage,
-  SystemEmailUnreadableError,
-  UnconfirmedDeliveryError,
-  unreadableRetryAt,
-  type Sender,
-} from "../../email/transport";
+import { handOff, INTERRUPTED, INTERRUPTED_AFTER } from "../../email/handoff";
+import { isSwitchedOff, resolveSender, type Sender } from "../../email/transport";
 import { notify } from "../../core/notify";
 import { suppressionsOf } from "./audience";
 import { toMailingDtos, type MailingRow } from "./dto";
@@ -32,18 +23,17 @@ import { buildMessage } from "./render";
  * sending account (`mailings:<account>`), so a mailing goes out in order and
  * within the account's send rate.
  *
- * Never twice: a recipient is claimed (`pending → sending`) right before its
- * message is handed to the mail server, and marked `sent` right after. A
+ * Never twice: `handOff` (email/handoff.ts) has each recipient claimed
+ * (`pending → sending`) right before its message goes to the mail server. A
  * recipient a job finds still `sending` was interrupted (crash, restart) after
- * the claim: it becomes `unknown` and is never sent again automatically. The
- * same goes for a recipient whose message the mail server got but did not
- * confirm (connection lost or no answer after the body).
+ * the claim: it becomes `unknown` and is never sent again automatically. When
+ * no job comes by, because the crash left its job locked, a sweep does the
+ * same and lets the job run again (`recoverInterruptedMailings`).
  *
- * Outcomes: accepted → `sent` (email log, `mailing` timeline entry, the
- * recipient's `email_id` for delivery events); a permanent refusal (5xx) →
- * `failed`; a temporary one (4xx, connection problems) → back to `pending`
- * and the job continues later with backoff (the failing recipient last, an
- * `unknown` one not at all). After
+ * Outcomes: `sent` (email log, `mailing` timeline entry, the recipient's
+ * `email_id` for delivery events); `refused` → `failed`; `failed` → back to
+ * `pending` and the job continues later with backoff (the failing recipient
+ * last); `unknown` → the same without that recipient. After
  * MAX_ROUNDS continuations without progress, the batch's remaining recipients
  * fail. When the mailing's account is switched off, its remaining recipients
  * fail at once: no other account takes over. When nothing is `pending` or `sending` any more, the mailing is
@@ -55,8 +45,6 @@ export const BATCH_SIZE = 50;
 export const MAX_ROUNDS = 6;
 /** Tries of one recipient before it fails. */
 export const MAX_RECIPIENT_ATTEMPTS = 6;
-
-export const INTERRUPTED = "Sending was interrupted; it is unclear whether the message went out";
 
 export type DeliveryPayload = { mailingId: string; recipientIds: string[]; batch: string; round: number };
 
@@ -101,14 +89,6 @@ export async function enqueueDelivery(
   }
 }
 
-/** SMTP refusals that won't change by trying again (5xx, bad addresses). Authentication problems are temporary: someone can fix the account. */
-export function isPermanentFailure(error: unknown): boolean {
-  const { code, responseCode } = (error ?? {}) as { code?: unknown; responseCode?: unknown };
-  if (code === "EAUTH") return false;
-  if (typeof responseCode === "number") return responseCode >= 500 && responseCode < 600;
-  return code === "EENVELOPE" || code === "EMESSAGE";
-}
-
 function backoff(round: number): Date {
   const minutes = Math.min(60, 2 ** Math.max(0, round - 2));
   return new Date(Date.now() + minutes * 60_000);
@@ -136,22 +116,6 @@ async function claim(db: DbOrTx, mailingId: string, recipientId: string): Promis
   return row ?? null;
 }
 
-async function release(
-  db: DbOrTx,
-  recipient: RecipientRow,
-  options: { countAttempt: boolean; error?: string },
-) {
-  await db
-    .update(mailingRecipients)
-    .set({
-      status: "pending",
-      ...(options.countAttempt ? {} : { attempts: sql`greatest(${mailingRecipients.attempts} - 1, 0)` }),
-      ...(options.error !== undefined ? { lastError: options.error } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(mailingRecipients.id, recipient.id), eq(mailingRecipients.status, "sending")));
-}
-
 async function fail(
   db: DbOrTx,
   mailingId: string,
@@ -173,6 +137,7 @@ async function fail(
   }
 }
 
+/** Stores a sent message, unless the sweep settled the recipient in the meantime. */
 async function recordSent(
   mailing: MailingRow,
   recipient: RecipientRow,
@@ -180,7 +145,7 @@ async function recordSent(
   message: { logged: { subject: string; text: string; html: string }; messageId: string },
 ) {
   const actor = actorOfMailing(mailing);
-  await getDb().transaction(async (tx) => {
+  const store = async (tx: DbOrTx) => {
     const emailId = await recordEmail(tx, {
       direction: "outbound",
       origin: "mailing",
@@ -211,15 +176,21 @@ async function recordSent(
         actor,
       });
     }
-    await tx
+    const changed = await tx
       .update(mailingRecipients)
       .set({ status: "sent", sentAt: new Date(), emailId, lastError: null, updatedAt: new Date() })
-      .where(eq(mailingRecipients.id, recipient.id));
+      .where(and(eq(mailingRecipients.id, recipient.id), eq(mailingRecipients.status, "sending")));
+    if (!changed.rowCount) throw new TransactionRollbackError();
     await tx
       .update(mailings)
       .set({ sentCount: sql`${mailings.sentCount} + 1` })
       .where(eq(mailings.id, mailing.id));
-  });
+  };
+  try {
+    await getDb().transaction(store);
+  } catch (error) {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  }
 }
 
 /**
@@ -425,88 +396,121 @@ export async function deliverBatch(payload: DeliveryPayload): Promise<void> {
       const still = await senderOf(db, current);
       if ("problem" in still) return stop(queue.slice(index), still.problem);
     }
-    const recipient = await claim(db, mailingId, queue[index]!);
-    if (!recipient) continue;
-    if (sender.account) {
-      const slot = await reserveSendSlot(db, sender.account);
-      if (!slot.allowed) {
-        await release(db, recipient, { countAttempt: false });
-        await continueLater(queue.slice(index), payload.round, retryAt(slot.retryAfterSeconds));
-        return;
+    const id = queue[index]!;
+    const result = await handOff(db, sender, async () => {
+      const recipient = await claim(db, mailingId, id);
+      if (!recipient) return null;
+      let message: ReturnType<typeof buildMessage>;
+      try {
+        message = buildMessage(mailing, recipient.mergeData, {
+          organizationName: settings.organizationName,
+          locale: settings.defaultLocale,
+          trackingId: recipient.id,
+          unsubscribe: { email: recipient.email, contactId: recipient.contactId },
+        });
+      } catch (error) {
+        logger.error({ mailingId, recipientId: id, err: error }, "mailing message could not be built");
+        await fail(db, mailingId, [id], "The message could not be built", "sending");
+        return null;
       }
-    }
-    let message: ReturnType<typeof buildMessage>;
-    try {
-      message = buildMessage(mailing, recipient.mergeData, {
-        organizationName: settings.organizationName,
-        locale: settings.defaultLocale,
-        trackingId: recipient.id,
-        unsubscribe: { email: recipient.email, contactId: recipient.contactId },
-      });
-    } catch (error) {
-      logger.error(
-        { mailingId, recipientId: recipient.id, err: error },
-        "mailing message could not be built",
-      );
-      await fail(db, mailingId, [recipient.id], "The message could not be built", "sending");
-      continue;
-    }
-    // An opt-out can arrive while earlier recipients in this batch are being sent.
-    const reason = await suppressionReason(db, recipient.email);
-    if (reason) {
-      await suppress(recipient.id, reason, "sending");
-      continue;
-    }
-    // The same for every attempt, so a mail program recognizes a copy.
-    const messageId = newMessageId(recipient.id);
-    try {
-      await sendMessage(sender, {
-        to: [{ email: recipient.email, name: recipient.mergeData["contact.name"] || null }],
-        subject: message.subject,
-        html: message.html,
-        text: message.text,
-        headers: message.headers,
-        messageId,
-      });
-    } catch (error) {
-      const reason = mailErrorMessage(error, "Sending failed");
-      if (error instanceof SystemEmailUnreadableError) {
-        // Every other recipient of the batch would meet the same error: wait.
-        await release(db, recipient, { countAttempt: false, error: reason });
-        await continueLater(queue.slice(index), payload.round, unreadableRetryAt());
-        return;
+      // An opt-out can arrive while earlier recipients in this batch are being sent.
+      const reason = await suppressionReason(db, recipient.email);
+      if (reason) {
+        await suppress(id, reason, "sending");
+        return null;
       }
-      const unconfirmed = error instanceof UnconfirmedDeliveryError;
-      if (!unconfirmed && (isPermanentFailure(error) || recipient.attempts >= MAX_RECIPIENT_ATTEMPTS)) {
-        await fail(db, mailingId, [recipient.id], reason, "sending");
-        continue;
-      }
-      const remaining = queue.slice(index + 1);
-      let problem = `The mail server kept refusing: ${reason}`;
-      if (unconfirmed) {
-        // It may have arrived: never again. The others wait, as the mail server has a problem.
+      // The same for every attempt, so a mail program recognizes a copy.
+      const messageId = newMessageId(id);
+      return {
+        record: { recipient, logged: message.logged, messageId },
+        message: {
+          to: [{ email: recipient.email, name: recipient.mergeData["contact.name"] || null }],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+          headers: message.headers,
+          messageId,
+        },
+      };
+    });
+    if (result.outcome === "nothing") continue;
+    if (result.outcome === "wait") {
+      // Every other recipient of the batch would have to wait as well.
+      if (result.reason) {
         await db
           .update(mailingRecipients)
-          .set({ status: "unknown", lastError: reason, updatedAt: new Date() })
-          .where(and(eq(mailingRecipients.id, recipient.id), eq(mailingRecipients.status, "sending")));
-        if (remaining.length === 0) break;
-        problem = "The mail server kept losing the connection before it confirmed a message";
-      } else {
-        // Temporary: try again later, this recipient after the others.
-        await release(db, recipient, { countAttempt: true, error: reason });
-        remaining.push(recipient.id);
+          .set({ lastError: result.reason, updatedAt: new Date() })
+          .where(and(eq(mailingRecipients.id, id), eq(mailingRecipients.status, "pending")));
       }
-      const nextRound = progressed ? 1 : payload.round + 1;
-      if (nextRound > MAX_ROUNDS) {
-        await fail(db, mailingId, remaining, problem, "pending");
-        break;
-      }
-      logger.warn({ mailingId, recipientId: recipient.id, err: error }, "mailing send failed temporarily");
-      await continueLater(remaining, nextRound, backoff(nextRound));
+      await continueLater(queue.slice(index), payload.round, result.until);
       return;
     }
-    await recordSent(mailing, recipient, sender, { logged: message.logged, messageId });
-    progressed = true;
+    const { recipient } = result.record;
+    if (result.outcome === "sent") {
+      await recordSent(mailing, recipient, sender, result.record);
+      progressed = true;
+      continue;
+    }
+    const { outcome, reason } = result;
+    if (outcome === "refused" || (outcome === "failed" && recipient.attempts >= MAX_RECIPIENT_ATTEMPTS)) {
+      await fail(db, mailingId, [id], reason, "sending");
+      continue;
+    }
+    // Unknown: it may have arrived, never again. Otherwise later, after the others.
+    await db
+      .update(mailingRecipients)
+      .set({
+        status: outcome === "unknown" ? "unknown" : "pending",
+        lastError: reason,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(mailingRecipients.id, id), eq(mailingRecipients.status, "sending")));
+    const remaining = [...queue.slice(index + 1), ...(outcome === "unknown" ? [] : [id])];
+    if (remaining.length === 0) break;
+    // The mail server has a problem: the others wait too.
+    const nextRound = progressed ? 1 : payload.round + 1;
+    if (nextRound > MAX_ROUNDS) {
+      const problem =
+        outcome === "unknown"
+          ? "The mail server kept losing the connection before it confirmed a message"
+          : `The mail server kept refusing: ${reason}`;
+      await fail(db, mailingId, remaining, problem, "pending");
+      break;
+    }
+    logger.warn({ mailingId, recipientId: id, err: result.error }, "mailing send failed temporarily");
+    await continueLater(remaining, nextRound, backoff(nextRound));
+    return;
   }
   await completeIfDone(mailingId);
+}
+
+/**
+ * Settles recipients whose worker stopped during the send (task
+ * `mailings.recover-interrupted`), and lets their job run again at once for
+ * the recipients that are left.
+ */
+export async function recoverInterruptedMailings(): Promise<void> {
+  const interrupted = await getDb().transaction(async (tx) => {
+    const rows = await tx
+      .update(mailingRecipients)
+      .set({ status: "unknown", lastError: INTERRUPTED, updatedAt: new Date() })
+      .where(
+        and(
+          eq(mailingRecipients.status, "sending"),
+          lt(mailingRecipients.updatedAt, sql`now() - ${INTERRUPTED_AFTER}`),
+        ),
+      )
+      .returning({ mailingId: mailingRecipients.mailingId, recipientId: mailingRecipients.id });
+    for (const { mailingId, recipientId } of rows) {
+      await releaseInterruptedJobs(
+        tx,
+        "mailings.deliver",
+        { mailingId, recipientIds: [recipientId] },
+        INTERRUPTED_AFTER,
+      );
+    }
+    return rows;
+  });
+  for (const row of interrupted) logger.warn(row, "mailing recipient interrupted, delivery unknown");
+  for (const mailingId of new Set(interrupted.map((row) => row.mailingId))) await completeIfDone(mailingId);
 }

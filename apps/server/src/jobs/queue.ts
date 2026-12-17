@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import type { TaskName, TaskPayload } from "./tasks";
 
@@ -32,4 +32,33 @@ export async function enqueue<N extends TaskName>(
     job_key => ${options.jobKey ?? null},
     priority => ${options.priority ?? 0}
   )`);
+}
+
+/**
+ * Lets a job whose worker crashed run again at once. Graphile Worker keeps the
+ * locks of a dead worker for 4 hours: on the job and on its named queue, so
+ * every other job of that queue waits too. Its own `force_unlock_workers`
+ * frees everything the worker process holds, also when that process is alive
+ * and busy with other jobs, so this frees only jobs locked for longer than
+ * `lockedFor` whose payload contains `payload`.
+ */
+export async function releaseInterruptedJobs<N extends TaskName>(
+  db: DbOrTx,
+  task: N,
+  payload: Partial<TaskPayload<N>>,
+  lockedFor: SQL,
+): Promise<void> {
+  await db.execute(sql`
+    with interrupted as (
+      select j.id, j.job_queue_id, j.locked_by from graphile_worker._private_jobs j
+      join graphile_worker._private_tasks t on t.id = j.task_id
+      where t.identifier = ${task} and j.payload::jsonb @> ${JSON.stringify(payload)}::jsonb
+        and j.locked_at < now() - ${lockedFor}
+      for update of j
+    ), jobs as (
+      update graphile_worker._private_jobs j set locked_at = null, locked_by = null
+      from interrupted i where j.id = i.id
+    )
+    update graphile_worker._private_job_queues q set locked_at = null, locked_by = null
+    from interrupted i where q.id = i.job_queue_id and q.locked_by = i.locked_by`);
 }

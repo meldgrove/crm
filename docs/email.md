@@ -119,15 +119,17 @@ with merge fields, and a preview.
   to the account's reply-to address, or else to the writer.
 - Messages are queued and sent by the worker with retries. Once sent, the
   message appears in the email log and as an `email` entry on each recipient
-  contact's timeline. A message that still fails after its last attempt is
-  logged with the status _failed_. When the mail server got the whole message
+  contact's timeline. A message that still fails after its last attempt, or
+  that the mail server refuses for good (a `5xx` answer such as "no such
+  mailbox"), is logged with the status _failed_. When the mail server got the whole message
   but did not confirm it (no answer within 10 minutes, or the connection
   closed), the message may have arrived: it is logged as _unknown_ and not sent
   again. Ask the recipient before sending it once more. **Administration →
   Status** counts these messages, also invitations and password links.
 - A worker can stop during a send, even before the mail server receives it.
   The CRM never retries an interrupted send automatically. Every five minutes,
-  the worker marks sends older than 30 minutes as _unknown_. Check
+  the worker marks sends older than 30 minutes as _unknown_; a mailing then
+  continues with its other recipients. Check
   **Administration → Status** for counts and the worker log for the message
   kind and queue ID. An interrupted send may have no timeline entry. Check
   delivery before sending another copy.
@@ -427,7 +429,7 @@ Server functions other modules use (all take the transaction they run in):
 | `unsubscribeLink({ email, contactId, locale })`                         | `email/unsubscribe.ts` | `{ url, headers }` for a recipient.                                                                                                  |
 | `isSuppressed(db, email)`, `suppressionsFor(db, emails)`                | `email/suppression.ts` | Check before sending a mailing.                                                                                                      |
 | `suppress(db, { email, reason, source })`, `unsuppress(db, …)`          | `email/suppression.ts` | Change the list (marks contacts).                                                                                                    |
-| `reserveSendSlot(db, account)`                                          | `email/throttle.ts`    | Take a slot of the account's send rate; reschedule when refused.                                                                     |
+| `handOff(db, sender, claim)`                                            | `email/handoff.ts`     | Send a queued message at most once, within the send rate; returns what to do next (sent, unknown, refused, failed, wait).            |
 | `recordEmail(db, record)`                                               | `email/log.ts`         | Store a message with thread, contact links and timeline entries.                                                                     |
 | `sanitizeRichText(html)`, `sanitizeEmailHtml(html)`, `htmlToText(html)` | `core/sanitize.ts`     | Sanitizing.                                                                                                                          |
 

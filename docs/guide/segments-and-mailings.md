@@ -209,7 +209,8 @@ too).
   mail server got the message but its answer is missing (none within 10
   minutes, or the connection closed), the recipient becomes **Unclear** instead
   of being sent again. The other recipients of the batch then wait as after a
-  temporary problem.
+  temporary problem. After a crash of the CRM they go out about half an hour
+  later.
 
 ## For integrators
 

@@ -95,9 +95,6 @@ function watchHandover(transport: Transporter) {
   });
 }
 
-/** When to try again while the system email can't be read. */
-export const unreadableRetryAt = () => new Date(Date.now() + 10 * 60_000);
-
 const transports = new Map<string, Transporter>();
 
 function transportFor({ account, systemUrl }: Sender): Transporter {
@@ -146,6 +143,11 @@ function transportFor({ account, systemUrl }: Sender): Transporter {
   watchHandover(transport);
   transports.set(cacheKey, transport);
   return transport;
+}
+
+/** Throws when the sender's mail server can't be used, e.g. `SystemEmailUnreadableError`. Connects to nothing. */
+export function prepareTransport(sender: Sender): void {
+  transportFor(sender);
 }
 
 /** The login a sender's mail server gets. */

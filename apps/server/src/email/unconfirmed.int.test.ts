@@ -191,6 +191,29 @@ describe.each(FAILURES)("a single message, when %s", (_name, outcome, useSender)
 });
 
 describe("a single message", () => {
+  it("fails at once when the mail server refuses it for good", async () => {
+    smtp = await fakeSmtp(() => "550 5.1.1 No such mailbox");
+    await useAccount();
+    const contact = await insertContact({ email: "gone@example.org" });
+    const messageId = await queueMessage(getDb(), {
+      kind: "one_to_one",
+      to: { email: "gone@example.org" },
+      subject: "Hello",
+      html: "<p>Hello</p>",
+      text: "Hello",
+      contactId: contact.id,
+      logToTimeline: true,
+    });
+    // Ends without an error: a job that failed would be tried again.
+    await runTask("email.send-outbound", { messageId });
+    expect(await getDb().select().from(outboundMessages)).toMatchObject([
+      { status: "failed", attempts: 1, lastError: expect.stringContaining("550") },
+    ]);
+    expect(await getDb().select().from(emails)).toMatchObject([
+      { status: "failed", error: expect.stringContaining("550") },
+    ]);
+  });
+
   it("is still retried after a connection lost before the body", async () => {
     let first = true;
     smtp = await fakeSmtp(() => {
