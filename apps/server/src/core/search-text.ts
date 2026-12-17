@@ -1,25 +1,48 @@
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 import type { RecordType } from "@crm/shared/entities";
 import type { DbOrTx } from "../db/client";
 import { contacts, customFieldDefinitions, deals, organizations } from "../db/schema";
 
 /**
  * Each record keeps `search_text`: the folded text of its searchable fields
- * (core fields below plus custom fields marked searchable). Record services
- * call `refreshSearchText` after every insert or update, in the same
- * transaction; changing a field's searchable flag refreshes the whole type.
+ * (the columns below plus custom fields marked searchable). `changeRecord`
+ * (records/lifecycle.ts) refreshes it when one of them changes; other writes,
+ * such as an insert, call `refreshSearchText` in the same transaction.
+ * Changing a field's searchable flag refreshes the whole type.
  */
-const CORE_SEARCH: Record<RecordType, { table: SQL; parts: SQL }> = {
+const SEARCHED: Record<RecordType, { table: PgTable; columns: Record<string, SQLWrapper> }> = {
   contact: {
-    table: sql`${contacts}`,
-    parts: sql`concat_ws(' ', ${contacts.firstName}, ${contacts.lastName}, ${contacts.email}, array_to_string(${contacts.additionalEmails}, ' '), ${contacts.phone}, ${contacts.mobile}, ${contacts.jobTitle}, ${contacts.addressCity})`,
+    table: contacts,
+    columns: {
+      firstName: contacts.firstName,
+      lastName: contacts.lastName,
+      email: contacts.email,
+      additionalEmails: sql`array_to_string(${contacts.additionalEmails}, ' ')`,
+      phone: contacts.phone,
+      mobile: contacts.mobile,
+      jobTitle: contacts.jobTitle,
+      addressCity: contacts.addressCity,
+    },
   },
   organization: {
-    table: sql`${organizations}`,
-    parts: sql`concat_ws(' ', ${organizations.name}, ${organizations.legalName}, ${organizations.email}, ${organizations.website}, ${organizations.addressCity}, ${organizations.type})`,
+    table: organizations,
+    columns: {
+      name: organizations.name,
+      legalName: organizations.legalName,
+      email: organizations.email,
+      website: organizations.website,
+      addressCity: organizations.addressCity,
+      type: organizations.type,
+    },
   },
-  deal: { table: sql`${deals}`, parts: sql`concat_ws(' ', ${deals.title})` },
+  deal: { table: deals, columns: { title: deals.title } },
 };
+
+/** Whether `search_text` depends on one of these columns. */
+export function changesSearchText(entityType: RecordType, columns: string[]): boolean {
+  return columns.some((column) => column === "customFields" || column in SEARCHED[entityType].columns);
+}
 
 async function searchableKeys(db: DbOrTx, entityType: RecordType): Promise<string[]> {
   const rows = await db
@@ -38,10 +61,10 @@ async function searchableKeys(db: DbOrTx, entityType: RecordType): Promise<strin
 /** Recomputes search_text for the given records, or every record of the type when `ids` is omitted. */
 export async function refreshSearchText(db: DbOrTx, entityType: RecordType, ids?: string[]) {
   if (ids && ids.length === 0) return;
-  const { table, parts } = CORE_SEARCH[entityType];
+  const { table, columns } = SEARCHED[entityType];
   const keys = await searchableKeys(db, entityType);
   const custom = keys.map((key) => sql`custom_fields ->> ${key}`);
-  const text = custom.length > 0 ? sql`concat_ws(' ', ${parts}, ${sql.join(custom, sql`, `)})` : parts;
+  const text = sql`concat_ws(' ', ${sql.join([...Object.values(columns), ...custom], sql`, `)})`;
   const where = ids ? sql`where id = any(${`{${ids.join(",")}}`}::uuid[])` : sql``;
   await db.execute(sql`update ${table} set search_text = coalesce(crm_fold(${text}), '') ${where}`);
 }

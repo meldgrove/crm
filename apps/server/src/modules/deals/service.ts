@@ -24,13 +24,7 @@ import {
   teams,
   users,
 } from "../../db/schema";
-import {
-  actorOf,
-  createdByColumns,
-  systemPrincipal,
-  updatedByColumns,
-  type Principal,
-} from "../../auth/principal";
+import { actorOf, createdByColumns, systemPrincipal, type Principal } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { addActivity } from "../../core/activities";
@@ -48,6 +42,7 @@ import { ensureTags } from "../../records/tags";
 import {
   assertOwnerAndTeam,
   bulkRecords,
+  changeRecord,
   deleteRecord,
   levelOnRecord,
   requireRecordWriter,
@@ -558,7 +553,6 @@ function uniqueContacts(links: DealContactInput[]): DealContactInput[] {
  */
 export async function updateDeal(ctx: ServiceContext, id: string, patch: DealPatch): Promise<Deal> {
   requireWriter(ctx);
-  const actorNow = actorOf(ctx.principal);
   const row = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "deal", id, "write", tx);
     await lockDefinitionsShared(tx, "deal");
@@ -612,23 +606,9 @@ export async function updateDeal(ctx: ServiceContext, id: string, patch: DealPat
       await requireReadable(ctx, tx, "organization", values.organizationId, "organizationId");
     }
     if (move) values.position = await positionIn(tx, move.to.stage.id, id, null);
-    const [updated] = await tx
-      .update(deals)
-      .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-      .where(eq(deals.id, id))
-      .returning();
-    await refreshSearchText(tx, "deal", [id]);
-    await audit(tx, ctx, { action: "update", entityType: "deal", entityId: id, changes });
-    await notifyOwnerChange(tx, ctx, {
-      entityType: "deal",
-      entityId: id,
-      title: updated!.title,
-      previousOwnerId: current.ownerId,
-      newOwnerId: updated!.ownerId,
-    });
-    await emitEvent(tx, "deal.updated", await eventRepresentation(tx, updated!));
-    if (move) await recordMove(tx, ctx, updated!, move);
-    return updated!;
+    const updated = await changeRecord(tx, ctx, dealWriter, current, { values, changes });
+    if (move) await recordMove(tx, ctx, updated, move);
+    return updated;
   });
   const after = await levelOnRecord(ctx.db, ctx.principal, "deal", row);
   return presentDeal(ctx.db, ctx.principal, row, after ?? "read");
@@ -641,7 +621,6 @@ export async function updateDeal(ctx: ServiceContext, id: string, patch: DealPat
  */
 export async function moveDeal(ctx: ServiceContext, id: string, input: DealMove): Promise<Deal> {
   requireWriter(ctx);
-  const actorNow = actorOf(ctx.principal);
   const { row, level } = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "deal", id, "write", tx);
     const current = await loadDealRow(tx, id, { forUpdate: true });
@@ -668,22 +647,16 @@ export async function moveDeal(ctx: ServiceContext, id: string, input: DealMove)
       move.values as Record<string, unknown>,
     );
     delete changes.stageChangedAt;
-    const [updated] = await tx
-      .update(deals)
-      .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-      .where(eq(deals.id, id))
-      .returning();
-    await audit(tx, ctx, { action: "update", entityType: "deal", entityId: id, changes });
-    await emitEvent(tx, "deal.updated", await eventRepresentation(tx, updated!));
-    await recordMove(tx, ctx, updated!, move);
-    return { row: updated!, level };
+    const updated = await changeRecord(tx, ctx, dealWriter, current, { values, changes });
+    await recordMove(tx, ctx, updated, move);
+    return { row: updated, level };
   });
   return presentDeal(ctx.db, ctx.principal, row, level);
 }
 
 // ── Delete, restore and bulk (records/lifecycle.ts) ──────────────────────
 
-const dealWriter: RecordWriter<DealRow> = {
+export const dealWriter: RecordWriter<DealRow> = {
   definition: dealType,
   lock: (db, id, options) => loadDealRow(db, id, { ...options, forUpdate: true }),
   representation: eventRepresentation,
@@ -733,14 +706,7 @@ async function linkWrite(
     const current = await loadDealRow(tx, dealId, { forUpdate: true });
     const changes = await work(tx);
     if (!changes) return { row: current, level };
-    const [row] = await tx
-      .update(deals)
-      .set({ version: current.version + 1, ...updatedByColumns(actorOf(ctx.principal)) })
-      .where(eq(deals.id, dealId))
-      .returning();
-    await audit(tx, ctx, { action: "update", entityType: "deal", entityId: dealId, changes });
-    await emitEvent(tx, "deal.updated", await eventRepresentation(tx, row!));
-    return { row: row!, level };
+    return { row: await changeRecord(tx, ctx, dealWriter, current, { changes }), level };
   });
   return presentDeal(ctx.db, ctx.principal, row, level);
 }

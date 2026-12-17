@@ -2,15 +2,13 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Contact, ContactOrganizationInput } from "@crm/shared/api/contacts";
 import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
-import { actorOf, updatedByColumns } from "../../auth/principal";
 import { audit, diff } from "../../core/audit";
 import type { ServiceContext } from "../../core/context";
-import { emitEvent } from "../../core/events";
 import type { Tx } from "../../db/client";
-import { contactOrganizations as links, contacts } from "../../db/schema";
+import { contactOrganizations as links } from "../../db/schema";
 import { conflict, notFound, validationError } from "../../http/errors";
-import { requireRecordWriter } from "../../records/lifecycle";
-import { eventRepresentation, loadContactRow, presentContact, requireOrganization } from "./service";
+import { changeRecord, requireRecordWriter } from "../../records/lifecycle";
+import { contactWriter, loadContactRow, presentContact, requireOrganization } from "./service";
 
 type Patch = Omit<ContactOrganizationInput, "organizationId">;
 export type LinkChange =
@@ -107,13 +105,8 @@ export async function writeLink(
   side: "contact" | "organization",
 ) {
   await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
-  await loadContactRow(tx, contactId, { forUpdate: true });
+  const current = await loadContactRow(tx, contactId, { forUpdate: true });
   const result = await changeLink(tx, contactId, change);
-  const [row] = await tx
-    .update(contacts)
-    .set({ version: sql`${contacts.version} + 1`, ...updatedByColumns(actorOf(ctx.principal)) })
-    .where(eq(contacts.id, contactId))
-    .returning();
   if (side === "organization") {
     await audit(tx, ctx, {
       action: "update",
@@ -127,9 +120,8 @@ export async function writeLink(
     side === "contact" && result.changed
       ? { [`organizations.${result.organizationId}`]: result.changed }
       : { organizations: result.describe(result.organizationId) };
-  await audit(tx, ctx, { action: "update", entityType: "contact", entityId: contactId, changes });
-  await emitEvent(tx, "contact.updated", await eventRepresentation(tx, row!));
-  return { row: row!, linkId: result.linkId };
+  const row = await changeRecord(tx, ctx, contactWriter, current, { changes });
+  return { row, linkId: result.linkId };
 }
 
 async function editLink(ctx: ServiceContext, contactId: string, change: LinkChange): Promise<Contact> {

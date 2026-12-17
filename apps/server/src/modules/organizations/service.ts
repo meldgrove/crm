@@ -12,13 +12,7 @@ import { ACTOR_KINDS, type Actor, type ActorKind } from "@crm/shared/attribution
 import { levelAtLeast, type AccessLevel } from "@crm/shared/roles";
 import type { DbOrTx } from "../../db/client";
 import { organizations, teams, users } from "../../db/schema";
-import {
-  actorOf,
-  createdByColumns,
-  systemPrincipal,
-  updatedByColumns,
-  type Principal,
-} from "../../auth/principal";
+import { actorOf, createdByColumns, systemPrincipal, type Principal } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit, diff } from "../../core/audit";
 import { addActivity } from "../../core/activities";
@@ -35,6 +29,7 @@ import { ensureTags } from "../../records/tags";
 import {
   assertOwnerAndTeam,
   bulkRecords,
+  changeRecord,
   deleteRecord,
   levelOnRecord,
   requireRecordWriter,
@@ -346,7 +341,6 @@ export async function updateOrganization(
   patch: OrganizationPatch,
 ): Promise<Organization> {
   requireWriter(ctx);
-  const actorNow = actorOf(ctx.principal);
   const row = await ctx.db.transaction(async (tx) => {
     const level = await requireAccess(ctx, "organization", id, "write", tx);
     await lockDefinitionsShared(tx, "organization");
@@ -366,22 +360,7 @@ export async function updateOrganization(
     await assertFieldsWritable(tx, ctx.principal, "organization", Object.keys(changes));
     if (changes.ownerId || changes.teamId) await assertOwnerAndTeam(tx, values.ownerId, values.teamId);
     if (changes.parentId && values.parentId) await assertParent(ctx, tx, id, values.parentId);
-    const [updated] = await tx
-      .update(organizations)
-      .set({ ...values, version: current.version + 1, ...updatedByColumns(actorNow) })
-      .where(eq(organizations.id, id))
-      .returning();
-    await refreshSearchText(tx, "organization", [id]);
-    await audit(tx, ctx, { action: "update", entityType: "organization", entityId: id, changes });
-    await notifyOwnerChange(tx, ctx, {
-      entityType: "organization",
-      entityId: id,
-      title: updated!.name,
-      previousOwnerId: current.ownerId,
-      newOwnerId: updated!.ownerId,
-    });
-    await emitEvent(tx, "organization.updated", await eventRepresentation(tx, updated!));
-    return updated!;
+    return changeRecord(tx, ctx, organizationWriter, current, { values, changes });
   });
   // A new owner or team can change what the principal holds.
   const after = await levelOnRecord(ctx.db, ctx.principal, "organization", row);

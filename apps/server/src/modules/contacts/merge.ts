@@ -1,32 +1,28 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Contact, ContactMerge } from "@crm/shared/api/contacts";
-import { contacts, dealContacts, deals, followUps } from "../../db/schema";
-import { actorOf, updatedByColumns } from "../../auth/principal";
+import { dealContacts, deals, followUps } from "../../db/schema";
+import { actorOf } from "../../auth/principal";
 import { requireScope, type ServiceContext } from "../../core/context";
-import { audit, diff } from "../../core/audit";
+import { diff } from "../../core/audit";
 import { addActivity } from "../../core/activities";
-import { emitEvent } from "../../core/events";
-import { refreshSearchText } from "../../core/search-text";
 import { assertFieldsWritable } from "../../access/fields";
 import { requireAccess } from "../../access/records";
 import { roleAllows } from "../../access/rule";
 import { conflict, forbidden, validationError } from "../../http/errors";
 import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
-import { ownerAndTeamProblems, requireAccessOnRow } from "../../records/lifecycle";
+import { changeRecord, ownerAndTeamProblems, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
 import { ensureTags } from "../../records/tags";
-import { notifyOwnerChange } from "../../core/notify";
 import type { DbOrTx } from "../../db/client";
 import { emailStatusFor } from "../../email/suppression";
 import {
   assertEmailsFree,
   contactName,
-  eventRepresentation,
+  contactWriter,
   loadContactRow,
   presentContact,
   softDelete,
-  type ContactRow,
 } from "./service";
 
 /** Core fields a merge can take from the source contact. */
@@ -140,7 +136,6 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
   const targetId = input.targetId.toLowerCase();
   if (sourceId === targetId) throw validationError({ sourceId: ["Choose two different contacts"] });
   const taken = new Set(input.takeFromSource ?? []);
-  const actorNow = actorOf(ctx.principal);
   const row = await ctx.db.transaction(async (tx) => {
     await requireAccess(ctx, "contact", sourceId, "manage", tx);
     await requireAccess(ctx, "contact", targetId, "manage", tx);
@@ -226,22 +221,10 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       changes.emailStatus = [target.emailStatus, status];
     }
     await moveRelations(tx, source.id, target.id);
-    const [updated] = await tx
-      .update(contacts)
-      .set({
-        ...(values as Partial<ContactRow>),
-        version: target.version + 1,
-        ...updatedByColumns(actorNow),
-      })
-      .where(eq(contacts.id, target.id))
-      .returning();
-    await refreshSearchText(tx, "contact", [target.id]);
-    await notifyOwnerChange(tx, ctx, {
-      entityType: "contact",
-      entityId: target.id,
-      title: contactName(updated!),
-      previousOwnerId: target.ownerId,
-      newOwnerId: updated!.ownerId,
+    const updated = await changeRecord(tx, ctx, contactWriter, target, {
+      values,
+      changes: { ...changes, mergedFrom: source.id },
+      as: { action: "merge", topic: "contact.merged", data: { mergedContactId: source.id } },
     });
     await addActivity(tx, {
       entityType: "contact",
@@ -249,19 +232,9 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       type: "system",
       title: `Merged with ${contactName(source) || "a duplicate"}`,
       metadata: { mergedContactId: source.id },
-      actor: actorNow,
+      actor: actorOf(ctx.principal),
     });
-    await audit(tx, ctx, {
-      action: "merge",
-      entityType: "contact",
-      entityId: target.id,
-      changes: { ...changes, mergedFrom: source.id },
-    });
-    await emitEvent(tx, "contact.merged", {
-      ...(await eventRepresentation(tx, updated!)),
-      mergedContactId: source.id,
-    });
-    return updated!;
+    return updated;
   });
   return presentContact(ctx.db, ctx.principal, row, "manage");
 }

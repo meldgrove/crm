@@ -183,9 +183,11 @@ Contacts, organizations and deals share one platform in
   search, filters, sort, columns, pages and row access in one query), the
   **filter compiler** (rules validated against field kinds, then compiled to
   SQL), **CSV export**, and the conditions of **dynamic segments**.
-- The **record lifecycle** (`records/lifecycle.ts`) deletes, restores and
-  runs bulk actions for every type in one transaction each (access, version,
-  attribution, audit, owner notification, webhook). A record module passes
+- The **record lifecycle** (`records/lifecycle.ts`) changes, deletes and
+  restores records and runs bulk actions, for every type. Every change to a
+  record, also of its links, goes through `changeRecord`, which writes
+  version, attribution, search text, audit entry, owner notification and
+  webhook together. A record module passes
   its type's writer, whose hooks add what only that type does.
 - Global search, sharing, saved views, tags, custom field administration,
   history and the timeline work for every registered type.
