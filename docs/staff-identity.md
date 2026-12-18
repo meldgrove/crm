@@ -299,7 +299,9 @@ successful sign-in establishes a different role or the mapping is replaced.
   `localSuperadmins` in the plan for the new count. Group assignments depend
   on verified sign-ins and are separate from these local assignments.
 
-Sign in again after applying the policy. Verify the role in the user menu.
+Sign in again after applying the policy. Open **Administration** from the
+user menu and check that **Audit log** appears in the sidebar. Only
+superadmins see this link.
 To recover access if no superadmin remains, review and apply a corrected
 mapping on the server.
 

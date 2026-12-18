@@ -65,7 +65,8 @@ The sidebar has search at the top, then two groups.
 - **Workspace**: Overview, Contacts, Organizations, Deals and Forms.
 - **Outreach**: Segments, Mailings and Emails.
 
-Administrators can open **Administration** with the shield in the header.
+Administrators can open **Administration** from the user menu or the
+shield in the header.
 It has its own sidebar. **Back to CRM** returns to the previous page.
 
 **Ctrl+B** (**⌘B** on a Mac) hides or shows the sidebar. On a phone, the
