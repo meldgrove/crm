@@ -614,6 +614,14 @@ backup and the restore can be sent a second time.
 
 ## Upgrades
 
+**Upgrading from 0.3 to 0.4** — Use 0.4.0-rc.3 or later for testing.
+Skip the earlier candidates and their external Event transfer steps.
+Before starting automatic migrations, [prepare staff sign-in](staff-identity.md),
+[retain existing events in CRM](event-transfer.md) and
+[review the appointment archive procedure](#upgrading-from-appointment-scheduling).
+Use the Compose files from the exact candidate tag for testing. The
+`stable` branch follows stable releases.
+
 1. Read the release notes of every
    [release](https://github.com/meldgrove/crm/releases) since yours for steps
    that need your attention.

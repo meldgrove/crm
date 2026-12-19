@@ -97,7 +97,7 @@ function Occurrence({ row, events }: { row: AttendanceOccurrence; events: Attend
               </Select>
             </Field>
           </div>
-          {row.provider === "zoom" ? (
+          {row.provider === "zoom" && events.length > 0 ? (
             <Field>
               <FieldLabel htmlFor={id + "pair"}>{t("pair")}</FieldLabel>
               <Select value={pair} onValueChange={setPair}>
@@ -187,6 +187,7 @@ export function AttendancePage() {
         <div className="grid min-w-0 gap-4 lg:grid-cols-2">
           {(["event", "zoom"] as const).map((provider) => {
             const source = sources.find((s) => s.provider === provider);
+            if (provider === "event" && !source) return null;
             return (
               <SourceCard key={provider + (source?.account ?? "")} provider={provider} source={source} />
             );

@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { carry, enqueue } from "./queue";
-import type { Answers } from "@crm/shared/api/events";
+import { seatStates, type Answers } from "@crm/shared/api/events";
 import { linkGuest } from "./contact";
 
 export type Person = {
@@ -23,8 +23,8 @@ const ids = (people: Pick<Person, "id">[]) => people.map((person) => person.id);
 async function freeSeats(tx: PoolClient, session: string) {
   const { rows } = await tx.query<{ free: number }>(
     `SELECT o.capacity-count(p.id)::int AS free FROM event_occurrences o LEFT JOIN event_participants p
-      ON p.occurrence_id=o.id AND p.state IN ('registered','attended') WHERE o.id=$1 GROUP BY o.id`,
-    [session],
+      ON p.occurrence_id=o.id AND p.state = ANY($2::text[]) WHERE o.id=$1 GROUP BY o.id`,
+    [session, seatStates],
   );
   // A CRM import can bring more guests than the session has seats.
   return Math.max(0, rows[0]!.free);

@@ -10,17 +10,21 @@ waiting-room visit alone does not count.
 ## Connect a source
 
 Run the database migrations and keep the CRM worker running. Under
-**Administration → Attendance**, signed-in superadmins can connect one
-Event installation and one Zoom account. Both are off by default. Keep the
-dedicated credentials in the password manager. CRM encrypts them with
+**Administration → Attendance**, superadmins can connect one Zoom account.
+Existing standalone Event connections remain available for maintenance.
+Keep dedicated credentials in a password manager. CRM encrypts them with
 `ENCRYPTION_KEY`. Replacing a credential keeps the installation and its
 history. Disconnect first to switch installations.
 
-### Meldgrove Event
+### Existing Meldgrove Event connections
 
-Enter the public HTTPS origin of Event, such as `https://event.example.org`,
-and its dedicated attendance token. CRM checks all resolved addresses,
-refuses private networks and follows no redirects. A worker sends the token
+CRM events need no connector. The settings page shows the legacy connection
+only while it exists. Disconnecting it removes its imported evidence and
+approvals. To keep them, leave the connection in place.
+
+The connector uses the saved HTTPS origin and a dedicated attendance token.
+CRM checks all resolved addresses, refuses private networks and follows
+no redirects. A worker sends the token
 as a bearer credential to `GET /api/v1/attendance?after=0` on Event, then
 repeats with the last committed cursor every five minutes.
 

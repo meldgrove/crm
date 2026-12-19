@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Pool, PoolClient } from "pg";
 import { addSession, isAdmin, one, recordChange, transaction, type Staff } from "./events";
 import { sessionChanged } from "./participants";
-import type { Edit, Field, SessionInput } from "@crm/shared/api/events";
+import { seatStates, type Edit, type Field, type SessionInput } from "@crm/shared/api/events";
 import { badRequest, conflict } from "../../http/errors";
 import { rescheduleReminders } from "./queue";
 
@@ -89,9 +89,9 @@ export async function editEvent(db: Pool, staff: Staff, id: string, data: Edit) 
       `SELECT o.*,
       count(p.id)::int AS taken,coalesce(bool_or(p.state='attended'),false) AS checked_in
       FROM event_occurrences o LEFT JOIN event_participants p
-        ON p.occurrence_id=o.id AND p.state IN ('registered','attended')
+        ON p.occurrence_id=o.id AND p.state = ANY($2::text[])
       WHERE o.event_id=$1 GROUP BY o.id`,
-      [id],
+      [id, seatStates],
     );
     const remaining = new Map(rows.map((s) => [s.id, s]));
     for (const session of data.sessions) {

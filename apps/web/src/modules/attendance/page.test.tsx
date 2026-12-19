@@ -66,6 +66,7 @@ it("warns before removing a meeting and omits retained secrets", async () => {
   const { queryClient } = renderInApp(<AttendancePage />);
   queryClient.setQueryData(["me"], { ...testMe, user: { ...testMe.user, role: "superadmin" } });
   const field = await screen.findByLabelText("Meeting IDs, separated by commas");
+  expect(screen.queryByLabelText("Event origin")).not.toBeInTheDocument();
   expect(screen.getByText(/Incomplete. Check credentials/)).toBeInTheDocument();
   fireEvent.change(field, { target: { value: "" } });
   fireEvent.submit(field.closest("form")!);
@@ -80,4 +81,13 @@ it("warns before removing a meeting and omits retained secrets", async () => {
       meetingIds: [],
     }),
   );
+});
+
+it("keeps the existing standalone Event connection manageable", async () => {
+  const source = { provider: "event", account: "https://event.example.org", meetingIds: [] };
+  mockApi({ "GET /attendance/settings": () => ({ sources: [source], occurrences: [] }) });
+  const { queryClient } = renderInApp(<AttendancePage />);
+  queryClient.setQueryData(["me"], { ...testMe, user: { ...testMe.user, role: "superadmin" } });
+  expect(await screen.findByLabelText("Event origin")).toHaveValue(source.account);
+  expect(screen.getByRole("button", { name: "Disconnect" })).toBeEnabled();
 });

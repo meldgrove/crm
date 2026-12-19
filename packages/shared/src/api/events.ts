@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// CRM 0.3 no-shows keep their seat. This does not grant check-in or meeting access.
+export const seatStates: readonly string[] = ["registered", "attended", "no_show"];
+
 const short = (limit: number) =>
   z
     .string()
