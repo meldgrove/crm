@@ -6,9 +6,9 @@ import { TooltipProvider } from "@meldgrove/ui/tooltip";
 import { LocaleContext } from "@/i18n";
 import { recordKeys } from "@/lib/records";
 import { appRoute } from "@/routes/app";
-import { editContactRoute } from "@/modules/contacts/contact-form";
-import { editOrganizationRoute } from "@/modules/organizations/organization-form";
-import { editDealRoute } from "@/modules/deals/deal-form";
+import { editContactRoute, newContactRoute } from "@/modules/contacts/contact-form";
+import { editOrganizationRoute, newOrganizationRoute } from "@/modules/organizations/organization-form";
+import { editDealRoute, newDealRoute } from "@/modules/deals/deal-form";
 import { testMe, stubApi, field } from "./test-utils";
 
 vi.mock("@/routes/app", async () => ({
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const id = "00000000-0000-4000-8000-000000000a11";
 const types = ["contact", "organization", "deal"] as const;
-async function setup(type: (typeof types)[number]) {
+async function setup(type: (typeof types)[number], create = false) {
   const me = testMe();
   me.preferences.timeZone = "Europe/Paris";
   const path = "/" + type + "s/" + id;
@@ -39,6 +39,9 @@ async function setup(type: (typeof types)[number]) {
     currency: "EUR",
   };
   const current = vi.fn<() => typeof record | Response>(() => record);
+  const write = vi.fn<() => Response | Promise<Response>>(
+    () => new Response(JSON.stringify({ error: { code: "conflict", message: "Changed" } }), { status: 409 }),
+  );
   const calls = stubApi({
     ["GET " + path]: current,
     ["GET /metadata/" + type + "/fields"]: () => ({
@@ -46,18 +49,26 @@ async function setup(type: (typeof types)[number]) {
       groups: [],
       fields: [field({ key: "custom.visit", kind: "datetime", label: "Visit", source: "custom" })],
     }),
+    "GET /sharing/principals": () => [{ id, label: "New owner", principalType: "user" }],
     "GET /organizations/similar": () => ({ items: [] }),
     "GET /pipelines": () => [
       { isActive: true, id: "pi", name: "General", stages: [{ id: "st", name: "Open", kind: "open" }] },
     ],
-    ["PATCH " + path]: () =>
-      new Response(JSON.stringify({ error: { code: "conflict", message: "Changed" } }), { status: 409 }),
+    ["PATCH " + path]: write,
+    ["POST /" + type + "s"]: write,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15000 } } });
   client.setQueryData(["me"], me);
   const router = createRouter({
-    routeTree: appRoute.addChildren([editContactRoute, editOrganizationRoute, editDealRoute]),
-    history: createMemoryHistory({ initialEntries: [path + "/edit"] }),
+    routeTree: appRoute.addChildren([
+      editContactRoute,
+      editOrganizationRoute,
+      editDealRoute,
+      newContactRoute,
+      newOrganizationRoute,
+      newDealRoute,
+    ]),
+    history: createMemoryHistory({ initialEntries: [create ? "/" + type + "s/new" : path + "/edit"] }),
   });
   render(
     <QueryClientProvider client={client}>
@@ -72,6 +83,8 @@ async function setup(type: (typeof types)[number]) {
   const next = { ...record, version: 8, name: "New", title: "New", firstName: "New" };
   return {
     current,
+    router,
+    write,
     visit,
     patches: () => calls.filter((c) => c.method === "PATCH"),
     refresh: async () => {
@@ -129,4 +142,55 @@ it.each(types)("blocks a skipped time but allows an explicit clear in the %s for
   save();
   await screen.findByRole("button", { name: "Reload" });
   expect(patches()[0]?.body).toEqual({ version: 7, customFields: { visit: null } });
+});
+
+for (const create of [false, true]) {
+  it.each(types)(
+    `pauses the ${create ? "new" : "edit"} %s form until a refused save finishes`,
+    async (type) => {
+      const { write, visit } = await setup(type, create);
+      const reply = Promise.withResolvers<Response>();
+      write.mockReturnValueOnce(reply.promise);
+      const key = type === "contact" ? "firstName" : type === "deal" ? "title" : "name";
+      const input = document.getElementById(`${type}-${key}`)!;
+      fireEvent.change(input, { target: { value: "Draft" } });
+      save();
+      await waitFor(() => expect(write).toHaveBeenCalledOnce());
+      expect(input).toBeDisabled();
+      expect(visit).toBeDisabled();
+      fireEvent.submit(input.closest("form")!);
+      expect(write).toHaveBeenCalledOnce();
+      reply.resolve(
+        Response.json(
+          { error: { code: "conflict", message: "Taken", fields: { [key]: ["Taken"] } } },
+          { status: 409 },
+        ),
+      );
+      await screen.findByText("Taken");
+      expect(input).toBeEnabled();
+      expect(input).toHaveValue("Draft");
+      expect(input).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    },
+  );
+}
+
+it("ignores an open picker and stays on the page the person chose during a save", async () => {
+  const { write, router } = await setup("contact");
+  const reply = Promise.withResolvers<Response>();
+  write.mockReturnValueOnce(reply.promise);
+  const input = screen.getByDisplayValue("Old");
+  fireEvent.change(input, { target: { value: "Draft" } });
+  const owner = document.getElementById("contact-ownerId")!;
+  fireEvent.click(owner);
+  const option = await screen.findByText("New owner");
+  fireEvent.submit(input.closest("form")!);
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+  fireEvent.click(option);
+  expect(owner).not.toHaveTextContent("New owner");
+  await act(() => router.navigate({ to: "/organizations/new", ignoreBlocker: true }));
+  await act(async () => {
+    reply.resolve(Response.json({ id, version: 8 }));
+  });
+  expect(router.state.location.pathname).toBe("/organizations/new");
 });

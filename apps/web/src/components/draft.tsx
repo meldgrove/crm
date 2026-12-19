@@ -127,6 +127,7 @@ export function useDraft<S, V extends object>(
     values: draft.values,
     version: draft.version,
     dirty,
+    saving,
     /** Somebody else saved a newer version while there is text here. Never true during a save. */
     conflict: !saving && (newer || draft.rejected),
     errors,
