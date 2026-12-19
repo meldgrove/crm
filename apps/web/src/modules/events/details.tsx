@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
-import type { Delivery, Details, Field, Person } from "@crm/shared/api/events";
+import { seatStates, type Delivery, type Details, type Field, type Person } from "@crm/shared/api/events";
 import { useFormatter } from "@/hooks/use-me";
 import { api, errorMessage } from "@/lib/api";
 import { guestState, useEventsT } from "./messages";
@@ -397,7 +397,7 @@ export function EventDetails({
                 {[
                   [t("invited"), count("invited")],
                   [t("pending"), count("pending")],
-                  [t("booked"), count("registered") + count("attended") + " / " + s.capacity],
+                  [t("booked"), rows.filter((p) => seatStates.includes(p.state)).length + " / " + s.capacity],
                   [t("waitlisted"), count("waitlisted")],
                   [t("attended"), count("attended")],
                   [t("cancelled"), count("cancelled")],

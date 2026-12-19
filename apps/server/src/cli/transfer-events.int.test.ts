@@ -156,11 +156,11 @@ it("keeps a frozen CRM 0.3 roster locally without activating old invitations or 
     const db = getDb(),
       pool = getPool();
     const files = readMigrationFiles({ migrationsFolder: migrationsFolder() });
-    const index = files.findIndex((file) => file.sql[0]?.includes("CREATE TEMP VIEW event_transfer AS"));
+    // The published 0.3.0 schema ends at 0001_initial. Stage before any 0.4 migration.
     await pool.query(
       "create schema drizzle;create table drizzle.__drizzle_migrations(id serial primary key,hash text not null,created_at bigint)",
     );
-    for (const migration of files.slice(0, index)) {
+    for (const migration of files.slice(0, 2)) {
       for (const statement of migration.sql) await pool.query(statement);
       await pool.query("insert into drizzle.__drizzle_migrations(hash,created_at) values ($1,$2)", [
         migration.hash,

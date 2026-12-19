@@ -11,7 +11,7 @@ import { Textarea } from "@meldgrove/ui/textarea";
 import { NativeSelect } from "@meldgrove/ui/native-select";
 import { SecretInput } from "@meldgrove/ui/secret-input";
 import { PageHeader } from "@meldgrove/ui/page";
-import type { Details, Field, Person } from "@crm/shared/api/events";
+import { seatStates, type Details, type Field, type Person } from "@crm/shared/api/events";
 import { DraftConflict, useDraft } from "@/components/draft";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { useModuleEnabled } from "@/lib/modules";
@@ -48,7 +48,7 @@ function SessionEditor({
 }) {
   const t = useEventsT();
   const { original } = session;
-  const booked = people.filter((p) => ["attended", "registered"].includes(p.state)).length;
+  const booked = people.filter((p) => seatStates.includes(p.state)).length;
   const locked =
     published &&
     original &&

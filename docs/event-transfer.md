@@ -1,7 +1,8 @@
 # Keep CRM 0.3 events in CRM
 
-Use an image that includes `cli transfer-events retain`. Earlier 0.4
-release candidates retire legacy events without installing this module.
+Upgrade directly from 0.3 to 0.4.0-rc.3 or later. Skip rc.1 and rc.2 and
+their standalone Event transfer instructions. Use the new CRM image for
+`cli transfer-events retain` before running migrations.
 A fresh database or a CRM without legacy event data needs no preparation.
 A database already migrated past the old tables cannot recover rosters
 from this command. Keep the original backup. If an external handover
@@ -12,7 +13,8 @@ was already verified, reconcile records and deliveries before proceeding.
 Each non-deleted event becomes one invitation-only event with one
 bookable session, matching the old event-wide seat count. Its ID,
 title, description, owner, dates, venue, HTTPS meeting link, roster,
-contact links, waitlist order and attendance carry over. A missing
+contact links, waitlist order and attendance carry over. As in 0.3, a guest
+marked as a no-show still counts toward the seat limit. A missing
 owner needs an active administrator. A missing end defaults to one hour
 after the start and an unlimited event gets 100,000 seats. Drafts with
 registrations become completed events. Check these values and access

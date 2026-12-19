@@ -268,6 +268,30 @@ it("serialises competing confirmations and promotes the waiting guest when seats
   expect(await getDb().select().from(contacts)).toHaveLength(2);
 });
 
+it("keeps a migrated no-show's seat and promotes the first waiting guest only when capacity grows", async () => {
+  const { cookie } = await login();
+  const { path, occurrence, registration } = await publish(cookie);
+  for (const state of ["no_show", "waitlisted"]) {
+    const contact = await insertContact({ email: state + "@example.org" });
+    await getDb().insert(eventParticipants).values({
+      contactId: contact.id,
+      email: contact.email,
+      state,
+      occurrenceId: occurrence,
+    });
+  }
+  const email = "later@example.org";
+  await post(registration, { answers, email, name: "Later guest" });
+  const { token } = await participant(email);
+  expect((await post(guest + "/confirm", { token })).body).toEqual({ state: "waitlisted" });
+  const edit = { ...draft, sessions: [{ ...session, id: occurrence, capacity: 2 }], revision: 2 };
+  expect((await post(path + "/edit", edit, cookie)).status).toBe(200);
+  expect((await participant("waitlisted@example.org")).state).toBe("registered");
+  expect((await participant(email)).state).toBe("waitlisted");
+  const reduce = { ...edit, sessions: [{ ...session, id: occurrence }], revision: 3 };
+  expect((await post(path + "/edit", reduce, cookie)).status).toBe(409);
+});
+
 it("issues a migrated booking link only once after the organiser checks the guest", async () => {
   const { cookie } = await login();
   const { path, occurrence } = await publish(cookie);

@@ -161,7 +161,7 @@ it("shows a roster without exposing CRM records and posts check-in on the partic
     details.publicUrl,
   );
   expect(screen.queryByRole("link", { name: "Dana" })).not.toBeInTheDocument();
-  expect(screen.getByText("1 / 20")).toBeInTheDocument();
+  expect(screen.getByText("2 / 20")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Check in" }));
   await waitFor(() => expect(calls[0]?.body).toEqual({ action: "check-in" }));
   await user.click(screen.getByRole("button", { name: "Invite people" }));
