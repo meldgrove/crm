@@ -20,6 +20,8 @@ import {
   runTask,
 } from "../../test/helpers";
 import { insertContact } from "../../email/test-support";
+import { segmentEmails } from "../events/segment";
+import { resolveRecipients } from "../mailings/audience";
 import {
   addSegmentMembers,
   contactSegments,
@@ -48,6 +50,46 @@ const memberNames = async (principal: Parameters<typeof contextFor>[0], id: stri
 
 describe("segments", () => {
   beforeEach(resetDatabase);
+
+  it.each(["static", "dynamic"] as const)(
+    "respects contact access across all uses of a %s segment",
+    async (type) => {
+      const manager = await createUser({ role: "manager" });
+      const ctx = contextFor(manager);
+      const admin = contextFor(await createUser({ role: "admin" }));
+      const visible = await insertContact({
+        ownerId: manager.id,
+        email: "visible@example.org",
+        addressCity: "Garden",
+      });
+      const noEmail = await insertContact({ ownerId: manager.id, email: null, addressCity: "Garden" });
+      const hidden = await insertContact({ email: "hidden@example.org", addressCity: "Garden" });
+      const segment = await createSegment(admin, {
+        name: "Members",
+        ...(type === "static"
+          ? { type, contactIds: [visible.id, noEmail.id, hidden.id] }
+          : { type, filters: rule("addressCity", "equals", "Garden") }),
+      });
+      await getDb().insert(objectGrants).values({
+        entityType: "segment",
+        entityId: segment.id,
+        principalType: "user",
+        principalId: manager.id,
+        level: "read",
+      });
+
+      const ids = async (viewer: typeof ctx, id: string) =>
+        (await listMembers(viewer, id, page)).items.map((member) => member.id).sort();
+      const readable = [visible.id, noEmail.id].sort();
+      expect(await ids(ctx, segment.id)).toEqual(readable);
+      const copy = await snapshotSegment(ctx, segment.id, {});
+      // Read the copy as admin so a second visibility filter cannot hide a leaked member.
+      expect(await ids(admin, copy.id)).toEqual(readable);
+      const recipients = await resolveRecipients(ctx.db, ctx, { kind: "segment", segmentId: segment.id });
+      expect(recipients.map((recipient) => recipient.email)).toEqual([visible.email]);
+      expect(await segmentEmails(ctx, segment.id)).toEqual([visible.email]);
+    },
+  );
 
   it("shows a contact's current memberships only where both records are readable", async () => {
     const member = await createUser();

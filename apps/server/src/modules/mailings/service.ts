@@ -21,7 +21,7 @@ import type {
 import type { ListResponse } from "@crm/shared/api/common";
 import { API_SCOPES, type ApiScope } from "@crm/shared/roles";
 import { getDb, type Db, type DbOrTx } from "../../db/client";
-import { apiKeys, contacts, emailAccounts, mailingRecipients, mailings, teams } from "../../db/schema";
+import { apiKeys, contacts, mailingRecipients, mailings, teams } from "../../db/schema";
 import { requireRole, requireScope, requireUser, type ServiceContext } from "../../core/context";
 import { grantCreatorAccess, requireAccess, visibleWhere } from "../../access/records";
 import { audit, diff } from "../../core/audit";
@@ -35,7 +35,6 @@ import { apiKeyStatus } from "../../auth/api-keys";
 import { AppError, conflict, fieldError, notFound } from "../../http/errors";
 import { logger } from "../../logger";
 import { queueMessage } from "../../email/outbox";
-import { canSend, resolveSender } from "../../email/transport";
 import {
   exampleMergeData,
   mergeDataForContact,
@@ -47,7 +46,8 @@ import { checkAudience, previewAudience } from "./audience";
 import { enqueueDelivery, failMailing } from "./delivery";
 import { toMailingDtos, type MailingRow } from "./dto";
 import { buildMessage } from "./render";
-import { accountForRetry, checkContent, launchMailing, senderFor } from "./start";
+import { accountForRetry, senderFor } from "./sender";
+import { checkContent, launchMailing } from "./start";
 import { maySendMailings, requireMailingSender } from "./permissions";
 
 /**
@@ -362,20 +362,6 @@ export async function deleteMailing(ctx: ServiceContext, id: string): Promise<vo
 
 // ---------------------------------------------------------------- test copy
 
-/** The account for a test copy: the mailing's own when usable, else the default one. */
-async function testSender(ctx: ServiceContext, row: MailingRow) {
-  if (row.accountId) {
-    const [account] = await ctx.db
-      .select({ id: emailAccounts.id, isActive: emailAccounts.isActive })
-      .from(emailAccounts)
-      .where(eq(emailAccounts.id, row.accountId));
-    if (account?.isActive) return { accountId: account.id, teamId: row.teamId };
-  }
-  const sender = await resolveSender(ctx.db, row.teamId, null);
-  if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
-  return { accountId: sender.account?.id ?? null, teamId: row.teamId };
-}
-
 /**
  * Sends one copy of a mailing to the signed-in person: subject marked
  * `[Test]`, merge fields for a chosen contact or with example values, an
@@ -397,16 +383,16 @@ export async function sendTest(
     bodyHtml: row.bodyHtml,
     contactId: input.contactId,
   });
-  const { accountId, teamId } = await testSender(ctx, row);
   await ctx.db.transaction(async (tx) => {
+    const sender = await senderFor(tx, ctx, row);
     await queueMessage(tx, {
       kind: "mailing_test",
       to: { email: user.email, name: user.name },
       subject: `[Test] ${preview.subject}`,
       html: preview.html,
       text: preview.text,
-      accountId,
-      teamId,
+      accountId: sender.account?.id ?? null,
+      teamId: row.teamId,
       userId: user.id,
       headers: { "X-Mailing-Test": "true" },
     });

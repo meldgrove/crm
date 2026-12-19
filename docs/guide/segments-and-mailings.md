@@ -124,7 +124,9 @@ without a value, is not saved; the app says so.
   values, exactly as it will be sent (including the unsubscribe footer).
 - **Send test to me** sends one copy to your own address. Its subject starts
   with `[Test]`, merge fields use the previewed contact, there is no tracking
-  and its unsubscribe link does nothing.
+  and its unsubscribe link does nothing. The same sender rules apply as for
+  **Send now**. If the chosen account is off or you can't use the team's
+  default account, the CRM explains why and asks you to choose another.
 - **Send now** or **Schedule** (managers): a scheduled mailing starts within a
   minute of its time. Who receives it is decided then, not when you schedule
   it. **Cancel schedule** turns it back into a draft. If somebody changed the
@@ -162,7 +164,8 @@ Members see a note instead and can **share** the draft with a manager.
 3. The messages go out in the background, in batches, within the sending
    account's limit of messages per minute (see
    [Sending limits](../email.md#sending-limits)). A large mailing to a slow
-   account simply takes longer.
+   account simply takes longer. Every batch keeps the account or system
+   email selected when the mailing started, even if the default changes.
 4. Every message carries a personal unsubscribe link: in the body (your own
    `{{unsubscribe.url}}` link, or a short footer the CRM adds when the message
    has none) and in the `List-Unsubscribe` headers that mail programs use for
@@ -214,10 +217,16 @@ too).
   retried with **Retry failed**.
 - When the mailing's **email account is switched off**, the mailing stops: the
   recipients left fail with that reason, and no other account takes over.
-  Switch the account on and choose **Retry failed**. If nobody chose an account
-  for the mailing, **Retry failed** uses the default account of that moment. An
-  account can't be deleted while a scheduled or sending mailing uses it. Once
-  it is deleted, the mailings it was chosen for can't be retried.
+  Switch the account on and choose **Retry failed**. An account can't be
+  deleted while a scheduled or sending mailing uses it. If the CRM recorded
+  that someone chose the account, deleting it prevents future retries.
+- If nobody chose an account, **Retry failed** keeps an active account. If the
+  mailing used system email or its automatic account is off or gone, the CRM
+  checks the current default. If that would change the sender, wait until the
+  mailing finishes and retry then.
+- Older mailings may lack a record of how the account was chosen. A retry
+  keeps the linked account, which must be active. If there is no linked
+  account, the CRM checks the current default.
 - Nobody gets the same mailing twice: a recipient is marked before its message
   is handed over and after it was accepted. If the CRM stops in between, or the
   mail server got the message but its answer is missing (none within 10

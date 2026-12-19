@@ -43,6 +43,7 @@ single email is tried again for about half an hour and then fails; a mailing
 stops (see [Failures and retries](guide/segments-and-mailings.md#failures-and-retries)).
 An account that a scheduled or sending mailing uses can't be deleted. Single
 emails queued for a deleted account go out through the default account.
+A mailing test copy keeps its sender and fails if that account is deleted.
 
 ### SMTP
 

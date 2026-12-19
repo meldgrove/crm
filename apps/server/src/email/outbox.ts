@@ -75,7 +75,11 @@ export async function queueMessage(db: DbOrTx, message: QueuedMessage): Promise<
   await enqueue(
     db,
     "email.send-outbound",
-    { messageId: row!.id },
+    // Deleting an account clears its outbox FK. Keep the test copy's choice through retries.
+    {
+      messageId: row!.id,
+      pinnedAccountId: message.kind === "mailing_test" ? (message.accountId ?? null) : undefined,
+    },
     { maxAttempts: 8, jobKey: `outbound:${row!.id}` },
   );
   return row!.id;

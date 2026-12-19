@@ -11,8 +11,8 @@ import { pollImapAccount } from "./inbound/imap";
 /** Sends one queued message (transactional or one-to-one), within the account's send rate. */
 const sendOutboundTask = defineTask(
   "email.send-outbound",
-  z.object({ messageId: z.uuid() }),
-  async ({ messageId }, helpers) => sendOutbound(messageId, helpers),
+  z.object({ messageId: z.uuid(), pinnedAccountId: z.uuid().nullable().optional() }),
+  sendOutbound,
 );
 
 const recoverOutbound = defineTask(
