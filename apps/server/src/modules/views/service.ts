@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { RecordType } from "@crm/shared/entities";
 import { roleAtLeast } from "@crm/shared/roles";
@@ -94,7 +95,8 @@ async function loadVisible(
     .from(savedViews)
     .leftJoin(users, eq(users.id, savedViews.ownerId))
     .where(and(eq(savedViews.id, id), options.evenIfHidden ? undefined : visibleViews(ctx)));
-  if (!row) throw notFound("This view no longer exists");
+  if (!row || (row.entityType === "deal" && !(await moduleEnabled("deals", db))))
+    throw notFound("This view no longer exists");
   return row;
 }
 
@@ -104,6 +106,7 @@ async function present(ctx: ServiceContext, row: ViewRow): Promise<SavedView> {
 
 /** `GET /views?entityType=`. */
 export async function listViews(ctx: ServiceContext, entityType: RecordType): Promise<SavedView[]> {
+  if (entityType === "deal" && !(await moduleEnabled("deals", ctx.db))) throw notFound();
   requireAnyScope(ctx, ["metadata:read", TYPE_SCOPES[entityType].read]);
   const rows = await ctx.db
     .select(viewColumns)
@@ -149,6 +152,7 @@ function checkSharing(ctx: ServiceContext, isShared: boolean | undefined) {
 export async function createView(ctx: ServiceContext, input: SavedViewInput): Promise<SavedView> {
   const user = requireUser(ctx);
   checkSharing(ctx, input.isShared);
+  if (input.entityType === "deal" && !(await moduleEnabled("deals", ctx.db))) throw notFound();
   await checkLayout(ctx.db, input.entityType, input);
   const [row] = await ctx.db
     .insert(savedViews)

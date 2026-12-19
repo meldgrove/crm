@@ -1,3 +1,4 @@
+import { moduleVisible } from "../core/modules";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { AccessLevel } from "@crm/shared/roles";
 import type { ShareableType } from "@crm/shared/entities";
@@ -39,6 +40,12 @@ export async function loadGrants(db: DbOrTx, entityType: ShareableType, entityId
     .where(and(eq(objectGrants.entityType, entityType), eq(objectGrants.entityId, entityId)));
 }
 
+function moduleFilter(entityType: ShareableType) {
+  if (entityType === "deal") return moduleVisible("deals");
+  if (entityType === "mailing") return moduleVisible("mailings");
+  return undefined;
+}
+
 /** Owner, team and grants of an active record, or null when it does not exist or is deleted. */
 export async function loadScope(
   db: DbOrTx,
@@ -50,7 +57,7 @@ export async function loadScope(
   const query = db
     .select({ ownerId: table.ownerId, teamId: table.teamId })
     .from(table)
-    .where(and(eq(table.id, entityId), isNull(table.deletedAt)))
+    .where(and(eq(table.id, entityId), isNull(table.deletedAt), moduleFilter(entityType)))
     .limit(1);
   const [row] = lockReference ? await query.for("key share") : await query;
   if (!row) return null;
@@ -83,6 +90,7 @@ export function visibleWhere(ctx: ServiceContext, entityType: ShareableType, req
   const table = SHAREABLE_TABLES[entityType];
   return and(
     isNull(table.deletedAt),
+    moduleFilter(entityType),
     accessWhere(
       ctx.principal,
       entityType,

@@ -14,7 +14,8 @@ For staff who work with the CRM every day.
 - [Deals and pipelines](guide/deals.md): the board and list, moving deals
   between stages, stage history.
 - [Meeting activities and the private appointment archive](guide/meeting-activities.md).
-- [Event and Zoom attendance](attendance.md)
+- [Events, invitations and registration](guide/events.md)
+- [External attendance imports](attendance.md)
 - [Forms](guide/forms.md): questions, publishing, embedding on a website and
   contacts from submissions.
 - [Segments and mailings](guide/segments-and-mailings.md): groups of
@@ -34,7 +35,7 @@ For administrators of the CRM.
   page, updates and audit log retention.
 - [Public pages](public-pages.md): languages, branding, spam protection and
   privacy of form pages.
-- [Transfer legacy events](event-transfer.md) before upgrading an existing CRM.
+- [Keep existing events in CRM](event-transfer.md) before upgrading an existing CRM.
 - [Import and export](guide/import-export.md): importing CSV files and the
   full JSON export.
 

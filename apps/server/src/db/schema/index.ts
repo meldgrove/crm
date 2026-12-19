@@ -21,3 +21,4 @@ export * from "./switcher";
 export * from "./follow-ups";
 export * from "./hubspot";
 export * from "../switcher-pairs";
+export * from "./events";

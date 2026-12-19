@@ -12,6 +12,7 @@ export const privacyItemSchema = z.object({
     "unverified",
     "email",
     "mailing",
+    "event",
     "affiliation",
   ]),
   at: z.string().nullable(),

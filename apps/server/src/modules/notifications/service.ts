@@ -1,3 +1,4 @@
+import { moduleVisible } from "../../core/modules";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   NOTIFICATION_PAGE_SIZE,
@@ -50,6 +51,8 @@ function visibleNotification(ctx: ServiceContext, userId: string) {
   });
   return and(
     eq(notifications.userId, userId),
+    sql`(${notifications.entityType} is distinct from 'deal' or ${moduleVisible("deals")})
+    and (${notifications.entityType} is distinct from 'mailing' or ${moduleVisible("mailings")})`,
     sql`(${notifications.type} <> 'follow_up_due' or
     exists(select 1 from ${followUps} where ${followUps.revision} = ${notifications.entityId}
       and (${sql.join(owned, sql` or `)})))`,

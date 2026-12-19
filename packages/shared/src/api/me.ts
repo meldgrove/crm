@@ -1,3 +1,4 @@
+import { moduleSettingsSchema } from "./modules";
 import { z } from "zod";
 import { ROLES, TEAM_ROLES } from "../roles";
 import { LOCALES } from "../locales";
@@ -24,6 +25,7 @@ export const meSchema = z
     }),
     teams: z.array(z.object({ id: z.uuid(), name: z.string(), role: z.enum(TEAM_ROLES) })),
     preferences: resolvedPreferencesSchema,
+    modules: moduleSettingsSchema.optional(),
     organization: z.object({
       name: z.string(),
       defaultCurrency: z.string(),

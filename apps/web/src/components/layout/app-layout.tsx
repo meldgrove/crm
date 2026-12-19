@@ -1,6 +1,7 @@
+import { pageEnabled } from "@/lib/modules";
 import { appIcons } from "@/app-icons";
 import { useApplications } from "@/hooks/use-switcher";
-import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { roleAtLeast, type Role } from "@crm/shared/roles";
 import { AppFrame, type FrameLink, type NavGroup } from "@meldgrove/ui/app-frame";
@@ -54,7 +55,7 @@ function Frame() {
   const visible = (entry: { minRole?: Role }) => !entry.minRole || roleAtLeast(me.user.role, entry.minRole);
   const groups = NAVIGATION.filter(visible).map((group) => ({
     ...group,
-    items: group.items.filter(visible),
+    items: group.items.filter((item) => visible(item) && pageEnabled(me, item.to)),
   }));
   const itemLabel = (key: NavKey) =>
     t(key === "emailAccounts" && me.user.role !== "superadmin" ? "suppressions" : key);
@@ -125,7 +126,7 @@ function Frame() {
       // Every role searches: the server leaves out what the person may not see.
       search={{ find: (query, signal) => findRecords(query, signal, (type) => tRecord(`entity_${type}`)) }}
     >
-      <Outlet />
+      {pageEnabled(me, pathname) ? <Outlet /> : <Navigate to="/" replace />}
       <TwoFactorRequirement />
       <UnsavedGuard />
     </AppFrame>

@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
@@ -394,6 +395,7 @@ export async function previewSegment(
 export async function segmentUsage(ctx: ServiceContext, id: string): Promise<SegmentUsage> {
   requireScope(ctx, "segments:read");
   await requireAccess(ctx, "segment", id, "read");
+  if (!(await moduleEnabled("mailings", ctx.db))) return { mailings: [], hidden: 0 };
   const usedBy = sql`${mailings.audience} ->> 'kind' = 'segment' and ${mailings.audience} ->> 'segmentId' = ${id}`;
   const [allMailings, readableMailings] = await Promise.all([
     ctx.db

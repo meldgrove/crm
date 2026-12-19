@@ -20,6 +20,7 @@ export type OutgoingMessage = {
   attachments?: { filename: string; contentType: string; content: string | Buffer }[];
   /** Message-ID to use, so the CRM can match replies. */
   messageId?: string;
+  icalEvent?: { method: string; filename: string; content: string };
 };
 
 /**
@@ -221,6 +222,7 @@ export async function sendMessage(sender: Sender, message: OutgoingMessage): Pro
     text: message.text,
     headers: message.headers,
     messageId: message.messageId,
+    icalEvent: message.icalEvent,
     attachments: message.attachments?.map((attachment) => ({
       filename: attachment.filename,
       contentType: attachment.contentType,

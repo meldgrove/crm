@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { MyFollowUpsCard } from "../follow-ups/my-follow-ups";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
@@ -66,20 +67,23 @@ function SectionCard(props: {
 
 function QuickActions() {
   const t = useHomeT();
+  const deals = useModuleEnabled("deals");
   const actions = [
     { to: "/contacts/new", label: t("newContact"), icon: UserPlus },
     { to: "/deals/new", label: t("newDeal"), icon: HandCoins },
   ];
   return (
     <nav aria-label={t("quickActions")} className="flex flex-wrap gap-2">
-      {actions.map((action) => (
-        <Button key={action.to} asChild size="sm" variant="outline">
-          <Link to={action.to}>
-            <action.icon />
-            {action.label}
-          </Link>
-        </Button>
-      ))}
+      {actions
+        .filter((action) => deals || action.to !== "/deals/new")
+        .map((action) => (
+          <Button key={action.to} asChild size="sm" variant="outline">
+            <Link to={action.to}>
+              <action.icon />
+              {action.label}
+            </Link>
+          </Button>
+        ))}
     </nav>
   );
 }
@@ -87,6 +91,7 @@ function QuickActions() {
 function Stats({ counts }: { counts: Dashboard["counts"] }) {
   const t = useHomeT();
   const format = useFormatter();
+  const deals = useModuleEnabled("deals");
   const stats = [
     { to: "/contacts", label: t("contacts"), value: counts.contacts, icon: Users },
     { to: "/organizations", label: t("organizations"), value: counts.organizations, icon: Building2 },
@@ -94,21 +99,23 @@ function Stats({ counts }: { counts: Dashboard["counts"] }) {
   ];
   return (
     <section aria-label={t("statsLabel")}>
-      <ul className="grid gap-4 sm:grid-cols-3">
-        {stats.map((stat) => (
-          <li key={stat.to}>
-            <Link
-              to={stat.to}
-              className="bg-card hover:bg-muted/50 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-xl border p-4 shadow-xs outline-none focus-visible:ring-2"
-            >
-              <span className="flex flex-col gap-1">
-                <span className="text-muted-foreground text-sm">{stat.label}</span>
-                <span className="text-2xl font-semibold tabular-nums">{format.number(stat.value)}</span>
-              </span>
-              <stat.icon className="text-muted-foreground size-5" aria-hidden="true" />
-            </Link>
-          </li>
-        ))}
+      <ul className={deals ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
+        {stats
+          .filter((stat) => deals || stat.to !== "/deals")
+          .map((stat) => (
+            <li key={stat.to}>
+              <Link
+                to={stat.to}
+                className="bg-card hover:bg-muted/50 focus-visible:ring-ring flex items-center justify-between gap-3 rounded-xl border p-4 shadow-xs outline-none focus-visible:ring-2"
+              >
+                <span className="flex flex-col gap-1">
+                  <span className="text-muted-foreground text-sm">{stat.label}</span>
+                  <span className="text-2xl font-semibold tabular-nums">{format.number(stat.value)}</span>
+                </span>
+                <stat.icon className="text-muted-foreground size-5" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
       </ul>
     </section>
   );
@@ -119,6 +126,7 @@ function GettingStarted({ data }: { data: Dashboard }) {
   const t = useHomeT();
   const isAdmin = useHasRole("admin");
   const canWrite = useHasRole("member");
+  const deals = useModuleEnabled("deals");
   const steps: { to: string; title: string; text: string; icon: typeof FileUp }[] = [];
   if (data.counts.contacts === 0) {
     if (isAdmin)
@@ -136,7 +144,7 @@ function GettingStarted({ data }: { data: Dashboard }) {
         icon: UserPlus,
       });
   }
-  if (!data.pipeline && isAdmin) {
+  if (deals && !data.pipeline && isAdmin) {
     steps.push({
       to: "/admin/pipelines",
       title: t("startPipeline"),
@@ -365,6 +373,7 @@ export function HomePage() {
   const t = useHomeT();
   const canWrite = useHasRole("member");
   const dashboard = useQuery(dashboardQuery);
+  const deals = useModuleEnabled("deals");
   const greeting = t(greetingKey(hourIn(me.preferences.timeZone)), { name: me.user.name });
   return (
     <Page>
@@ -384,8 +393,8 @@ export function HomePage() {
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
               <MyFollowUpsCard />
-              <MyDeals deals={dashboard.data.myDeals} />
-              <PipelineCard pipeline={dashboard.data.pipeline} />
+              {deals && <MyDeals deals={dashboard.data.myDeals} />}
+              {deals && <PipelineCard pipeline={dashboard.data.pipeline} />}
               <RecentActivity activity={dashboard.data.recentActivity} />
             </div>
             <div className="flex min-w-0 flex-col gap-6">

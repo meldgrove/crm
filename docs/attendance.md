@@ -1,5 +1,7 @@
 # Contact attendance
 
+For events run in CRM use [Events](guide/events.md). This guide covers external sources, including the legacy Event connector.
+
 A contact timeline can show a read-only **Attended** entry with its approved
 title, date and source links. Event and Zoom Meetings work independently.
 Only confirmed participation is imported. A registration, invitation or

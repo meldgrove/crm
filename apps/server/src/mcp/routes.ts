@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../core/modules";
 import { Hono, type Context } from "hono";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { AppEnv } from "../http/env";
@@ -64,7 +65,7 @@ export function mcpRoutes(fetch: AppFetch) {
     // The node server's bindings (socket address for the client IP).
     const env = c.env as object | undefined;
     const api = apiClient(async (request) => fetch(request, env), c.req.raw, c.get("requestId"));
-    const server = createMcpServer(api);
+    const server = createMcpServer(api, await moduleEnabled("deals"));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { and, asc, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
   Dashboard,
@@ -118,6 +119,7 @@ async function myDeals(ctx: ServiceContext, user: UserPrincipal): Promise<Dashbo
 }
 
 async function pipelineSummary(ctx: ServiceContext): Promise<Dashboard["pipeline"]> {
+  if (!(await moduleEnabled("deals", ctx.db))) return null;
   const [pipeline] = await ctx.db
     .select({ id: pipelines.id, name: pipelines.name })
     .from(pipelines)
@@ -221,7 +223,7 @@ async function myRecords(ctx: ServiceContext, user: UserPrincipal): Promise<Dash
   const parts = RECORD_TYPES.map((type) => {
     const table = SHAREABLE_TABLES[type];
     return sql`(select ${type}::text as type, ${table.id} as id, ${LABELS[type]} as label, ${table.updatedAt} as updated_at
-      from ${table} where ${table.ownerId} = ${user.id} and ${table.deletedAt} is null
+      from ${table} where ${table.ownerId} = ${user.id} and ${visibleWhere(ctx, type)}
       order by ${table.updatedAt} desc limit ${MY_RECORDS})`;
   });
   const result = await ctx.db.execute<{

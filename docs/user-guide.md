@@ -246,7 +246,8 @@ When you set someone else as the owner, they get a notification.
 - [Deals and pipelines](guide/deals.md): the board, stages, moving deals,
   weighted totals.
 - [Meeting activities and the private appointment archive](guide/meeting-activities.md).
-- [Event and Zoom attendance](attendance.md)
+- [Events, invitations and registration](guide/events.md)
+- [External attendance imports](attendance.md)
 - [Forms](guide/forms.md): questions, publishing, embedding, contacts from
   submissions.
 - [Segments and mailings](guide/segments-and-mailings.md): static and

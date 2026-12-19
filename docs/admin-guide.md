@@ -10,6 +10,10 @@ available to the signed-in administrator. Use **Back to CRM** or
 Running the server itself (Docker, HTTPS, backups, upgrades) is covered in
 [Deployment](deployment.md) and [Configuration](configuration.md).
 
+## Modules
+
+Superadmins manage Events, Mailings, Automation and Deals in [module settings](guide/events.md#module-settings). Segments remain available independently.
+
 ## First-run setup
 
 The server operator [maps the first administrator](staff-identity.md)

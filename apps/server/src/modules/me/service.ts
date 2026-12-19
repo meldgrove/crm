@@ -4,6 +4,7 @@ import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
 import { sessions, teams, users } from "../../db/schema";
 import { hasPasswordAccount, passwordSecurity } from "../../auth/resolve";
 import { forgetTrustedBrowsers } from "../../auth/trusted-browsers";
+import { readModules } from "../../core/modules";
 import { getSettings } from "../../core/settings";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
@@ -52,6 +53,7 @@ export async function getMe(ctx: ServiceContext): Promise<Me> {
       locale: org.defaultLocale,
       timeZone: org.defaultTimeZone,
     }),
+    modules: await readModules(ctx.db),
     organization: {
       name: org.organizationName,
       defaultCurrency: org.defaultCurrency,

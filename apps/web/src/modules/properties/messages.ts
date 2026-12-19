@@ -3,7 +3,7 @@ import { defineMessages } from "@/i18n";
 export const propertyMessages = defineMessages({
   en: {
     title: "Properties",
-    description: "Custom fields of contacts, organizations and deals, grouped into sections.",
+    description: "Group custom fields into sections for each record type.",
     adminsOnly: "Only administrators can manage properties.",
     entity_contact: "Contacts",
     entity_organization: "Organizations",
@@ -137,7 +137,7 @@ export const propertyMessages = defineMessages({
   },
   de: {
     title: "Eigenschaften",
-    description: "Eigene Felder für Kontakte, Organisationen und Deals, in Abschnitte gruppiert.",
+    description: "Gruppiere eigene Felder für jede Art von Datensatz in Abschnitte.",
     adminsOnly: "Nur Administratoren können Eigenschaften verwalten.",
     entity_contact: "Kontakte",
     entity_organization: "Organisationen",

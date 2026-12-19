@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Download, FileUp } from "lucide-react";
@@ -79,6 +80,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<Step>("upload");
+  const deals = useModuleEnabled("deals");
   const [type, setType] = useState<ImportType>("contact");
   const [repeat, setRepeat] = useState(false);
   const [sourceName, setSourceName] = useState("");
@@ -343,7 +345,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
                 className="flex flex-wrap gap-4"
                 disabled={busy}
               >
-                {IMPORT_TYPES.map((value) => (
+                {IMPORT_TYPES.filter((value) => value !== "deal" || deals).map((value) => (
                   <div key={value} className="flex items-center gap-2">
                     <RadioGroupItem id={`import-type-${value}`} value={value} />
                     <Label htmlFor={`import-type-${value}`} className="font-normal">
@@ -382,7 +384,7 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
                     ))}
                   </datalist>
                   <p id="source-hint" className="text-muted-foreground text-sm">
-                    {t("sourceHint")}
+                    {t("sourceHint")} {deals ? t("dealsLast") : null}
                   </p>
                 </>
               ) : null}

@@ -1,3 +1,4 @@
+import { requireMailingsForSend } from "../../core/modules";
 import { roleAtLeast } from "@crm/shared/roles";
 import { and, asc, count, desc, eq, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type {
@@ -443,6 +444,7 @@ export async function sendMailing(
     }
   }
   await ctx.db.transaction(async (tx) => {
+    await requireMailingsForSend(tx);
     const row = await loadRow(tx, id, true);
     if (row.status !== "draft") throw conflict("Only drafts can be sent");
     checkVersion(row, input.expectedUpdatedAt);
@@ -565,6 +567,7 @@ export async function retryFailed(ctx: ServiceContext, id: string): Promise<Mail
   requireScope(ctx, "mailings:write");
   await requireAccess(ctx, "mailing", id, "write");
   return ctx.db.transaction(async (tx) => {
+    await requireMailingsForSend(tx);
     const row = await loadRow(tx, id, true);
     if (!["sending", "sent", "failed"].includes(row.status)) {
       throw conflict("Only sent or failed mailings can be retried");

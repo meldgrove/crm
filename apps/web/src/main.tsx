@@ -1,39 +1,25 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
-import { queryClient } from "@/lib/query";
-import { setUnauthorizedHandler } from "@/lib/api";
-import { reportCaughtError, startErrorReporting } from "@/lib/error-reporting";
-import { ThemeProvider } from "@/lib/theme";
-import { holdEndedSession } from "@/lib/unsaved";
-import { router } from "@/router";
 import "./styles.css";
 
-void startErrorReporting(() => router.state.matches.at(-1)?.fullPath);
-
-setUnauthorizedHandler(() => {
-  // With unsaved text the page stays and asks to sign in again (UnsavedGuard).
-  if (holdEndedSession()) return;
-  const path = window.location.pathname;
-  if (!path.startsWith("/login") && !path.startsWith("/setup")) {
-    void router.navigate({ to: "/login", search: { redirect: path + window.location.search } });
+// Guest links carry a private fragment. Strip it before loading a router,
+// analytics or staff code. Guest links opened in the same tab can differ only
+// by fragment, so keep handling those without a full navigation.
+const eventId = window.location.pathname.match(/^\/e\/([0-9a-f-]+)$/i)?.[1];
+if (eventId) {
+  function takeToken() {
+    const token = window.location.hash.slice(1);
+    if (token) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    return token;
   }
-});
-
-createRoot(document.getElementById("root")!, {
-  // Errors that an error screen caught never reach window.onerror. Log them as
-  // React does by default, and report them.
-  onCaughtError: (error) => {
-    console.error(error); // eslint-disable-line no-console
-    reportCaughtError(error);
-  },
-}).render(
-  <StrictMode>
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </ThemeProvider>
-  </StrictMode>,
-);
+  let token = takeToken();
+  let mount: ((token: string) => void) | undefined;
+  window.addEventListener("hashchange", () => {
+    token = takeToken();
+    mount?.(token);
+  });
+  void import("./modules/events/guest").then(({ guestPage }) => {
+    mount = guestPage(eventId);
+    mount(token);
+  });
+} else {
+  void import("./staff");
+}

@@ -1,5 +1,7 @@
 # Segments and mailings
 
+**Segments** works independently of Mailings. Managers and administrators can also [invite a segment to an event](events.md).
+
 A **segment** is a named group of contacts. A **mailing** is one email sent to
 many contacts at once: the people in a segment,
 contacts matching conditions, or contacts you pick. The CRM sends each
