@@ -1,3 +1,4 @@
+import { moduleVisible } from "./modules";
 import { roleAtLeast } from "@crm/shared/roles";
 import { sql, type SQL } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
@@ -70,7 +71,10 @@ export async function addActivity(db: DbOrTx, activity: NewActivity): Promise<st
  * Combine it with access to the entry's own record.
  */
 export function relatedActivityVisible(ctx: ServiceContext): SQL | undefined {
-  if (ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin")) return undefined;
+  if (ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin")) {
+    return sql`(${activities.relatedType} is distinct from 'deal' or ${moduleVisible("deals")})
+    and (${activities.relatedType} is distinct from 'mailing' or ${moduleVisible("mailings")})`;
+  }
   const types = sql.join(
     SHAREABLE_TYPES.map((type) => sql`${type}`),
     sql`, `,

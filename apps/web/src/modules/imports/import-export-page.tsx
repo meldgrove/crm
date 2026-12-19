@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -125,6 +126,7 @@ function FullExport() {
 /** Admin → Import & export: the CSV import wizard, its history, and exports. */
 export function ImportExportPage() {
   const superadmin = useHasRole("superadmin");
+  const deals = useModuleEnabled("deals");
   const t = useT(importMessages);
   const [importing, setImporting] = useState(false);
   return (
@@ -168,7 +170,7 @@ export function ImportExportPage() {
             </h3>
             <p className="text-muted-foreground text-sm">{t("csvText")}</p>
             <ul className="flex flex-wrap gap-2">
-              {LISTS.map((list) => (
+              {LISTS.filter((list) => list !== "deals" || deals).map((list) => (
                 <li key={list}>
                   <Button asChild variant="outline" size="sm">
                     <Link to={`/${list}`}>{t(`list_${list}`)}</Link>

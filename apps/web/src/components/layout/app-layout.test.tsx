@@ -45,9 +45,16 @@ function renderAt(path: string, me: Me = testMe("member")) {
   client.setQueryData(contactQuery(CONTACT).queryKey, { id: CONTACT, name: "Ada Example" } as never);
   const root = createRootRoute({ component: () => <Outlet /> });
   const app = createRoute({ getParentRoute: () => root, id: "app", component: AppLayout });
-  const pages = ["/", "/contacts", "/contacts/$id", "/settings", "/admin/users"].map((page) =>
-    createRoute({ getParentRoute: () => app, path: page, component: () => <h1>{page}</h1> }),
-  );
+  const pages = [
+    "/",
+    "/contacts",
+    "/contacts/$id",
+    "/settings",
+    "/admin/users",
+    "/events",
+    "/deals",
+    "/mailings",
+  ].map((page) => createRoute({ getParentRoute: () => app, path: page, component: () => <h1>{page}</h1> }));
   const router = createRouter({
     routeTree: root.addChildren([app.addChildren(pages)]),
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -76,7 +83,17 @@ describe("AppLayout", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Overview", "Contacts", "Organizations", "Deals", "Forms", "Segments", "Mailings", "Emails"]);
+    ).toEqual([
+      "Overview",
+      "Contacts",
+      "Organizations",
+      "Deals",
+      "Events",
+      "Forms",
+      "Segments",
+      "Mailings",
+      "Emails",
+    ]);
     expect(within(nav).getByRole("link", { name: "Contacts" })).toHaveAttribute("aria-current", "page");
     expect(nav.querySelector("svg")).toBeNull();
     expect(screen.queryByRole("link", { name: "Open the administration" })).toBeNull();
@@ -91,6 +108,31 @@ describe("AppLayout", () => {
     expect(screen.getByRole("link", { name: "CRM" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("button", { name: /^Notifications/ })).toBeInTheDocument();
   });
+
+  it("keeps Segments when Events, Mailings and Deals are off", async () => {
+    stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
+    renderAt("/", {
+      ...meWith("member"),
+      modules: { events: false, automation: true, deals: false, mailings: false },
+    });
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "Segments" })).toBeInTheDocument();
+    for (const name of ["Events", "Mailings", "Deals"])
+      expect(within(nav).queryByRole("link", { name })).toBeNull();
+  });
+
+  it.each(["/events", "/deals", "/mailings"])(
+    "redirects disabled %s links to the home page",
+    async (path) => {
+      stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });
+      const { router } = renderAt(path, {
+        ...meWith("member"),
+        modules: { events: false, automation: true, deals: false, mailings: false },
+      });
+      expect(await screen.findByRole("heading", { name: "/" })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe("/");
+    },
+  );
 
   it("switches sidebars and returns to a filtered page", async () => {
     stubApi({ "GET /notifications/unread-count": () => ({ unreadCount: 0 }) });

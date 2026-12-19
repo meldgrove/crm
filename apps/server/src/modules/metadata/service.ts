@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import {
   hasOptions,
@@ -72,7 +73,8 @@ export function toDefinition(row: CustomFieldRow): CustomFieldDefinition {
 async function loadDefinition(db: DbOrTx, id: string, forUpdate = false): Promise<CustomFieldRow> {
   const query = db.select().from(customFieldDefinitions).where(eq(customFieldDefinitions.id, id));
   const [row] = forUpdate ? await query.for("update") : await query;
-  if (!row) throw notFound("This field no longer exists");
+  if (!row || (row.entityType === "deal" && !(await moduleEnabled("deals", db))))
+    throw notFound("This field no longer exists");
   return row;
 }
 
@@ -538,7 +540,8 @@ export async function createGroup(
 
 async function loadGroup(db: DbOrTx, id: string) {
   const [row] = await db.select().from(propertyGroups).where(eq(propertyGroups.id, id));
-  if (!row) throw notFound("This group no longer exists");
+  if (!row || (row.entityType === "deal" && !(await moduleEnabled("deals", db))))
+    throw notFound("This group no longer exists");
   return row;
 }
 

@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Mail, Pencil, Share2, Trash2, TriangleAlert, UserMinus, Users } from "lucide-react";
@@ -451,6 +452,7 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
   const format = useFormatter();
   const navigate = useNavigate();
   const segment = useSegment(props.id);
+  const mailings = useModuleEnabled("mailings");
   const remove = useDeleteSegment();
   const isMember = useHasRole("member");
   const [dialog, setDialog] = useState<"edit" | "share" | "snapshot" | "delete" | null>(null);
@@ -490,7 +492,7 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
         }
         actions={
           <>
-            {isMember && !data.filterProblem ? (
+            {mailings && isMember && !data.filterProblem ? (
               <Button size="sm" asChild>
                 <Link to="/mailings/new" search={{ segmentId: data.id }}>
                   <Mail />
@@ -546,7 +548,7 @@ export function SegmentPage(props: { id: string; search: SegmentSearch }) {
       </p>
       {data.type === "dynamic" ? <ConditionsCard segment={data} canWrite={canWrite} /> : null}
       <MembersCard segment={data} canWrite={canWrite} search={props.search} onSearch={onSearch} />
-      <UsageCard id={data.id} />
+      {mailings && <UsageCard id={data.id} />}
 
       <DraftDialog open={dialog === "edit"} onClose={() => setDialog(null)}>
         <EditForm segment={data} onDone={() => setDialog(null)} />

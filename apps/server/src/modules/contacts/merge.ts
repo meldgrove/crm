@@ -82,6 +82,7 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
     sql`update activities set entity_id = ${target} where entity_type = 'contact' and entity_id = ${source}`,
   );
   await tx.execute(sql`update attendance_evidence set contact_id = ${target} where contact_id = ${source}`);
+  await tx.execute(sql`update event_participants set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update form_submissions set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update mailing_recipients set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(

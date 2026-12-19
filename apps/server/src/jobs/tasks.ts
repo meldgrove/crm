@@ -1,3 +1,4 @@
+import { eventMailTask } from "../modules/events/tasks";
 import { reminderTask } from "../modules/follow-ups/tasks";
 import { hubSpotTasks } from "../modules/hubspot/tasks";
 import { privacyTasks, privacyCron } from "../modules/privacy/tasks";
@@ -18,6 +19,7 @@ import { notificationTasks, notificationCron } from "../modules/notifications/ta
  */
 export const TASKS = [
   reminderTask,
+  eventMailTask,
   ...maintenanceTasks,
   ...attendanceTasks,
   ...hubSpotTasks,
@@ -32,6 +34,7 @@ export const TASKS = [
 
 export const CRON: CronDefinition[] = [
   { task: reminderTask.name, match: "*/10 * * * *" },
+  { task: eventMailTask.name, match: "* * * * *" },
   ...maintenanceCron,
   ...attendanceCron,
   ...emailCron,

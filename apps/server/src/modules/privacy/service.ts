@@ -198,7 +198,40 @@ async function inventory(tx: Tx, row: ContactRow) {
         clicked: r.clicked?.toISOString() ?? null,
       },
     });
+  // Only registrations already linked to this contact belong to the review.
+  // Never include private guest links, meeting URLs or unrelated guests.
+  const guests = await tx.execute<{
+    id: string;
+    revision: number;
+    joined: string;
+    title: string;
+    session: string;
+    state: string;
+    email: string | null;
+    name: string;
+    answers: Record<string, unknown>;
+    fields: { id: string; label: string }[];
+    sending: boolean;
+  }>(sql`
+    select p.id,p.revision,p.joined,e.title,o.title as session,p.state,p.email,p.name,p.answers,e.fields,
+      exists(select 1 from event_deliveries d where d.participant_id=p.id
+        and d.sending>=now()-interval '30 minutes' and d.sent is null) as sending
+    from event_participants p join event_occurrences o on o.id=p.occurrence_id
+    join crm_events e on e.id=o.event_id where p.contact_id=${id}::uuid order by p.id for update of p`);
+  for (const guest of guests.rows) {
+    const { title, session, state, name, email } = guest;
+    const answers = guest.fields
+      .filter((field) => Object.hasOwn(guest.answers, field.id))
+      .map((field) => ({ question: field.label, value: guest.answers[field.id] }));
+    items.push({
+      key: guest.id,
+      kind: "event",
+      at: new Date(guest.joined).toISOString(),
+      values: { title, session, state, name, email, answers },
+    });
+  }
   const pendingMail =
+    guests.rows.some((g) => g.sending) ||
     outbound.some((m) => m.status === "pending" || m.status === "sending") ||
     recipients.some((r) => r.status === "pending" || r.status === "sending");
   const preview: PrivacyPreview = {
@@ -212,6 +245,7 @@ async function inventory(tx: Tx, row: ContactRow) {
         messages,
         deals,
         segments,
+        guests.rows,
         pendingMail,
       ]),
     ),
@@ -219,7 +253,7 @@ async function inventory(tx: Tx, row: ContactRow) {
     sharedEmails: messages.length - privateMail.length,
     privateEmails: privateMail.length,
     activities: entries.length,
-    links: affiliations.length + deals.length + segments.length,
+    links: affiliations.length + deals.length + segments.length + guests.rows.length,
     pendingMail,
   };
   return { preview, privateMail, submissions, entries, followUp };
@@ -377,6 +411,11 @@ async function erase(
        where s.type='static' and s.id in (select segment_id from segment_members where contact_id=${id}::uuid)`,
   );
   // Cascades only membership and link rows. Unverified answers stay with the form.
+  // Keep seat counts stable, invalidate private links and stop future delivery.
+  await tx.execute(sql`update event_participants set contact_id=null, name='', email=null,
+    answer='',answers='{}',link_secret=gen_random_uuid(),revision=revision+1,
+    state=case when state in ('waitlisted','pending','invited') then 'cancelled' else state end
+    where contact_id=${id}::uuid`);
   await tx.delete(contacts).where(eq(contacts.id, id));
   await audit(tx, ctx, {
     category: "security",

@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -20,7 +21,9 @@ export function RelatedDeals({ entityType, entityId, canWrite }: RelatedSectionP
   const format = useFormatter();
   const isMember = useHasRole("member");
   const kind = entityType === "contact" ? "contact" : "organization";
-  const deals = useQuery(relatedDealsQuery(kind, entityId));
+  const enabled = useModuleEnabled("deals");
+  const deals = useQuery({ ...relatedDealsQuery(kind, entityId), enabled });
+  if (!enabled) return null;
   const headingId = `related-deals-${entityId}`;
   return (
     <Card aria-labelledby={headingId}>

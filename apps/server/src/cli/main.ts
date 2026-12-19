@@ -3,6 +3,7 @@ import { logger } from "../logger";
 import { attendance } from "./attendance";
 import { emailAccounts } from "./email-accounts";
 import { UsageError, type CliIo } from "./io";
+import { modules } from "./modules";
 import { organization } from "./organization";
 import { settingsCommand, type Setting } from "./settings";
 import { systemEmail } from "./system-email";
@@ -12,7 +13,7 @@ import { webhooks } from "./webhooks";
 import { transferEvents } from "./transfer-events";
 
 /** The settings of the admin pages. */
-export const SETTINGS: Setting[] = [organization, systemEmail, emailAccounts, webhooks, attendance];
+export const SETTINGS: Setting[] = [organization, systemEmail, emailAccounts, webhooks, attendance, modules];
 
 const DOCS = "docs/deployment.md#settings-from-the-command-line in https://github.com/meldgrove/crm";
 
@@ -28,7 +29,7 @@ In a terminal of the app's container (Coolify): cli <command>
 Legacy event transfer (with the old CRM stopped):
   cli transfer-events inventory                    count records and deliveries
   cli transfer-events export                       private JSON on stdout
-  cli transfer-events verify < receipt.json        verify the Event import before upgrading
+  cli transfer-events retain                       stage CRM 0.3 events for local upgrade
 
 Staff sign-in:
   cli staff status                                 active revision and CRM IDs

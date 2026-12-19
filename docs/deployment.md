@@ -7,7 +7,7 @@ automatic updates, logs and troubleshooting. Every environment variable is
 described in [Configuration](configuration.md). To run it on Coolify
 instead, see [Coolify](coolify.md).
 
-**Before upgrading an installation with events**, [move them to Meldgrove Event](event-transfer.md). Database migration stops until the final transfer is verified.
+**Before upgrading CRM 0.3 with existing events**, [stage them locally](event-transfer.md). Keep the old web and worker processes stopped throughout the upgrade.
 
 ## Requirements
 
@@ -252,8 +252,10 @@ Public pages and links in emails can use their own address, for example
 
 1. Set `PUBLIC_URL=https://forms.example.org` and restart.
 2. Point the second host name at the same application through the proxy.
-   Forwarding only paths that start with `/public/` keeps the staff app off
-   that host.
+   Forward `/public/` for forms, unsubscribe links and the event API.
+   Public registration and invitation pages also require `/e/`, `/assets/`
+   and `/favicon.svg`. Keep staff routes and `/api/` on the main host.
+   Event registration requires JavaScript.
 
 Links in emails that were sent before the change keep the old address, so
 keep the old host working too.

@@ -16,7 +16,6 @@ import { requestSchemas } from "./openapi";
  * `structuredContent`; API errors become tool errors with the API's message.
  */
 
-const recordType = z.enum(RECORD_TYPES).describe("Record type: contact, organization or deal");
 const uuid = z.uuid();
 const idempotencyKey = z
   .string()
@@ -86,18 +85,24 @@ const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 
 /** Registers the tools on a server for one MCP request. */
-export function registerTools(server: McpServer, api: ApiClient) {
+export function registerTools(server: McpServer, api: ApiClient, dealsEnabled: boolean) {
+  const recordType = z
+    .enum(dealsEnabled ? RECORD_TYPES : RECORD_TYPES.filter((type) => type !== "deal"))
+    .describe("Record type");
   server.registerTool(
     "search",
     {
       title: "Search the CRM",
       description:
-        "Finds contacts, organizations, deals and segments by name, title, email address or other searchable text. " +
+        "Finds records and segments by name, title, email address or other searchable text. " +
         "Every word must appear (case and accents are ignored). Returns type, id, title and a subtitle per result, best matches first. " +
         "Use it to find the id of a record before reading or changing it.",
       inputSchema: {
         q: z.string().trim().min(1).max(200).describe("Search words, e.g. a name or an email address"),
-        types: z.array(z.enum(SEARCH_TYPES)).optional().describe("Only these types (default: all)"),
+        types: z
+          .array(z.enum(dealsEnabled ? SEARCH_TYPES : SEARCH_TYPES.filter((type) => type !== "deal")))
+          .optional()
+          .describe("Only these types (default: all)"),
         limit: z.number().int().min(1).max(50).optional().describe("Most results (default 30)"),
       },
       annotations: READ,
@@ -210,7 +215,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Read a record",
       description:
-        "Reads one record with all its fields, its links (e.g. a contact's organizations, a deal's contacts; linked contacts need contacts:read), owner, team, version and your access level. " +
+        "Reads one record with all its fields, its links (e.g. a contact's organizations; linked contacts need contacts:read), owner, team, version and your access level. " +
         "Use the version with update_record.",
       inputSchema: { type: recordType, id: uuid.describe("The record's id") },
       annotations: READ,
@@ -223,7 +228,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
     {
       title: "Create a record",
       description:
-        "Creates a contact, organization or deal. `data` is the create body of the type (see input.create from describe_record_type), " +
+        "Creates a record. `data` is the create body of the type (see input.create from describe_record_type), " +
         'e.g. a contact {"firstName":"Ada","lastName":"Moreno","email":"ada@example.org"}. ' +
         "Returns the new record. Validation errors name the fields.",
       inputSchema: {
@@ -309,6 +314,7 @@ export function registerTools(server: McpServer, api: ApiClient) {
       ),
   );
 
+  if (!dealsEnabled) return;
   server.registerTool(
     "list_pipelines",
     {

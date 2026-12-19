@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { REPEAT_PROBLEMS, repeatedIds } from "@crm/shared/api/imports";
@@ -621,6 +622,7 @@ async function loadRun(db: DbOrTx, id: string): Promise<RunRow | null> {
 /** `POST /imports/runs`: starts the history entry of an import. */
 export async function startImportRun(ctx: ServiceContext, input: ImportRunStart): Promise<ImportRun> {
   const user = requireAdmin(ctx);
+  if (input.type === "deal" && !(await moduleEnabled("deals", ctx.db))) throw notFound();
   importAdapter(input.type);
   const [row] = await ctx.db
     .insert(importRuns)

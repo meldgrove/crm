@@ -6,8 +6,9 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { runMigrations } from "graphile-worker";
 import pg from "pg";
 import { expect, it } from "vitest";
-import { schema } from "../db/client";
-import { assertEventTransferComplete, migrationsFolder } from "../db/migrate";
+import { getDb, getPool, schema } from "../db/client";
+import { withTemporaryDatabase } from "../test/temporary-database";
+import { runAllMigrations, assertEventTransferComplete, migrationsFolder } from "../db/migrate";
 import { SERVER_ROOT } from "../paths";
 import { TEST_DATABASE_URL } from "../test/env";
 import { transferEvents } from "./transfer-events";
@@ -149,3 +150,47 @@ it("refuses an unverified or stale transfer and retires only legacy event data",
     await admin.end();
   }
 }, 30_000);
+
+it("keeps a frozen CRM 0.3 roster locally without activating old invitations or delivery jobs", async () => {
+  await withTemporaryDatabase(async () => {
+    const db = getDb(),
+      pool = getPool();
+    const files = readMigrationFiles({ migrationsFolder: migrationsFolder() });
+    const index = files.findIndex((file) => file.sql[0]?.includes("CREATE TEMP VIEW event_transfer AS"));
+    await pool.query(
+      "create schema drizzle;create table drizzle.__drizzle_migrations(id serial primary key,hash text not null,created_at bigint)",
+    );
+    for (const migration of files.slice(0, index)) {
+      for (const statement of migration.sql) await pool.query(statement);
+      await pool.query("insert into drizzle.__drizzle_migrations(hash,created_at) values ($1,$2)", [
+        migration.hash,
+        migration.folderMillis,
+      ]);
+    }
+    await runMigrations({ pgPool: pool });
+    await pool.query(await readFile(join(SERVER_ROOT, "src/test/legacy-events.sql"), "utf8"));
+    await pool.query("insert into users(name,email,role)values('Admin','owner@example.org','admin')");
+    const retain = () =>
+      transferEvents(["retain"], { out: () => {}, err: () => {}, readStdin: async () => "" }, db);
+    await expect(runAllMigrations()).rejects.toThrow("cli transfer-events retain");
+    await retain();
+    await expect(pool.query("delete from crm_event_stage")).rejects.toThrow(/foreign key/);
+    await expect(pool.query("update crm_event_stage set manifest='{}'")).rejects.toThrow(/check constraint/);
+    await pool.query("update events set title='Workshop revised'");
+    await expect(runAllMigrations()).rejects.toThrow("Event data changed");
+    await retain();
+    await runAllMigrations();
+    await runAllMigrations();
+    expect((await pool.query("select title,visibility from crm_events")).rows).toEqual([
+      { title: "Workshop revised", visibility: "invitation" },
+    ]);
+    expect(
+      (await pool.query("select state from event_participants where contact_id is not null order by state"))
+        .rows,
+    ).toEqual([{ state: "attended" }, { state: "pending" }, { state: "waitlisted" }]);
+    expect((await pool.query("select id from event_deliveries")).rowCount).toBe(0);
+    expect((await pool.query("select to_regclass('crm_event_stage') as stage")).rows).toEqual([
+      { stage: null },
+    ]);
+  });
+}, 30000);

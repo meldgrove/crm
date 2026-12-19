@@ -9,7 +9,7 @@ It runs as one application with PostgreSQL as its only dependency, on your
 own server, with your data under your control. The interface and the public
 pages are available in English and German.
 
-Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/event-transfer.md) before the database upgrade.
+Upgrading CRM 0.3 with existing events? [Prepare the local upgrade](docs/event-transfer.md) before migrating the database.
 
 ## Features
 
@@ -28,6 +28,14 @@ Upgrading a CRM with legacy events? [Transfer them to Meldgrove Event](docs/even
 - Pipelines with open, won and lost stages; a board with drag and drop
   (also by keyboard), weighted totals and stage history.
 - [Log a meeting](docs/guide/meeting-activities.md) on one contact after reviewing the text and audience. Calendars handle invitations.
+
+**[Events](docs/guide/events.md)**
+
+- Invite contacts from a segment, collect registrations, manage session
+  capacity and waiting lists, and check guests in. See replies on the
+  event and the contact.
+- Superadmins can switch Events, Mailings, Deals and event reminder
+  automation on or off independently. Segments remain available.
 
 **Forms**
 

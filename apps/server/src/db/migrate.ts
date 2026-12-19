@@ -16,7 +16,10 @@ export async function assertEventTransferComplete(db = getDb()) {
   const { rows } = await db.execute<{ legacy: boolean }>(
     sql`SELECT to_regclass('public.events') IS NOT NULL AS legacy`,
   );
-  if (rows[0]?.legacy) throw new Error("Run the CRM event transfer and database migrations before starting.");
+  if (rows[0]?.legacy)
+    throw new Error(
+      "Complete the CRM event transfer with cli transfer-events retain and run migrations before starting.",
+    );
 }
 
 export function migrationsFolder(): string {
@@ -47,6 +50,16 @@ export async function runAllMigrations() {
     await client.query("select pg_advisory_lock(hashtext('crm.migrations'))");
     logger.info({ folder: migrationsFolder() }, "applying database migrations");
     await migrate(drizzle(client), { migrationsFolder: migrationsFolder() });
+  } catch (error) {
+    // Older releases shipped 0006 with instructions for an external handover.
+    // Keep its bytes intact and explain the local path on this release.
+    const cause = error instanceof Error ? error.cause : null;
+    if ([error, cause].some((e) => e instanceof Error && e.message.startsWith("Transfer required.")))
+      throw new Error(
+        "Stop CRM, back up and export existing events, then run cli transfer-events retain before migrating. See docs/event-transfer.md.",
+        { cause: error },
+      );
+    throw error;
   } finally {
     // Never return a possibly locked session to the pool.
     const unlocked = await client

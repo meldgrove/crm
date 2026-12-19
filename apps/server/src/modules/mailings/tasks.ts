@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../../core/modules";
 import { z } from "zod";
 import { defineTask, type CronDefinition } from "../../jobs/define";
 import { deliverBatch, recoverInterruptedMailings } from "./delivery";
@@ -14,19 +15,23 @@ const deliver = defineTask(
     /** Continuations without progress so far (temporary failures). */
     round: z.number().int().min(1).max(100).default(1),
   }),
-  async (payload) => deliverBatch(payload),
+  async (payload) => {
+    if (await moduleEnabled("mailings")) await deliverBatch(payload);
+  },
 );
 
 /** Every minute: starts scheduled mailings that are due, as the person who scheduled them. */
 const startDue = defineTask("mailings.start-due", z.object({}).passthrough(), async () => {
-  await startDueMailings();
+  if (await moduleEnabled("mailings")) await startDueMailings();
 });
 
 /** Every five minutes: mailings whose worker stopped during a send continue. */
 const recoverInterrupted = defineTask(
   "mailings.recover-interrupted",
   z.object({}).passthrough(),
-  recoverInterruptedMailings,
+  async () => {
+    if (await moduleEnabled("mailings")) await recoverInterruptedMailings();
+  },
 );
 
 // Background tasks of the mailings module.

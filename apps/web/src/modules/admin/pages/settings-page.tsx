@@ -1,8 +1,11 @@
+import { MODULE_NAMES, type ModuleName, type ModuleSettings } from "@crm/shared/api/modules";
+import type { Me } from "@crm/shared/api/me";
+import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import type { ActivityType } from "@crm/shared/api/activities";
 import { messages as activityMessages } from "@/modules/activities/messages";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AnonymousTotals } from "@crm/shared/api/privacy";
 import { Checkbox } from "@meldgrove/ui/checkbox";
 import {
@@ -31,12 +34,12 @@ import { Switch } from "@meldgrove/ui/switch";
 import { Textarea } from "@meldgrove/ui/textarea";
 import { DraftConflict, useDraft } from "@/components/draft";
 import { SwitcherSettings } from "@/components/switching";
-import { useMe, useFormatter } from "@/hooks/use-me";
+import { useMe, useFormatter, meQuery } from "@/hooks/use-me";
 import { api, errorMessage } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
 import { useLocale, useT } from "@/i18n";
 import { useOrganizationSettings, useSaveSettings } from "../api";
-import { settingsMessages } from "../messages";
+import { settingsMessages, moduleMessages } from "../messages";
 import { TimeZoneSelect } from "../components/time-zone-select";
 import { HtmlPreview } from "../components/html-preview";
 import { UpdatesSettingsCard } from "@meldgrove/ui/updates";
@@ -83,6 +86,56 @@ function Section(props: { title: string; description?: string; children: ReactNo
         <FieldGroup>{props.children}</FieldGroup>
       </CardContent>
     </Card>
+  );
+}
+
+function ModuleSettingsCard() {
+  const me = useMe();
+  const t = useT(moduleMessages);
+  const client = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const save = useMutation({
+    mutationFn: ({ name, enabled }: { name: ModuleName; enabled: boolean }) =>
+      api.put<ModuleSettings>(`/modules/${name}`, { enabled }),
+    onSuccess: async (modules) => {
+      await client.cancelQueries({ queryKey: meQuery.queryKey });
+      client.setQueryData<Me>(meQuery.queryKey, (current) => (current ? { ...current, modules } : current));
+      client.removeQueries({ type: "inactive", predicate: (q) => q.queryKey[0] !== "me" });
+      void client.invalidateQueries({ queryKey: ["notifications"] });
+      toast.success(t("saved"));
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <Section title={t("title")} description={t("details")}>
+      {MODULE_NAMES.map((name) => (
+        <Field key={name} orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor={`module-${name}`}>{t(name)}</FieldLabel>
+            <FieldDescription>{t(`${name}Hint`)}</FieldDescription>
+          </FieldContent>
+          <Switch
+            id={`module-${name}`}
+            checked={me.modules?.[name] ?? true}
+            disabled={save.isPending}
+            onCheckedChange={(enabled) => {
+              if (name === "automation" && !enabled) setConfirm(true);
+              else save.mutate({ name, enabled });
+            }}
+          />
+        </Field>
+      ))}
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={t("stopTitle")}
+        description={t("stopText")}
+        confirmLabel={t("stop")}
+        onConfirm={async () => {
+          await save.mutateAsync({ name: "automation", enabled: false });
+        }}
+      />
+    </Section>
   );
 }
 
@@ -359,6 +412,7 @@ export function SettingsPage() {
       )}
       {user.role === "superadmin" && (
         <>
+          <ModuleSettingsCard />
           {security.oidc && <SwitcherSettings key={user.id} userId={user.id} />}
           <UpdatesSettingsCard repairCommand="sudo ./meldgrove repair crm" />
         </>

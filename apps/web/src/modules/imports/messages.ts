@@ -6,8 +6,7 @@ export const importMessages = defineMessages({
     title: "Import & export",
     description: "Import records from CSV or HubSpot and download your data.",
     importTitle: "Import from CSV",
-    importText:
-      "Create or update contacts, organizations or deals from a spreadsheet. You review every row before anything is saved.",
+    importText: "Create or update records from a spreadsheet. You review every row before anything is saved.",
     startImport: "Import a CSV file",
     type_contact: "Contacts",
     type_organization: "Organizations",
@@ -50,7 +49,7 @@ export const importMessages = defineMessages({
     description: "Importiere Datensätze aus CSV-Dateien oder HubSpot und lade deine Daten herunter.",
     importTitle: "Aus CSV importieren",
     importText:
-      "Lege Kontakte, Organisationen oder Deals aus einer Tabelle an oder aktualisiere sie. Du prüfst jede Zeile, bevor etwas gespeichert wird.",
+      "Lege Datensätze aus einer Tabelle an oder aktualisiere sie. Du prüfst jede Zeile, bevor etwas gespeichert wird.",
     startImport: "CSV-Datei importieren",
     type_contact: "Kontakte",
     type_organization: "Organisationen",
@@ -102,7 +101,8 @@ export const wizardMessages = defineMessages({
     recordType: "Record type",
     repeat: "Create and update records by source ID",
     sourceHint:
-      "Give this spreadsheet or HubSpot account a name. Reuse it exactly for every file and rerun. Import organizations first, then contacts, then deals.",
+      "Give this spreadsheet or HubSpot account a name. Reuse it exactly for every file and rerun. Import organizations first, then contacts.",
+    dealsLast: "Import deals last.",
     repeatMapping:
       "Match records in “{source}” by permanent record ID. New IDs create records. Blank cells leave existing values unchanged. Use source IDs for links.",
     contactIdsHint: "Separate multiple contact IDs with semicolons.",
@@ -224,7 +224,8 @@ export const wizardMessages = defineMessages({
     recordType: "Datensatztyp",
     repeat: "Datensätze anhand der Quell-ID anlegen und aktualisieren",
     sourceHint:
-      "Gib dieser Tabelle oder diesem HubSpot-Konto einen Namen. Verwende ihn bei jedem Import genau so. Importiere zuerst Organisationen, dann Kontakte und zuletzt Deals.",
+      "Gib dieser Tabelle oder diesem HubSpot-Konto einen Namen. Verwende ihn bei jedem Import genau so. Importiere zuerst Organisationen und dann Kontakte.",
+    dealsLast: "Importiere Deals zuletzt.",
     repeatMapping:
       "Ordne Datensätze aus „{source}“ über ihre dauerhafte ID zu. Neue IDs legen Datensätze an. Leere Zellen lassen vorhandene Werte unverändert. Verwende für Verknüpfungen die IDs aus der Quelle.",
     contactIdsHint: "Trenne mehrere Kontakt-IDs mit Semikolons.",

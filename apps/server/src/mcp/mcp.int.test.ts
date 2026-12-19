@@ -142,6 +142,22 @@ describe("MCP endpoint", () => {
     expect(apiLimited.content[0]!.text).toContain("429 rate_limited");
   });
 
+  it("omits deal tools and record types when Deals is off", async () => {
+    const password = "long-enough-password";
+    const admin = await createUser({ role: "superadmin", password });
+    const cookie = await signIn(admin.email, password);
+    expect((await request("PUT", "/api/v1/modules/deals", { cookie, body: { enabled: false } })).status).toBe(
+      200,
+    );
+    const token = await key("admin");
+    const list = await rpc(token, "tools/list");
+    expect(list.status).toBe(200);
+    expect(JSON.stringify(list.body.result.tools)).not.toMatch(/deal|list_pipelines/);
+    const result = await callTool(token, "list_records", { type: "deal" });
+    expect(result.isError).toBe(true);
+    expect(await data(token, "search", { q: "test" })).toEqual({ results: [] });
+  });
+
   it("initializes statelessly and lists the tools", async () => {
     const token = await key("member");
     const init = await rpc(token, "initialize", {

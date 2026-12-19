@@ -1,3 +1,4 @@
+import { pageEnabled } from "@/lib/modules";
 import { createRoute, redirect } from "@tanstack/react-router";
 import { ApiError } from "@/lib/api";
 import { meQuery } from "@/hooks/use-me";
@@ -14,7 +15,8 @@ export const appRoute = createRoute({
   id: "app",
   beforeLoad: async ({ context, location }) => {
     try {
-      await context.queryClient.ensureQueryData(meQuery);
+      const me = await context.queryClient.fetchQuery(meQuery);
+      if (!pageEnabled(me, location.pathname)) throw redirect({ to: "/" });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         throw redirect({ to: "/login", search: { redirect: location.href } });

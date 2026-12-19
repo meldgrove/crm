@@ -896,3 +896,45 @@ export const invitationMessages = defineMessages({
     or: "oder",
   },
 });
+
+export const moduleMessages = defineMessages({
+  en: {
+    title: "Modules",
+    details:
+      "Changes apply to everyone immediately. Turning a module off keeps its records. Segments always remain available.",
+    events: "Events",
+    eventsHint:
+      "Registration, invitations and check-in. Finish or cancel upcoming events before switching off.",
+    mailings: "Mailings",
+    mailingsHint: "Prepare and send mailings. Event email and existing unsubscribe links work independently.",
+    automation: "Automation",
+    automationHint:
+      "Scheduled event reminders and requests to reply. Booking confirmations, changes and cancellations always go out.",
+    deals: "Deals",
+    dealsHint: "Pipelines, deal records and their follow-ups.",
+    stopTitle: "Turn off event automation?",
+    stopText: "Pending reminders will be cancelled. Switching automation back on will not restore them.",
+    stop: "Turn off automation",
+    saved: "Modules updated",
+  },
+  de: {
+    title: "Module",
+    details:
+      "Änderungen gelten sofort für alle. Beim Ausschalten bleiben die Daten erhalten. Segmente sind immer verfügbar.",
+    events: "Veranstaltungen",
+    eventsHint:
+      "Anmeldung, Einladungen und Check-in. Vor dem Ausschalten anstehende Veranstaltungen abschließen oder absagen.",
+    mailings: "Mailings",
+    mailingsHint:
+      "Mailings vorbereiten und versenden. Veranstaltungsnachrichten und bestehende Abmeldelinks funktionieren unabhängig davon.",
+    automation: "Automatisierung",
+    automationHint:
+      "Geplante Erinnerungen an Termine und ausstehende Antworten. Bestätigungen, Änderungen und Absagen werden weiterhin verschickt.",
+    deals: "Deals",
+    dealsHint: "Pipelines, Deals und zugehörige Folgeaufgaben.",
+    stopTitle: "Automatisierung für Veranstaltungen ausschalten?",
+    stopText: "Ausstehende Erinnerungen entfallen. Sie werden beim erneuten Einschalten nicht nachgeholt.",
+    stop: "Automatisierung ausschalten",
+    saved: "Module aktualisiert",
+  },
+});

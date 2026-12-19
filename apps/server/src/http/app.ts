@@ -8,7 +8,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { ZodError } from "zod";
 import type { AppEnv } from "./env";
 import { AppError, isRefusedValue } from "./errors";
-import { authenticate, requestId, requestLog, requestSize, sameOrigin } from "./middleware";
+import { checkModule, authenticate, requestId, requestLog, requestSize, sameOrigin } from "./middleware";
 import { idempotency } from "./idempotency";
 import { apiKeyRateLimit } from "../auth/api-keys";
 import { zodFieldErrors } from "./openapi";
@@ -22,6 +22,7 @@ import { trustedAuthHeaders } from "./client-ip";
 import { FOLLOW_UP_SCOPE, SCOPE } from "../modules/hub/protocol";
 import { lookup, oauth } from "../modules/hub/routes";
 import { API_MODULES } from "../modules";
+import eventGuests from "../modules/events/public";
 import health from "../modules/health/routes";
 import { publicNotFound, publicSite } from "../public";
 import { allowFormEmbedding, EMBEDDABLE_PATHS } from "../modules/forms/embed";
@@ -166,7 +167,7 @@ export function createApp() {
   const api = new OpenAPIHono<AppEnv>();
   api.route("/hub", lookup);
   // API keys: per-key rate limit, then Idempotency-Key replays (docs/api.md).
-  api.use("*", sameOrigin, authenticate, apiKeyRateLimit, requestSize, idempotency);
+  api.use("*", sameOrigin, authenticate, apiKeyRateLimit, requestSize, checkModule, idempotency);
   for (const module of API_MODULES) api.route("/", module);
   api.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
@@ -201,6 +202,7 @@ export function createApp() {
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "Not found" } }, 404));
 
   mountMcp(app);
+  app.route("/public/event-api", eventGuests);
   app.route("/", publicSite());
   app.all("/public/*", publicNotFound);
   app.route("/", webApp());

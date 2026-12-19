@@ -6,6 +6,9 @@ import {
   anonymousActivityTotals,
   auditLog,
   contacts,
+  crmEvents,
+  eventParticipants,
+  eventOccurrences,
   contactOrganizations,
   emailContacts,
   emails,
@@ -334,4 +337,50 @@ it("keeps all by default, expires distinct categories independently and can safe
   expect(await db.select().from(contacts)).toMatchObject([{ id: other }]);
   expect(await db.select().from(anonymousActivityTotals)).toHaveLength(0);
   expect(await db.select().from(auditLog).where(eq(auditLog.action, "privacy.delete"))).toHaveLength(1);
+});
+
+it("reviews only linked bookings and erases guest details without promoting an erased waiting guest", async () => {
+  const { db, id, user, post } = await setup();
+  const [event] = await db
+    .insert(crmEvents)
+    .values({
+      owner: user.id,
+      title: "Workshop",
+      visibility: "public",
+      fields: [{ id: "q", label: "Lunch" }],
+    })
+    .returning();
+  const [session] = await db
+    .insert(eventOccurrences)
+    .values({
+      eventId: event!.id,
+      title: "Day one",
+      starts: old,
+      ends: new Date(),
+      capacity: 1,
+      meetingUrl: "https://private.example.org",
+    })
+    .returning();
+  const [guest] = await db
+    .insert(eventParticipants)
+    .values({
+      occurrenceId: session!.id,
+      contactId: id,
+      state: "waitlisted",
+      email: "lee@example.org",
+      name: "Lee",
+      answers: { q: "Soup" },
+    })
+    .returning();
+  const { body } = await post("preview");
+  const entry = body.items.find((i: PrivacyItem) => i.kind === "event");
+  expect(entry.values.answers).toEqual([{ question: "Lunch", value: "Soup" }]);
+  expect(JSON.stringify(entry)).not.toContain(guest!.linkSecret);
+  expect(JSON.stringify(entry)).not.toContain(session!.meetingUrl);
+  expect((await post("erase", { revision: body.revision, action: "delete", confirm: true })).status).toBe(
+    200,
+  );
+  const [erased] = await db.select().from(eventParticipants);
+  expect(erased).toMatchObject({ contactId: null, email: null, name: "", answers: {}, state: "cancelled" });
+  expect(erased!.linkSecret).not.toEqual(guest!.linkSecret);
 });

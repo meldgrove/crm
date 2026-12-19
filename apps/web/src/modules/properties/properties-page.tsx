@@ -1,3 +1,4 @@
+import { useModuleEnabled } from "@/lib/modules";
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -607,7 +608,10 @@ function EntityProperties({ entityType }: { entityType: CustomFieldEntity }) {
 function PropertiesPage() {
   const t = useT(propertyMessages);
   const isAdmin = useHasRole("admin");
-  const { type = "contact" } = propertiesRoute.useSearch();
+  const deals = useModuleEnabled("deals");
+  const entities = CUSTOM_FIELD_ENTITIES.filter((entity) => deals || entity !== "deal");
+  const { type: requested = "contact" } = propertiesRoute.useSearch();
+  const type = entities.includes(requested) ? requested : "contact";
   const navigate = propertiesRoute.useNavigate();
   if (!isAdmin) {
     return (
@@ -626,13 +630,13 @@ function PropertiesPage() {
         }
       >
         <TabsList className="max-w-full overflow-x-auto">
-          {CUSTOM_FIELD_ENTITIES.map((entity) => (
+          {entities.map((entity) => (
             <TabsTrigger key={entity} value={entity}>
               {t(`entity_${entity}`)}
             </TabsTrigger>
           ))}
         </TabsList>
-        {CUSTOM_FIELD_ENTITIES.map((entity) => (
+        {entities.map((entity) => (
           <TabsContent key={entity} value={entity} className="mt-4">
             {entity === type ? <EntityProperties entityType={entity} /> : null}
           </TabsContent>

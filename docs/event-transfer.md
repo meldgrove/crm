@@ -1,40 +1,45 @@
-# Transfer existing events before upgrading CRM
+# Keep CRM 0.3 events in CRM
 
-Meldgrove Event takes over registration, check-in and event email. This is a
-one-time, offline transfer. A new CRM or one with no event data migrates
-without a receipt. A populated installation refuses the upgrade until CRM
-verifies the import. The ordinary full export cannot authorize this change.
+Use an image that includes `cli transfer-events retain`. Earlier 0.4
+release candidates retire legacy events without installing this module.
+A fresh database or a CRM without legacy event data needs no preparation.
+A database already migrated past the old tables cannot recover rosters
+from this command. Keep the original backup. If an external handover
+was already verified, reconcile records and deliveries before proceeding.
 
-## Prepare and rehearse
+## What changes
 
-1. Save a restorable CRM backup, the old release and its encryption and
-   authentication keys. Test recovery in isolation. Keep keys separate from
-   data. Turn off automatic updates for the maintenance window.
-2. Run the new image's operator command against a **copy** of the old
-   database. Keep workers stopped, delivery disabled and both test apps
-   isolated from real email and outside services. Follow the steps below.
-3. Review the counts, redirects, ownership and team restrictions on the copy.
-   Exercise registration, check-in, undo, cancellation and one reminder per
-   recipient with a test mail server. Keep one owner of each delivery.
+Each non-deleted event becomes one invitation-only event with one
+bookable session, matching the old event-wide seat count. Its ID,
+title, description, owner, dates, venue, HTTPS meeting link, roster,
+contact links, waitlist order and attendance carry over. A missing
+owner needs an active administrator. A missing end defaults to one hour
+after the start and an unlimited event gets 100,000 seats. Drafts with
+registrations become completed events. Check these values and access
+before resuming traffic.
 
-The [integration test](../apps/server/src/cli/transfer-events.int.test.ts)
-also rehearses a populated upgrade on a separate temporary database. It
-creates the old tables, seeds a synthetic workshop, multiple participation
-states, grants, schedules, mail jobs and unrelated data, and checks refusal
-and rollback before allowing a matching receipt. Run it with the local
-development PostgreSQL using
-`npm run test:integration --workspace @crm/server -- transfer-events.int.test.ts`.
+The old public pages and private links expire. For a future published
+session, verify the address on the roster and choose **Send private link**
+once for each guest who needs one. This keeps the booking in place. Automatic reminders start off for these events.
+The upgrade retires the old jobs, event-specific mailings, direct event
+messages, webhooks, grants, custom fields and timeline entries. It never
+replays mail. Review the export for agenda entries, archived events,
+questions, answers, grants, schedules and invitation history. These
+are **not** recreated in the new interface. Keep a restorable backup
+for complete history. Ordinary contacts, forms, segments and mailings
+remain in CRM.
 
-## Cut over once
+## Offline upgrade
 
-1. Pause incoming traffic, stop every old web and worker process, wait for
-   in-flight jobs and reconcile uncertain deliveries with the mail service.
-   Keep the database running. Back it up again. Do not start Event delivery
-   or allow registrations on either system yet.
-2. Select the new CRM image in Compose. Run its CLI before the migration.
-   Export into a new private directory on encrypted storage. The shell
-   redirects output **inside** the container to keep participant data out
-   of container logs. The directory must be writable by the selected user.
+Rehearse with an isolated copy and a test mail server. Keep the old
+image and matching keys. The export contains personal data. Use a new
+private directory on encrypted storage, restrict access and follow the
+backup retention policy.
+
+1. Pause automatic updates and incoming traffic. Stop all CRM web and
+   worker processes. Reconcile outstanding mail with the mail service.
+   Back up the database and test recovery. Leave PostgreSQL running.
+2. Select the new image in Compose. Run its CLI against the old database.
 
    ```sh
    umask 077
@@ -45,76 +50,27 @@ development PostgreSQL using
      'umask 077; set -C; cli transfer-events export > /transfer/events.json'
    ```
 
-3. Import the original file into [Meldgrove Event](https://github.com/meldgrove/event)
-   with delivery disabled. Follow the [activation steps](https://github.com/meldgrove/event/blob/main/docs/transfer.md). Keep Event's ID mapping, final activation receipt
-   and the original private file for recovery. Reconcile all counts, including
-   hidden or deleted events, archived questions and inactive participants.
-   Confirm that access only narrows until an administrator explicitly maps
-   ownership, roles and audiences. Check waitlist order and seat counts.
-4. Review event mailings, direct messages, invitations and webhook deliveries
-   separately from ordinary mailings. Match pending, sent and uncertain
-   messages by source IDs. Recreate only outstanding deliveries in Event,
-   respecting suppression and cancellation. Never replay a queue blindly.
-5. Only the receipt from `activate-crm` confirms the handover. Copy that receipt to `transfer/receipt.json`. These commands verify the
-   current data, then run the irreversible migration.
+3. Review the counts and the export before proceeding. Stage the
+   snapshot in the same database and run the migration.
 
    ```sh
-   docker compose run --rm --no-deps -T migrate cli transfer-events verify < transfer/receipt.json
+   docker compose run --rm --no-deps -T migrate cli transfer-events retain
    docker compose run --rm --no-deps -T migrate
    ```
 
-   Verification stores only a digest. The migration locks the source tables
-   and recalculates it in the transaction that removes the data. A mismatch
-   or locked job stops that transaction. Investigate, reconcile any later
-   writes and repeat the transfer from a new final export. Do not edit the
-   receipt. Keep both systems stopped until the checks succeed.
+   The migration verifies the frozen source under lock. A mismatch or
+   a running legacy job aborts the transaction. Reconcile changes, make
+   another backup and export, then stage again. The staging table is
+   removed on success.
 
-6. Configure the reverse proxy from the reviewed ID map. Redirect only
-   public GET paths for approved, published slugs and the public index if
-   enabled. Handle the calendar download separately. Never redirect a
-   registration POST, a private confirmation or management link, or its
-   query string. Return a generic expired-link page for those old links.
-   Reissue private links from Event after checking the recipient.
-7. Start the new CRM. Check forms and ordinary mailings. Enable Event
-   registration and delivery only after the old CRM queue is retired.
-   Import confirmed check-ins through the attendance connection and approve
-   each audience, displayed title and contact match. Keep other participation
-   states out of contact timelines.
+4. Check the [events](guide/events.md), guest counts, access, session
+   capacities and waiting lists. Review unanswered invitations and
+   outstanding messages individually. Restore necessary access and
+   reminders. Start the new web and worker processes and reopen traffic.
 
-## Data and verification
+## Rollback
 
-The version 1 transfer is one UTF-8 JSON object with a final newline. The
-source UUIDs remain in each record. Timestamps use UTC. JSON arrays follow
-source ID order. Keep the file private and unmodified. It contains personal
-data, form answers, event details and access rules. PostgreSQL builds one
-JSON document, so rehearse with the actual dataset size and available
-memory. Any export or import error must be resolved before proceeding.
-
-The receipt contains `activated: true`, `version: 1`, `sha256` as lowercase hex over the **exact
-file bytes**, and `counts` for `events`, `sessions`, `fields`, `registrations`,
-`schedules`, `invitations`, `mailings`, `recipients`, `grants`, `permissions`, `outbound`, `activities`, `customFields`, `groups` and `views`.
-Every array needs a count, even when empty. A digest checks consistency. Deliver the receipt from the
-trusted Event operator through a protected channel.
-
-The file also records the `publicEventsPage` setting. Registration email, name, contact ID, deletion
-and delivery status support review. Private link hashes, recipient merge
-data and outbound bodies are excluded. Link flags record which people may
-need new links. A complete database backup remains necessary for rollback.
-
-The upgrade retires the event tables, related timeline entries, event-only
-mailings, direct event messages, queued jobs, webhook deliveries, settings,
-grants and scopes. Ordinary contacts, forms, submissions, segments, mailings,
-sent correspondence and audit history remain subject to normal CRM access
-and retention. Existing attribution can still identify a historical public
-registration. Remove temporary copies once reconciliation finishes. Limit
-recovery copies to authorized operators under the backup retention policy.
-
-## Roll back
-
-Before the database upgrade, discard the isolated import and restart only
-the original CRM if needed. After it, stop Event traffic and workers first.
-Capture new changes and delivery results in both systems. Restore the old
-CRM backup, matching keys and old image into an isolated environment.
-Reconcile all new writes and already sent or uncertain deliveries before
-reenabling any queue. Test it there, switch public paths back, then start
-only the restored owner. Never run the old image on the upgraded schema.
+Stop the new processes. Save any later writes and delivery results.
+Restore the original database, matching keys and old image in isolation.
+Reconcile writes, sent messages and uncertain deliveries before enabling
+traffic or a queue. Never run the old image on the new schema.

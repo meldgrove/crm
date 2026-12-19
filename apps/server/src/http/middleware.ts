@@ -1,3 +1,4 @@
+import { moduleEnabled } from "../core/modules";
 import { randomUUID } from "node:crypto";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -8,7 +9,7 @@ import { bearerToken, resolvePrincipal } from "../auth/resolve";
 import { logger } from "../logger";
 import type { AppEnv } from "./env";
 import { freshSeconds, nativeSessionSeconds } from "../auth/native";
-import { AppError, unauthorized } from "./errors";
+import { AppError, unauthorized, notFound } from "./errors";
 
 export const requestId: MiddlewareHandler<AppEnv> = async (c, next) => {
   const incoming = c.req.header("x-request-id");
@@ -46,6 +47,7 @@ const sensitiveWrites = new Set([
   "api-keys",
   "webhooks",
   "settings",
+  "modules",
   "email-accounts",
   "system-email",
   "switcher",
@@ -65,6 +67,22 @@ function requiresFreshLogin(path: string) {
     (area === "contacts" && part === "privacy" && (operation === "erase" || operation === "export"))
   );
 }
+
+/** Block disabled APIs before even an idempotency replay. Links that
+ * unsubscribe from a past mailing remain outside the staff API. */
+export const checkModule: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const path = c.req.path.slice("/api/v1".length);
+  if (
+    /^\/(?:deals|pipelines|stages|(?:sharing|metadata|imports|follow-ups|views\/default)\/deal)(?:\/|$)/.test(
+      path,
+    )
+  ) {
+    if (!(await moduleEnabled("deals"))) throw notFound();
+  } else if (/^\/(?:mailings|sharing\/mailing)(?:\/|$)/.test(path)) {
+    if (!(await moduleEnabled("mailings"))) throw notFound();
+  }
+  await next();
+};
 
 /** Resolves the principal (API key or session) for every API request. */
 export const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {

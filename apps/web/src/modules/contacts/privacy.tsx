@@ -75,9 +75,13 @@ function Entries({
   const ta = useT(activityMessages);
   const tm = useT(mailingMessages);
   function details({ kind, values: v }: PrivacyItem) {
-    if (kind === "submission" || kind === "unverified") {
+    if (kind === "submission" || kind === "unverified" || kind === "event") {
       const answers = v.answers as { question: string; value: unknown }[];
-      return [v.form, ...answers.map((a) => [a.question, a.value].join(" · "))].join("\n");
+      const heading =
+        kind === "event"
+          ? [v.title, v.session, v.state, v.name, v.email].filter(Boolean).join(" · ")
+          : v.form;
+      return [heading, ...answers.map((a) => [a.question, a.value].join(" · "))].join("\n");
     }
     if (kind === "email")
       return [ta(`direction_${v.direction as EmailDirection}`), ta(`status_${v.status as EmailStatus}`)].join(

@@ -75,7 +75,8 @@ describe("cli settings list", () => {
         "system-email    not set\n" +
         "email-accounts  not set     no email accounts\n" +
         "webhooks        not set     no webhooks\n" +
-        "attendance      not set\n",
+        "attendance      not set\n" +
+        "modules         set         all on\n",
     );
     const asJson = await cli(["settings", "list", "--json"]);
     expect(JSON.parse(asJson.stdout)).toMatchObject([
@@ -84,7 +85,18 @@ describe("cli settings list", () => {
       { name: "email-accounts", state: "not set" },
       { name: "webhooks", state: "not set" },
       { name: "attendance", state: "not set" },
+      { name: "modules", state: "set", hints: ["all on"] },
     ]);
+  });
+});
+
+describe("cli settings … modules", () => {
+  it("changes one module and records the operator", async () => {
+    const applied = await cli(["settings", "apply", "modules"], { name: "deals", enabled: false });
+    expect(applied.code).toBe(0);
+    expect(applied.json()).toEqual({ deals: false, events: true, automation: true, mailings: true });
+    expect((await cli(["settings", "show", "modules"])).json()).toEqual(applied.json());
+    expect(await audited()).toEqual([["module.updated", "operator", "cli settings apply modules", null]]);
   });
 });
 
@@ -586,7 +598,7 @@ describe("the cli process", () => {
     expect(JSON.parse(applied.stdout)).toMatchObject({ hasSmtpUrl: true });
     const listed = await runProcess(["settings", "list", "--json"]);
     expect(listed.code).toBe(0);
-    expect(JSON.parse(listed.stdout)).toHaveLength(5);
+    expect(JSON.parse(listed.stdout)).toHaveLength(6);
     const refused = await runProcess(["settings", "apply", "system-email"], { stdin: "[]" });
     expect(refused).toMatchObject({ code: 1, stdout: "" });
     const unreachable = await runProcess(["settings", "list"], {
