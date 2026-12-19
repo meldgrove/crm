@@ -34,7 +34,12 @@ const page = defineTask(
     const object = run.stage;
     try {
       const api = new HubSpot(decryptSecret(run.secret));
-      const { records, cursor } = await api.page(object, run.properties[object], run.cursor);
+      const { records, cursor } = await api.page(
+        object,
+        run.properties[object],
+        run.cursor,
+        object === "contacts" ? Object.keys(run.properties.subscriptions ?? {}) : [],
+      );
       const admin = run.adminId && (await checkUserPrincipal(db, run.adminId));
       if (!admin) throw accessLost();
       if ("refused" in admin) {

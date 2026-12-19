@@ -1,3 +1,4 @@
+import { pulse } from "../modules/status/tasks";
 import { eventMailTask } from "../modules/events/tasks";
 import { reminderTask } from "../modules/follow-ups/tasks";
 import { hubSpotTasks } from "../modules/hubspot/tasks";
@@ -18,6 +19,7 @@ import { notificationTasks, notificationCron } from "../modules/notifications/ta
  * own `tasks.ts`; add new modules here.
  */
 export const TASKS = [
+  pulse,
   reminderTask,
   eventMailTask,
   ...maintenanceTasks,
@@ -33,6 +35,7 @@ export const TASKS = [
 ] as const;
 
 export const CRON: CronDefinition[] = [
+  { task: pulse.name, match: "* * * * *" },
   { task: reminderTask.name, match: "*/10 * * * *" },
   { task: eventMailTask.name, match: "* * * * *" },
   ...maintenanceCron,

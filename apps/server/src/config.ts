@@ -81,6 +81,7 @@ const schema = z
     RUN_MIGRATIONS: flag(false),
     /** The worker touches this file every 30 seconds, for container health checks. */
     WORKER_HEARTBEAT_FILE: optional(z.string()),
+    BACKUP_MAX_AGE_HOURS: optional(z.coerce.number().int().min(1).max(8760)),
     /** Directory with the built web app. */
     WEB_DIST_DIR: optional(z.string()),
     MIGRATIONS_DIR: optional(z.string()),

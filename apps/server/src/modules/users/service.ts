@@ -1,9 +1,10 @@
-import { revokeStaffAccess, signInOptions } from "../../auth/staff";
+import { activePolicy, configured, revokeStaffAccess, signInOptions } from "../../auth/staff";
 import { and, asc, count, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   INVITATION_TTL_DAYS,
   type InvitationResult,
   type InviteUser,
+  type Onboarding,
   type MembershipInput,
   type UpdateUser,
   type User,
@@ -13,7 +14,16 @@ import {
 } from "@crm/shared/api/users";
 import { roleAtLeast, type TeamRole } from "@crm/shared/roles";
 import type { DbOrTx, Tx } from "../../db/client";
-import { invitations, sessions, teamMembers, teams, twoFactors, users } from "../../db/schema";
+import {
+  staffPolicies,
+  staffLinks,
+  invitations,
+  sessions,
+  teamMembers,
+  teams,
+  twoFactors,
+  users,
+} from "../../db/schema";
 import { audit } from "../../core/audit";
 import { requireAdmin, type ServiceContext } from "../../core/context";
 import { randomToken, sha256 } from "../../core/crypto";
@@ -247,6 +257,7 @@ const INVITATION_TEXT = {
     hello: (name: string) => `Hello ${name},`,
     invited: (inviter: string, org: string) =>
       `${inviter} invited you to the CRM of ${org}. Choose a password to activate your account.`,
+    ssoLinked: (provider: string) => `Your account is linked. Sign in with ${provider}.`,
     ssoOnly: (provider: string) =>
       `Ask your administrator to link your ${provider} account before signing in. The invitation alone does not grant access.`,
     login: "Sign in",
@@ -258,6 +269,7 @@ const INVITATION_TEXT = {
     hello: (name: string) => `Hallo ${name},`,
     invited: (inviter: string, org: string) =>
       `${inviter} hat dich in das CRM von ${org} eingeladen. Wähle ein Passwort, um dein Konto zu aktivieren.`,
+    ssoLinked: (provider: string) => `Dein Konto ist verknüpft. Melde dich über ${provider} an.`,
     ssoOnly: (provider: string) =>
       `Die Administration muss dein Konto bei ${provider} vor der Anmeldung verknüpfen. Die Einladung allein gewährt keinen Zugriff.`,
     login: "Anmelden",
@@ -268,16 +280,27 @@ const INVITATION_TEXT = {
 
 async function queueInvitationEmail(
   tx: Tx,
-  person: { name: string; email: string },
+  person: { id: string; name: string; email: string },
   token: string,
   inviter: string,
 ) {
   const org = await getSettings(tx);
   const text = INVITATION_TEXT[org.defaultLocale];
   const login = await signInOptions(tx);
+  const [linked] = login.sso.enabled
+    ? await tx
+        .select({ id: staffLinks.userId })
+        .from(staffLinks)
+        .innerJoin(staffPolicies, eq(staffPolicies.id, staffLinks.revision))
+        .where(and(eq(staffLinks.userId, person.id), eq(staffPolicies.active, true)))
+    : [];
   const paragraphs = [
     text.hello(person.name),
-    login.passwordLogin ? text.invited(inviter, org.organizationName) : text.ssoOnly(login.sso.name),
+    login.passwordLogin
+      ? text.invited(inviter, org.organizationName)
+      : linked
+        ? text.ssoLinked(login.sso.name)
+        : text.ssoOnly(login.sso.name),
   ];
   const mail = renderSystemMail({
     heading: text.subject(org.organizationName),
@@ -397,12 +420,62 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === "23505" || cause?.code === "23505";
 }
 
+export async function onboarding(ctx: ServiceContext): Promise<Onboarding> {
+  const admin = requireAdmin(ctx);
+  const current = await activePolicy(ctx.db);
+  const policy = current?.policy;
+  const provider =
+    current && policy && policy.mode !== "migration" && !config().IAM_NATIVE && configured(policy)
+      ? { revision: current.id, issuer: policy.issuer, clientId: policy.clientId }
+      : null;
+  const [progress] = (
+    await ctx.db.execute<Omit<Onboarding, "provider">>(sql`select
+    exists(select 1 from settings where key='organizationName') as branding,
+    (exists(select 1 from email_accounts where is_active and is_default and team_id is null)
+      or exists(select 1 from settings where key='systemEmail' and value->>'smtpUrlEncrypted' is not null)) as email,
+    exists(select 1 from teams where archived_at is null) as teams,
+    exists(select 1 from users u where u.id <> ${admin.id} and u.is_active and
+       (exists(select 1 from staff_links l join staff_policies p on p.id=l.revision where p.active and l.user_id=u.id)
+       or (u.last_login_at is not null and exists(select 1 from staff_policies where active and policy->>'mode'='migration')))) as staff,
+    (exists(select 1 from import_runs where status='completed' and created_count+updated_count+unchanged_count>0)
+      or exists(select 1 from hubspot_runs where stage='completed' and created+matched>0)) as imports`)
+  ).rows;
+  return { ...progress!, provider };
+}
+
+// Serialize with policy replacement and other invitations before checking
+// historical assignments. Never change an existing person's identity here.
+async function reviewIdentity(tx: Tx, identity: NonNullable<InviteUser["identity"]>) {
+  const [current] = await tx.select().from(staffPolicies).where(eq(staffPolicies.active, true)).for("update");
+  if (
+    config().IAM_NATIVE ||
+    !current ||
+    current.id !== identity.revision ||
+    current.policy.mode === "migration" ||
+    !configured(current.policy)
+  )
+    throw conflict("Check the current external sign-in provider and try again.");
+  const [taken] = await tx
+    .select({ id: staffLinks.userId })
+    .from(staffLinks)
+    .innerJoin(staffPolicies, eq(staffLinks.revision, staffPolicies.id))
+    .where(
+      and(
+        eq(staffLinks.subject, identity.subject),
+        sql`${staffPolicies.policy}->>'issuer' = ${current.policy.issuer}`,
+      ),
+    )
+    .limit(1);
+  if (taken) throw fieldError("identity", "This provider ID is already assigned.");
+}
+
 export async function inviteUser(ctx: ServiceContext, input: InviteUser): Promise<InvitationResult> {
   const admin = requireAdmin(ctx);
   if (input.role === "superadmin") throw forbidden("Use the reviewed staff mapping for superadmins");
   const email = input.email.trim().toLowerCase();
   try {
     const result = await ctx.db.transaction(async (tx) => {
+      if (input.identity) await reviewIdentity(tx, input.identity);
       const [existing] = await tx
         .select({ id: users.id })
         .from(users)
@@ -413,17 +486,23 @@ export async function inviteUser(ctx: ServiceContext, input: InviteUser): Promis
         .values({ name: input.name.trim(), email, role: input.role, emailVerified: false })
         .returning({ id: users.id, name: users.name });
       const person = created!;
+      if (input.identity) await tx.insert(staffLinks).values({ ...input.identity, userId: person.id });
       await audit(tx, ctx, {
         category: "security",
         action: "user.invited",
         entityType: "user",
         entityId: person.id,
         subjectUserId: person.id,
-        changes: { name: person.name, email, role: input.role },
+        changes: {
+          name: person.name,
+          email,
+          role: input.role,
+          ...(input.identity && { linkedRevision: input.identity.revision }),
+        },
       });
       await syncMemberships(tx, ctx, person, input.teams ?? []);
       const { token, expiresAt } = await createInvitation(tx, person.id, admin.id);
-      await queueInvitationEmail(tx, { name: person.name, email }, token, admin.name);
+      await queueInvitationEmail(tx, { ...person, email }, token, admin.name);
       return { id: person.id, token, expiresAt };
     });
     return {
@@ -535,7 +614,7 @@ export async function resendInvitation(ctx: ServiceContext, id: string): Promise
       throw conflict("This person already has a password. They can reset it with “Forgot your password?”.");
     }
     const { token, expiresAt } = await createInvitation(tx, id, admin.id);
-    await queueInvitationEmail(tx, { name: user.name, email: user.email }, token, admin.name);
+    await queueInvitationEmail(tx, user, token, admin.name);
     await audit(tx, ctx, {
       category: "security",
       action: "user.invitation_resent",

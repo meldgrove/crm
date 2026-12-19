@@ -5,6 +5,7 @@ import { emailAccounts } from "./email-accounts";
 import { UsageError, type CliIo } from "./io";
 import { modules } from "./modules";
 import { organization } from "./organization";
+import { recordBackup } from "../modules/status/monitor";
 import { settingsCommand, type Setting } from "./settings";
 import { systemEmail } from "./system-email";
 import { tokensCommand } from "./tokens";
@@ -25,6 +26,8 @@ Commands that print a secret (cli tokens create, adding a webhook), whose output
 Docker's log must not keep:
   (umask 077; set -C; docker compose exec -T app cli <command> > file)
 In a terminal of the app's container (Coolify): cli <command>
+
+  cli backup-completed                            record a successful backup for monitoring
 
 Legacy event transfer (with the old CRM stopped):
   cli transfer-events inventory                    count records and deliveries
@@ -111,6 +114,10 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
       case "-h":
         if (rest.length > 0) throw new UsageError("help takes no arguments.");
         io.out(help());
+        return 0;
+      case "backup-completed":
+        if (rest.length) throw new UsageError("backup-completed takes no arguments.");
+        await recordBackup();
         return 0;
       case "settings":
         return await settingsCommand(rest, io, SETTINGS);

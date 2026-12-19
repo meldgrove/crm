@@ -9,6 +9,7 @@ import {
   hubSpotObjects,
   type HubSpotCatalog,
   type HubSpotRun,
+  type HubSpotReport,
   type HubSpotStart,
   type HubSpotObject,
 } from "@crm/shared/api/hubspot";
@@ -22,7 +23,7 @@ import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
-import { api, ApiError, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage, saveFile } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
 import { hubSpotMessages } from "./messages";
 
@@ -135,6 +136,7 @@ function Setup({ close, started }: { close: () => void; started: (run: HubSpotRu
             ))}
           </div>
           <p>{t("behavior")}</p>
+          <p>{t("preferences")}</p>
         </>
       ) : (
         <>
@@ -255,6 +257,73 @@ const active = (run: HubSpotRun | null | undefined) =>
   run?.stage === "companies" || run?.stage === "contacts";
 const key = ["imports", "hubspot"] as const;
 
+function Report({ run }: { run: HubSpotRun }) {
+  const t = useT(hubSpotMessages);
+  const format = useFormatter();
+  const [busy, setBusy] = useState(false);
+  const summary = run.reconciliation;
+  if (!summary) return null;
+  async function download() {
+    setBusy(true);
+    try {
+      const parts: BlobPart[] = [
+        JSON.stringify({
+          id: run.id,
+          hubId: run.hubId,
+          stage: run.stage,
+          started: run.started,
+          summary,
+        }).slice(0, -1),
+        ',"rows":[',
+      ];
+      for (let page = 1; ; page++) {
+        const data = await api.get<HubSpotReport>(`/hubspot/imports/${run.id}/report`, { page });
+        if (page > 1) parts.push(",");
+        parts.push(JSON.stringify(data.rows).slice(1, -1));
+        if (!data.more) break;
+      }
+      parts.push("]}");
+      saveFile(new Blob(parts, { type: "application/json" }), `hubspot-${run.id}.json`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-1">
+      {hubSpotObjects.map((key) => {
+        const { created, matched, skipped, duplicates } = summary[key];
+        return (
+          <p key={key}>
+            <strong>{t(key)}</strong>
+            {" · "}
+            {t("breakdown", {
+              total: format.number(created + matched + skipped),
+              created: format.number(created),
+              matched: format.number(matched),
+              skipped: format.number(skipped),
+              duplicates: format.number(duplicates),
+            })}
+          </p>
+        );
+      })}
+      <p>{t("suppressed", { count: format.number(summary.contacts.suppressed) })}</p>
+      {!active(run) && (
+        <Button
+          className="mt-1 h-auto justify-self-start whitespace-normal"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void download()}
+        >
+          {busy && <Spinner />}
+          {t("report")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function HubSpotImport() {
   const t = useT(hubSpotMessages);
   const format = useFormatter();
@@ -315,6 +384,7 @@ export function HubSpotImport() {
                     })}
                   </span>
                 </div>
+                <Report run={run} />
                 {run.review > 0 && <Review run={run} page={page} setPage={setPage} />}
               </div>
             )}

@@ -12,7 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@meldgrove/ui/table";
 import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { useUsers } from "../api";
+import { SetupGuide } from "../components/setup-guide";
+import { useOnboarding, useUsers } from "../api";
 import { roleMessages, usersMessages } from "../messages";
 import { InviteDialog } from "../components/invite-dialog";
 import { UserSheet } from "../components/user-sheet";
@@ -117,6 +118,7 @@ export function UsersPage(props: { search: UsersSearch }) {
   const [text, setText] = useState(search.q ?? "");
   const [inviting, setInviting] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const setup = useOnboarding();
   const users = useUsers({
     q: search.q,
     role: search.role,
@@ -151,12 +153,14 @@ export function UsersPage(props: { search: UsersSearch }) {
         title={t("title")}
         description={me.security.oidc === "groups" ? t("directoryAssignments") : t("description")}
         actions={
-          <Button onClick={() => setInviting(true)}>
+          <Button disabled={Boolean(me.security.oidc && setup.isPending)} onClick={() => setInviting(true)}>
             <UserPlus />
             {t("invite")}
           </Button>
         }
       />
+      {setup.data && <SetupGuide setup={setup.data} invite={() => setInviting(true)} />}
+      {setup.isError && <ErrorState error={setup.error} onRetry={() => void setup.refetch()} />}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <InputGroup className="sm:max-w-xs">
           <InputGroupAddon>
@@ -266,7 +270,7 @@ export function UsersPage(props: { search: UsersSearch }) {
         </>
       )}
 
-      <InviteDialog open={inviting} onOpenChange={setInviting} />
+      <InviteDialog provider={setup.data?.provider} open={inviting} onOpenChange={setInviting} />
       {selected ? (
         <UserSheet
           key={selected.id}

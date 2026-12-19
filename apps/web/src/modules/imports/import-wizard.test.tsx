@@ -119,8 +119,15 @@ describe("ImportWizard", () => {
     await user.click(screen.getByRole("button", { name: "Import 1 valid row" }));
     expect(await screen.findByText("Import finished")).toBeInTheDocument();
     expect(screen.getByText("1 created · 0 skipped as duplicates · 1 not imported")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download report" })).toBeEnabled();
     const start = calls.find((call) => call.method === "POST" && call.path === "/imports/runs")!;
-    expect(start.body).toEqual({ type: "contact", fileName: "members.csv", totalRows: 2, errorRows: 1 });
+    expect(start.body).toEqual({
+      type: "contact",
+      fileName: "members.csv",
+      totalRows: 2,
+      errorRows: 1,
+      duplicateRows: 0,
+    });
     const commit = calls.find((call) => call.path === "/imports/contact/commit")!;
     expect(commit.body).toMatchObject({
       runId: "00000000-0000-4000-8000-0000000000f1",

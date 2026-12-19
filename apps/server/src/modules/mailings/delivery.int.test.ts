@@ -366,8 +366,14 @@ describe("mailing delivery", () => {
     expect(await mailTo(fine)).toHaveLength(1);
     expect(await mailTo(lost, 1)).toEqual([]);
     expect((await mailingRow(mailingId)).status).toBe("sent");
-    // The other mailing of the account waited for the same queue.
-    expect((await mailingRow(other.mailingId)).status).toBe("sent");
+    // runOnce can stop before its asynchronous completion releases the
+    // account queue. Give the next mailing another worker pass after that.
+    await expect
+      .poll(async () => {
+        await work();
+        return (await mailingRow(other.mailingId)).status;
+      })
+      .toBe("sent");
   });
 
   it("leaves the job of another batch alone when it recovers a recipient", async () => {

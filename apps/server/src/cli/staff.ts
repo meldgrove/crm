@@ -66,14 +66,10 @@ async function inventory(tx: Tx) {
       id: users.id,
       role: users.role,
       active: users.isActive,
-      ...(config().IAM_NATIVE
-        ? {
-            subject: sql<string | null>`(
+      subject: sql<string | null>`(
         select l.subject from staff_links l join staff_policies p on p.id = l.revision
         where p.active and l.user_id = "users"."id"
       )`,
-          }
-        : {}),
       localSuperadmin: sql<boolean>`exists (
         select 1 from staff_links l join staff_policies p on p.id = l.revision
         where p.active and l.user_id = "users"."id" and l.superadmin

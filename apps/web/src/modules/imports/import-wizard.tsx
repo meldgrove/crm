@@ -264,7 +264,8 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
           source,
           fileName: file.name,
           totalRows: file.rows.length,
-          errorRows: count(results.values()).error,
+          errorRows: counts.error,
+          duplicateRows: counts.duplicate,
         });
         id = run.id;
         setRunId(id);
@@ -298,6 +299,25 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
       void queryClient.invalidateQueries({ queryKey: importKeys.runs });
     }
   };
+
+  function downloadReport() {
+    const rows = ordered.map((result) => ({
+      row: result.row,
+      ...(idIndex >= 0 && file && { sourceId: file.rows[result.row - 1]?.[idIndex] }),
+      status: result.status,
+      ...("id" in result && { recordId: result.id }),
+      ...(result.status === "duplicate" && {
+        rule: result.rule,
+        existingId: result.existingId,
+        duplicateOfRow: result.duplicateOfRow,
+      }),
+      ...(result.status === "error" && { fields: Object.keys(result.fields) }),
+    }));
+    saveFile(
+      new Blob([JSON.stringify({ runId, type, source, counts, rows })], { type: "application/json" }),
+      `import-${runId}.json`,
+    );
+  }
 
   const downloadErrors = () => {
     if (!file || !fields.data) return;
@@ -556,6 +576,12 @@ export function ImportWizard(props: { open: boolean; onOpenChange: (open: boolea
           ) : null}
           {step === "import" ? (
             <>
+              {finished && (
+                <Button type="button" variant="outline" onClick={downloadReport}>
+                  <Download />
+                  {t("downloadReport")}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"

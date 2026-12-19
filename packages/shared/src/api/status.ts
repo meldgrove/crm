@@ -38,7 +38,9 @@ export const statusSchema = z
       latencyMs: z.number().nullable(),
       migrations: z.number().int().nullable(),
     }),
+    backup: z.object({ maxHours: z.number(), overdue: z.boolean().nullable() }).nullable(),
     worker: z.object({
+      stalled: z.boolean().nullable(),
       ok: z.boolean(),
       queues: z.array(taskQueueSchema),
       totals: z.object({ pending: z.number().int(), running: z.number().int(), failed: z.number().int() }),
@@ -52,6 +54,7 @@ export const statusSchema = z
       failedTransactional: z.number().int(),
       /** The mail server got them but did not confirm them; they are not sent again. */
       unclearTransactional: z.number().int(),
+      failedMailing: z.number(),
       failedInbound: z.number().int(),
     }),
     webhooks: z.object({ failedDeliveries: z.number().int(), pendingDeliveries: z.number().int() }),

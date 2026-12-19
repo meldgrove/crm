@@ -3,6 +3,12 @@ import { defineMessages } from "@/i18n";
 export const messages = defineMessages({
   en: {
     notifications: "Notifications",
+    type_operations_worker: "Background jobs have stalled",
+    type_operations_backup: "Backup overdue",
+    type_operations_email: "Email delivery failed or unconfirmed",
+    type_operations_mailing: "Mailing delivery failed or unconfirmed",
+    type_operations_webhook: "Webhook delivery failed",
+    status: "Check system status",
     bellUnread: "Notifications, {count} unread",
     markAllRead: "Mark all as read",
     markRead: "Mark as read",
@@ -18,6 +24,12 @@ export const messages = defineMessages({
   },
   de: {
     notifications: "Benachrichtigungen",
+    type_operations_worker: "Hintergrundaufgaben stecken fest",
+    type_operations_backup: "Datensicherung überfällig",
+    type_operations_email: "E-Mail-Zustellung fehlgeschlagen oder unbestätigt",
+    type_operations_mailing: "Mailing-Zustellung fehlgeschlagen oder unbestätigt",
+    type_operations_webhook: "Webhook-Zustellung fehlgeschlagen",
+    status: "Systemstatus prüfen",
     bellUnread: "Benachrichtigungen, {count} ungelesen",
     markAllRead: "Alle als gelesen markieren",
     markRead: "Als gelesen markieren",

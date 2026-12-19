@@ -37,9 +37,15 @@ in HubSpot when you are done.
   no name, the CRM uses the email address or company domain, then the HubSpot ID.
 - Contacts also include salutation, mobile, job title, LinkedIn URL, birthday
   (YYYY-MM-DD) and additional emails. New contacts show HubSpot as the source.
-  The CRM carries over reported global opt-outs and hard bounces for the
-  HubSpot primary email, also when the contact itself needs review. Check subscription preferences before sending
-  mailings. The import does not transfer subscription lists or consent history.
+  The CRM checks global and per-subscription email opt-out properties
+  (`hs_email_optout` and available `hs_email_optout_<number>` properties).
+  It has one suppression list. **Any current opt-out blocks all mailings to
+  the primary address**, even for a skipped row. Hard bounces also block
+  delivery. A missing or false flag never removes a block or grants consent.
+  Review permissions before sending. The import preserves available property
+  history but cannot recreate separate subscription lists or prove consent.
+  If the subscription properties alone exceed the request size limit, the
+  CRM stops before importing so that no opt-out is silently dropped.
 - Companies also include industry, type, employee count, description and logo URL.
   A domain fills in for a missing website.
 - The CRM matches owners by email to active users. If there is no unique
@@ -61,6 +67,19 @@ links to the source record and any proposed matches. A contact can be saved
 even when one of its companies needs review. Fix the data, for example by
 adding a missing website to the correct CRM organization, then run the
 import again. The same process works after an interruption.
+
+When another source ID from the same HubSpot account already links to the
+matching CRM record, the CRM skips the duplicate for review. It also skips
+uncertain matches. The totals count these rows under possible duplicates.
+
+After the run ends, choose **Download reconciliation report** on the
+latest import. The JSON file lists each processed source ID, its outcome,
+CRM ID or match candidates where available, review issues, suppressions
+and any opt-out changes returned by HubSpot. Stopped or failed runs cover
+only committed pages. Keep the report private. Superadmins can retrieve
+individual pages for a known run with
+`GET /api/v1/hubspot/imports/{id}/report?page=1`. Follow `more` until
+false. Runs started before this feature have no report.
 
 ## Importing a CSV file
 
@@ -266,6 +285,11 @@ If the connection drops, **Retry** resends the last unconfirmed batch and
 continues while the dialog stays open. The CRM returns saved results for rows
 it already processed, even if the response was lost, so a retry saves no row
 twice. Closing the dialog ends the import. Rows already imported stay.
+
+On the final screen, choose **Download report** before closing the dialog.
+The JSON file lists outcomes by spreadsheet row, including saved CRM IDs,
+duplicate matches and fields with errors. Import history keeps totals,
+including duplicates skipped during review.
 
 ### Import history
 

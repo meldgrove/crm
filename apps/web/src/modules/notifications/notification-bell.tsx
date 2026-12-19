@@ -20,14 +20,21 @@ function NotificationItem(props: { notification: Notification; onOpen: () => voi
   const t = useT(messages);
   const formatter = useFormatter();
   const unread = notification.readAt === null;
-  const href = notification.entity ? entityPath(notification.entity.type, notification.entity.id) : null;
+  const operations = notification.type.startsWith("operations_");
+  const href = operations
+    ? "/admin/status"
+    : notification.entity
+      ? entityPath(notification.entity.type, notification.entity.id)
+      : null;
   const kind = (NOTIFICATION_TYPES as readonly string[]).includes(notification.type)
     ? t(`type_${notification.type as (typeof NOTIFICATION_TYPES)[number]}`)
     : null;
   const content = (
     <>
       {kind ? <span className="text-muted-foreground block text-xs">{kind}</span> : null}
-      <span className="block text-sm font-medium break-words">{notification.title}</span>
+      <span className="block text-sm font-medium break-words">
+        {operations ? t("status") : notification.title}
+      </span>
       {notification.body ? (
         <span className="text-muted-foreground block text-sm break-words">{notification.body}</span>
       ) : null}

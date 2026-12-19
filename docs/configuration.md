@@ -186,6 +186,7 @@ Forms and the pages behind links in emails. See
 | ----------------------- | ------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WORKER_CONCURRENCY`    | `5`     | worker  | no              | Jobs one worker process runs at the same time (1–50).                                                                                                                                    |
 | `WORKER_HEARTBEAT_FILE` | unset   | worker  | no              | A file path, for example `/tmp/worker-heartbeat`. The worker writes the current time to it every 30 seconds, for container health checks. See [Deployment](deployment.md#health-checks). |
+| `BACKUP_MAX_AGE_HOURS`  | unset   | web     | no              | Alert if no successful backup was reported in this many hours (1–8760). Only enable with the [backup success command](deployment.md#operational-alerts).                                 |
 
 ## Logging
 

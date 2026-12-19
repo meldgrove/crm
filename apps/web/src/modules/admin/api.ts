@@ -8,6 +8,7 @@ import {
 import type {
   InvitationResult,
   InviteUser,
+  Onboarding,
   UpdateUser,
   User,
   UserList,
@@ -36,6 +37,14 @@ export const adminKeys = {
 };
 
 /* Users */
+
+export function useOnboarding() {
+  return useQuery({
+    queryKey: [...adminKeys.users(), "onboarding"],
+    queryFn: ({ signal }) => api.get<Onboarding>("/onboarding", {}, signal),
+    staleTime: 0,
+  });
+}
 
 export function useUsers(query: Partial<UserListQuery>) {
   return useQuery({

@@ -176,6 +176,7 @@ export const wizardMessages = defineMessages({
     dup_email_row: "Same email as row {row}: {value}",
     dup_name_row: "Same name as row {row}: {value}",
     openExisting: "Open the existing record",
+    downloadReport: "Download report",
     downloadErrors: "Download error CSV",
     errorsColumn: "Errors",
     previousPage: "Previous page",
@@ -314,6 +315,7 @@ export const wizardMessages = defineMessages({
     dup_email_row: "Gleiche E-Mail wie Zeile {row}: {value}",
     dup_name_row: "Gleicher Name wie Zeile {row}: {value}",
     openExisting: "Bestehenden Datensatz öffnen",
+    downloadReport: "Bericht herunterladen",
     downloadErrors: "Fehler-CSV herunterladen",
     errorsColumn: "Fehler",
     previousPage: "Vorherige Seite",
@@ -387,6 +389,13 @@ export const hubSpotMessages = defineMessages({
     counts: "{created} created · {matched} matched · {review} to review",
     review: "Review in HubSpot and CRM",
     instructions: "Check the linked records, correct the source or CRM data, then run the import again.",
+    duplicate: "Another HubSpot record already links to this match. Skipped.",
+    preferences:
+      "CRM checks global and per-type email opt-outs. Any reported opt-out blocks all mailings to the primary address. The report includes available changes. Missing flags do not establish consent.",
+    breakdown:
+      "{total} processed · {created} created · {matched} matched · {skipped} skipped ({duplicates} possible duplicates)",
+    suppressed: "{count} primary addresses reported for suppression",
+    report: "Download reconciliation report",
     ambiguous: "Possible duplicate. Skipped.",
     invalid: "Could not save this record.",
     deleted: "Linked CRM record was deleted.",
@@ -430,6 +439,13 @@ export const hubSpotMessages = defineMessages({
     review: "In HubSpot und im CRM prüfen",
     instructions:
       "Prüfe die verlinkten Datensätze, korrigiere die Daten in HubSpot oder im CRM und starte den Import erneut.",
+    duplicate: "Ein anderer HubSpot-Datensatz ist bereits mit dem Treffer verknüpft. Übersprungen.",
+    preferences:
+      "Das CRM prüft globale und einzelne E-Mail-Abmeldungen. Jede gemeldete Abmeldung sperrt die Hauptadresse für alle Mailings. Der Bericht enthält verfügbare Änderungen. Fehlende Angaben belegen keine Einwilligung.",
+    breakdown:
+      "{total} verarbeitet · {created} angelegt · {matched} zugeordnet · {skipped} übersprungen (davon {duplicates} mögliche Duplikate)",
+    suppressed: "{count} Hauptadressen zur Sperrung gemeldet",
+    report: "Abgleichbericht herunterladen",
     ambiguous: "Mögliches Duplikat. Übersprungen.",
     invalid: "Datensatz konnte nicht gespeichert werden.",
     deleted: "Verknüpfter CRM-Datensatz wurde gelöscht.",
