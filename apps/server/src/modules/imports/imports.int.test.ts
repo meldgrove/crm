@@ -534,10 +534,16 @@ describe("imports API", () => {
     const { user, cookie } = await admin();
     const started = await request("POST", "/api/v1/imports/runs", {
       cookie,
-      body: { type: "contact", fileName: "members.csv", totalRows: 4, errorRows: 1 },
+      body: { type: "contact", fileName: "members.csv", totalRows: 5, errorRows: 1, duplicateRows: 1 },
     });
     expect(started.status).toBe(200);
-    expect(started.body).toMatchObject({ status: "running", totalRows: 4, errorCount: 1, createdCount: 0 });
+    expect(started.body).toMatchObject({
+      status: "running",
+      totalRows: 5,
+      skippedCount: 1,
+      errorCount: 1,
+      createdCount: 0,
+    });
     const runId = started.body.id as string;
     await getDb().insert(contacts).values({ lastName: "Existing", email: "taken@example.org" });
     const commit = await request("POST", "/api/v1/imports/contact/commit", {
@@ -570,7 +576,7 @@ describe("imports API", () => {
     expect(finished.body).toMatchObject({
       status: "completed",
       createdCount: 2,
-      skippedCount: 1,
+      skippedCount: 2,
       errorCount: 1,
       fileName: "members.csv",
       createdBy: { id: user.id, label: "Avery Admin" },
@@ -587,7 +593,7 @@ describe("imports API", () => {
       entityType: "import_run",
       entityId: runId,
       actorKind: "user",
-      changes: { created: 2, duplicates: 1, errors: 1, fileName: "members.csv" },
+      changes: { created: 2, duplicates: 2, errors: 1, fileName: "members.csv" },
     });
 
     const closed = await request("POST", "/api/v1/imports/contact/commit", {

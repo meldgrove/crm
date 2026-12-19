@@ -69,7 +69,20 @@ export const membershipInputSchema = z.object({
 });
 export type MembershipInput = z.input<typeof membershipInputSchema>;
 
+export const onboardingSchema = z.object({
+  branding: z.boolean(),
+  email: z.boolean(),
+  teams: z.boolean(),
+  staff: z.boolean(),
+  imports: z.boolean(),
+  provider: z.object({ revision: z.uuid(), issuer: z.string(), clientId: z.string() }).nullable(),
+});
+export type Onboarding = z.infer<typeof onboardingSchema>;
+
 export const inviteUserSchema = z.object({
+  identity: z
+    .strictObject({ revision: z.uuid(), subject: z.string().regex(/^[\x21-\x7e]{1,255}$/) })
+    .optional(),
   name: z.string().trim().min(1).max(200),
   email: z.email().max(320),
   role: z.enum(ROLES),

@@ -2,12 +2,13 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { contactCreateSchema, contactPatchSchema } from "@crm/shared/api/contacts";
 import { organizationCreateSchema, organizationPatchSchema } from "@crm/shared/api/organizations";
-import type { HubSpotIssue, HubSpotObject } from "@crm/shared/api/hubspot";
+import type { HubSpotReceipt, HubSpotIssue, HubSpotObject } from "@crm/shared/api/hubspot";
 import { requireAccess, visibleWhere } from "../../access/records";
 import type { UserPrincipal } from "../../auth/principal";
 import type { ServiceContext } from "../../core/context";
 import type { Db, Tx } from "../../db/client";
 import {
+  hubSpotReceipts,
   hubSpotIssues,
   hubSpotLinks as links,
   organizations,
@@ -87,17 +88,57 @@ async function save(
   return { id: contact.id, missingCompany: ids.length !== sources.length };
 }
 
-/** Keep every reported opt-out and hard bounce, also of records that end up in review. */
-async function suppressReported(ctx: ServiceContext, rows: HubSpotRecord[]) {
-  for (const { properties: p } of rows) {
+function optedOut(value: string | null | undefined) {
+  return value === "true" ? true : value === "false" ? false : null;
+}
+
+function receipt(run: HubSpotRunRow, object: HubSpotObject, row: HubSpotRecord): HubSpotReceipt {
+  const names = { hs_email_optout: "hs_email_optout", ...run.properties.subscriptions };
+  const preferences =
+    object === "companies"
+      ? []
+      : Object.entries(names)
+          .filter(
+            ([name]) =>
+              name === "hs_email_optout" ||
+              row.properties[name] != null ||
+              row.propertiesWithHistory?.[name]?.length,
+          )
+          .map(([property, label]) => ({
+            property,
+            label,
+            optedOut: optedOut(row.properties[property]),
+            history: (row.propertiesWithHistory?.[property] ?? []).map((change) => ({
+              at: change.timestamp,
+              optedOut: optedOut(change.value),
+            })),
+          }));
+  return {
+    object,
+    sourceId: row.id,
+    recordId: null,
+    outcome: "skipped",
+    issue: null,
+    suppression: null,
+    preferences,
+  };
+}
+
+// CRM has one mailing suppression list. Preserve per-type evidence separately
+// and never treat an unset or false opt-out flag as permission to send.
+async function suppressReported(ctx: ServiceContext, rows: HubSpotRecord[], entries: HubSpotReceipt[]) {
+  for (const [index, { properties: p }] of rows.entries()) {
+    const entry = entries[index]!;
     const reason = p.hs_email_hard_bounce_reason
       ? "bounced"
-      : p.hs_email_optout === "true"
+      : entry.preferences.some((pref) => pref.optedOut)
         ? "unsubscribed"
         : null;
     const email = z.email().max(320).safeParse(p.email?.trim());
-    if (reason && email.success)
+    if (reason && email.success) {
       await suppress(ctx.db, { email: email.data, reason, source: "hubspot" }, ctx);
+      entry.suppression = reason;
+    }
   }
 }
 
@@ -112,24 +153,32 @@ export async function importPage(
   // Record services nest their own transactions under the page and row savepoints.
   const context = (db: Tx): ServiceContext => ({ db: db as unknown as Db, principal });
   // Before matching: suppressing raises the version of the contacts it marks.
-  if (object === "contacts") await suppressReported(context(tx), rows);
+  const entries = rows.map((row) => receipt(run, object, row));
+  if (object === "contacts") await suppressReported(context(tx), rows, entries);
   const matcher = await pageMatcher(context(tx), object, run.hubId, rows);
   const active = new Set(
     (await tx.select({ id: users.id }).from(users).where(eq(users.isActive, true))).map((u) => u.id),
   );
-  const counts = { created: run.created, matched: run.matched, review: run.review };
-  for (const row of rows) {
+  const counts = {
+    created: run.created,
+    matched: run.matched,
+    review: run.review,
+    reconciliation: run.reconciliation,
+  };
+  for (const [index, row] of rows.entries()) {
+    const entry = entries[index]!;
     const issue = async (
       reason: HubSpotIssue["reason"],
       candidates: string[] = [],
       fields: string[] = [],
     ) => {
       const issue = { object, sourceId: row.id, reason, candidates: candidates.slice(0, 10), fields };
+      entry.issue = issue;
       await tx.insert(hubSpotIssues).values({ runId: run.id, position: ++counts.review, issue });
     };
     const match = await matcher.match(row);
     if (match.candidates) {
-      await issue("ambiguous", match.candidates);
+      await issue(match.duplicate ? "duplicate" : "ambiguous", match.candidates);
       continue;
     }
     const owner = run.owners[row.properties.hubspot_owner_id ?? ""];
@@ -149,6 +198,8 @@ export async function importPage(
             .values({ hubId: run.hubId, object, sourceId: row.id, recordId: result.id });
         return result;
       });
+      entry.recordId = result.id;
+      entry.outcome = match.recordId ? "matched" : "created";
       matcher.remember(row, result.id);
       if (match.recordId) counts.matched++;
       else counts.created++;
@@ -157,6 +208,22 @@ export async function importPage(
       if (!(error instanceof AppError) || ![404, 409, 422].includes(error.status)) throw error;
       await issue(error.status === 404 ? "deleted" : "invalid", [], Object.keys(error.fields ?? {}));
     }
+  }
+  if (counts.reconciliation && entries.length) {
+    const summary = counts.reconciliation[object];
+    const start =
+      run.created +
+      run.matched +
+      counts.reconciliation.contacts.skipped +
+      counts.reconciliation.companies.skipped;
+    for (const entry of entries) {
+      summary[entry.outcome]++;
+      if (entry.issue?.reason === "duplicate" || entry.issue?.reason === "ambiguous") summary.duplicates++;
+      if (entry.suppression) summary.suppressed++;
+    }
+    await tx
+      .insert(hubSpotReceipts)
+      .values(entries.map((entry, index) => ({ runId: run.id, position: start + index, receipt: entry })));
   }
   return counts;
 }

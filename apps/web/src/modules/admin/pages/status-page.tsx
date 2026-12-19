@@ -67,6 +67,15 @@ function Overview({ status }: { status: SystemStatus }) {
               ? t("unavailable")
               : t("migrations", { count: database.migrations })}
           </p>
+          {status.backup && (
+            <p className={status.backup.overdue ? "text-destructive" : undefined}>
+              {status.backup.overdue === null
+                ? t("unavailable")
+                : t(status.backup.overdue ? "backupDue" : "backupOk", {
+                    hours: format.number(status.backup.maxHours),
+                  })}
+            </p>
+          )}
         </CardContent>
       </Card>
       <Card>
@@ -75,6 +84,7 @@ function Overview({ status }: { status: SystemStatus }) {
           <Health ok={worker.ok && worker.totals.failed === 0} />
         </CardHeader>
         <CardContent className="grid gap-3 text-sm">
+          {worker.stalled && <p className="text-destructive">{t("stalled")}</p>}
           <dl className="grid grid-cols-3 gap-2">
             <Metric label={t("pending")} value={format.number(worker.totals.pending)} />
             <Metric label={t("running")} value={format.number(worker.totals.running)} />
@@ -104,6 +114,7 @@ function Overview({ status }: { status: SystemStatus }) {
                 ["pendingEmails", email.pendingTransactional, false],
                 ["failedEmails", email.failedTransactional, true],
                 ["unclearEmails", email.unclearTransactional, true],
+                ["failedMailing", email.failedMailing, true],
                 ["failedInbound", email.failedInbound, true],
                 ["pendingWebhooks", webhooks.pendingDeliveries, false],
                 ["failedWebhooks", webhooks.failedDeliveries, true],

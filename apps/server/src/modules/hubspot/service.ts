@@ -4,11 +4,17 @@ import { audit } from "../../core/audit";
 import { requireSuperadmin, type ServiceContext } from "../../core/context";
 import { encryptSecret } from "../../core/crypto";
 import type { Db } from "../../db/client";
-import { hubSpotRuns as runs, hubSpotIssues as issues, users, type HubSpotRunRow } from "../../db/schema";
-import { conflict, fieldError } from "../../http/errors";
+import {
+  hubSpotReceipts,
+  hubSpotRuns as runs,
+  hubSpotIssues as issues,
+  users,
+  type HubSpotRunRow,
+} from "../../db/schema";
+import { conflict, fieldError, notFound } from "../../http/errors";
 import { enqueue } from "../../jobs/queue";
 import { createCustomField, listCustomFields } from "../metadata/service";
-import { HubSpot } from "./client";
+import { HubSpot, pageParams } from "./client";
 import { extraKey } from "./mapping";
 
 export async function inspectHubSpot(ctx: ServiceContext, token: string) {
@@ -28,6 +34,7 @@ function present(row: HubSpotRunRow): HubSpotRun {
     started: started.toISOString(),
     waitingSince: waitingSince?.toISOString() ?? null,
     issues: [],
+    reconciliation: row.reconciliation,
   };
 }
 
@@ -49,6 +56,25 @@ export async function latestRun(ctx: ServiceContext, page: number) {
   return report;
 }
 
+const reportSize = 250;
+export async function reportPage(ctx: ServiceContext, id: string, page: number) {
+  requireSuperadmin(ctx);
+  const [run] = await ctx.db
+    .select({ stage: runs.stage, reconciliation: runs.reconciliation })
+    .from(runs)
+    .where(eq(runs.id, id));
+  if (!run?.reconciliation) throw notFound();
+  if (run.stage === "companies" || run.stage === "contacts") throw conflict("Wait for the import to finish.");
+  const rows = await ctx.db
+    .select({ receipt: hubSpotReceipts.receipt })
+    .from(hubSpotReceipts)
+    .where(eq(hubSpotReceipts.runId, id))
+    .orderBy(hubSpotReceipts.position)
+    .offset((page - 1) * reportSize)
+    .limit(reportSize + 1);
+  return { rows: rows.slice(0, reportSize).map((row) => row.receipt), more: rows.length > reportSize };
+}
+
 export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
   const admin = requireSuperadmin(ctx);
   const api = new HubSpot(input.token);
@@ -66,7 +92,15 @@ export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
       const matches = byEmail.get(email);
       if (matches?.length === 1) matched[id] = matches[0]!.id;
     }
-    const properties = { contacts: [...new Set(input.contacts)], companies: [...new Set(input.companies)] };
+    const subscriptions = Object.fromEntries(
+      catalog.contacts.filter((p) => /^hs_email_optout_\d+$/.test(p.name)).map((p) => [p.name, p.label]),
+    );
+    const properties = {
+      contacts: [...new Set(input.contacts)],
+      companies: [...new Set(input.companies)],
+      subscriptions,
+    };
+    const empty = { created: 0, matched: 0, skipped: 0, duplicates: 0, suppressed: 0 };
     const [run] = await tx
       .insert(runs)
       .values({
@@ -74,6 +108,7 @@ export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
         adminId: admin.id,
         secret: encryptSecret(input.token),
         owners: matched,
+        reconciliation: { companies: empty, contacts: empty },
         properties,
       })
       .onConflictDoNothing()
@@ -83,8 +118,12 @@ export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
     for (const object of hubSpotObjects) {
       const entity = object === "contacts" ? "contact" : "organization";
       const existing = await listCustomFields(nested, entity);
-      if (encodeURIComponent(properties[object].join(",")).length > 6000)
+      const flags = object === "contacts" ? Object.keys(subscriptions) : [];
+      if (pageParams(object, properties[object], flags).toString().length > 7000) {
+        if (pageParams(object, [], flags).toString().length > 7000)
+          throw fieldError(object, "Too many subscription types to safely import from this account.");
         throw fieldError(object, "Select fewer extra properties.");
+      }
       for (const name of properties[object]) {
         const property = catalog[object].find((p) => p.name === name);
         if (!property) throw fieldError(object, "Reload the available HubSpot properties.");
@@ -108,7 +147,10 @@ export async function startHubSpot(ctx: ServiceContext, input: HubSpotStart) {
       action: "start",
       entityType: "hubspot_import",
       entityId: run.id,
-      changes: { hubId: run.hubId, properties },
+      changes: {
+        hubId: run.hubId,
+        properties: { contacts: properties.contacts, companies: properties.companies },
+      },
     });
     await enqueue(tx, "hubspot.page", { id: run.id, step: 0 });
     return present(run);

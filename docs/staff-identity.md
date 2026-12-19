@@ -229,6 +229,12 @@ an audience of the token. Account links use the provider's subject (`sub`)
 for this client. Email addresses are only a review aid. A matching email,
 a valid invitation or an administrator group alone never creates access.
 
+After the first administrator signs in, an administrator can link a new
+colleague when [inviting them](users-and-access.md#inviting-people). This
+adds one link to the current external policy. The CRM checks its revision
+and rejects subjects already assigned under that issuer, including earlier
+revisions. Changes to existing links still require the operator.
+
 ## First administrator with an external provider
 
 Verify the administrator's subject at the provider. Store this mapping
@@ -323,7 +329,12 @@ Use the returned review hash in place of `HASH`. A stale review, unknown
 user, duplicate assignment or conflicting subject stops the change. Keep
 the mapping file with restricted permissions for the next update.
 
-Every apply replaces the full policy, ends CRM sessions, revokes personal
+Before replacing a policy, check `cli staff status` for current subjects,
+including links added through invitations. Store this output privately.
+Include everyone who should retain access in the new mapping. Verify
+subjects again if the provider or client changes.
+
+Every `cli staff apply` replaces the full policy, ends CRM sessions, revokes personal
 Hub grants and closes outstanding invitations and verification requests.
 Record the returned revision. Sign in again, reconnect Hub and check the
 expected role, teams and record access. Changes and rollbacks appear in the

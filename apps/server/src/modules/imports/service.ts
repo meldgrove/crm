@@ -632,6 +632,7 @@ export async function startImportRun(ctx: ServiceContext, input: ImportRunStart)
       fileName: input.fileName?.trim() || null,
       totalRows: input.totalRows,
       errorCount: input.errorRows ?? 0,
+      skippedCount: input.duplicateRows ?? 0,
       createdBy: user.id,
     })
     .returning();

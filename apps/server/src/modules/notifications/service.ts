@@ -51,6 +51,9 @@ function visibleNotification(ctx: ServiceContext, userId: string) {
   });
   return and(
     eq(notifications.userId, userId),
+    ctx.principal.role === "admin" || ctx.principal.role === "superadmin"
+      ? undefined
+      : sql`not starts_with(${notifications.type},'operations_')`,
     sql`(${notifications.entityType} is distinct from 'deal' or ${moduleVisible("deals")})
     and (${notifications.entityType} is distinct from 'mailing' or ${moduleVisible("mailings")})`,
     sql`(${notifications.type} <> 'follow_up_due' or

@@ -661,6 +661,48 @@ describe("staff identity", () => {
     await login(true);
   });
 
+  it("links only a new external account without resetting anyone else's access", async () => {
+    const admin = await createUser({ role: "admin" });
+    const { revision } = await apply({
+      policy: local(),
+      links: [{ userId: admin.id, subject: "subject-1" }],
+    });
+    const cookie = await login(true);
+    const previous = await grant(admin.id);
+    const setup = await request("GET", "/api/v1/onboarding", { cookie });
+    expect(setup.body.provider).toEqual({ revision, issuer, clientId: "crm" });
+    const invite = (subject: string, email: string, policy = revision) =>
+      request("POST", "/api/v1/users", {
+        cookie,
+        body: {
+          name: "Invited",
+          role: "viewer",
+          email,
+          identity: { subject, revision: policy },
+        },
+      });
+    expect((await invite("new-id", "other@example.org", randomUUID())).status).toBe(409);
+    expect((await invite("subject-1", "other@example.org")).status).toBe(422);
+    const created = await invite("new-id", "new@example.org");
+    expect(created.body.user.hasSso).toBe(true);
+    expect(await cli(["status"])).toMatchObject({
+      people: expect.arrayContaining([
+        expect.objectContaining({ id: created.body.user.id, subject: "new-id" }),
+      ]),
+    });
+    expect((await invite("new-id", "other@example.org")).status).toBe(422);
+    expect(await getDb().select().from(users)).toHaveLength(2);
+    claims = { sub: "wrong-id", email: "new@example.org" };
+    await login(false);
+    claims = { sub: "new-id", email: "new@example.org" };
+    const viewer = await login(true);
+    const me = await request("GET", "/api/v1/me", { cookie: viewer });
+    expect(me.body.user).toMatchObject({ id: created.body.user.id, role: "viewer" });
+    expect((await request("GET", "/api/v1/onboarding", { cookie: viewer })).status).toBe(403);
+    expect((await request("GET", "/api/v1/onboarding", { cookie })).body.staff).toBe(true);
+    expect((await lookupAccess(previous.access_token)).id).toBe(admin.id);
+  });
+
   it("keeps local invitations closed until an operator links the administrator-assigned role and team", async () => {
     const team = await createTeam();
     const admin = await createUser({ role: "admin" });

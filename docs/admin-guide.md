@@ -20,7 +20,12 @@ The server operator [maps the first administrator](staff-identity.md)
 before sign-in. Choose **Continue with …** and sign in at the provider.
 
 Designate a superadmin before configuring integrations, updates or Hub switching.
-Then work through this list.
+Open **Administration → Users → Set up your CRM**. The checklist updates as
+you configure the organization name, sender, teams, staff access and first
+import. Send a test email before inviting colleagues. The checklist only
+checks whether a sender is configured.
+
+Work through the following steps for each installation.
 
 1. **Settings**: organization name, default time zone, currency and
    language, brand color, logo and privacy policy (see below).
@@ -38,8 +43,9 @@ Then work through this list.
 
 **Administration → Users** lists everyone with their role, teams and status.
 
-- **Invite person** sends an invitation link that is valid for 7 days. The
-  dialog also shows the link, in case the email doesn't arrive.
+- **Invite person** creates the account and emails instructions. With an
+  external sign-in provider, you can [link a new colleague](users-and-access.md#inviting-people)
+  during the invitation. Legacy password invitations expire after seven days.
 - Open a person to change their role and teams, send a new invitation, sign
   them out everywhere, turn off their two-factor authentication when they
   lost their phone, or deactivate them when they leave. Deactivating ends

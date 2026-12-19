@@ -7,6 +7,7 @@ import {
   invitationResultSchema,
   invitationTokenParamSchema,
   inviteUserSchema,
+  onboardingSchema,
   revokeSessionsResultSchema,
   updateUserSchema,
   userListQuerySchema,
@@ -22,6 +23,7 @@ import { auth } from "../../auth/auth";
 import {
   getUser,
   inviteUser,
+  onboarding,
   listUsers,
   resendInvitation,
   resetTwoFactor,
@@ -33,6 +35,21 @@ import { acceptInvitation, getInvitationInfo } from "./invitations";
 /** REST routes of the users module, mounted under /api/v1. */
 const router = createRouter();
 const tags = ["Users"];
+
+router.openapi(
+  createRoute({
+    method: "get",
+    path: "/onboarding",
+    tags,
+    summary: "Check organization setup and the external sign-in provider (administrators)",
+    security: authenticated,
+    responses: { 200: json(onboardingSchema), ...errors },
+  }),
+  async (c) => {
+    c.header("cache-control", "no-store");
+    return c.json(await onboarding(ctx(c)), 200);
+  },
+);
 
 router.openapi(
   createRoute({
@@ -54,10 +71,10 @@ router.openapi(
     tags,
     summary: "Invite a person (administrators)",
     description:
-      "Creates the account. OIDC access requires an operator mapping. Legacy password invitations are valid for 7 days.",
+      "Creates the account. Optionally link a new staff account by verified external subject and current policy revision. Legacy password invitations are valid for 7 days.",
     security: authenticated,
     request: { body: jsonBody(inviteUserSchema) },
-    responses: { 200: json(invitationResultSchema), ...errors },
+    responses: { 200: json(invitationResultSchema), ...conflictResponse, ...errors },
   }),
   async (c) => c.json(await inviteUser(ctx(c), c.req.valid("json")), 200),
 );

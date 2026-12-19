@@ -5,7 +5,18 @@ import { standardProperties } from "./mapping";
 
 const id = z.union([z.string().regex(/^\d+$/), z.int().nonnegative().transform(String)]);
 const paging = z.object({ next: z.object({ after: z.string().min(1) }).optional() }).optional();
-const record = z.object({ id, properties: z.record(z.string(), z.string().nullable()) });
+const record = z.object({
+  id,
+  properties: z.record(z.string(), z.string().nullable()),
+  propertiesWithHistory: z
+    .record(
+      z.string(),
+      z
+        .array(z.object({ value: z.string().nullable(), timestamp: z.iso.datetime({ offset: true }) }))
+        .nullable(),
+    )
+    .nullish(),
+});
 export type HubSpotRecord = z.infer<typeof record> & { companies: string[] };
 const associations = z.object({
   status: z.literal("COMPLETE"),
@@ -37,6 +48,17 @@ const properties = z.object({
     }),
   ),
 });
+
+export function pageParams(object: HubSpotObject, extra: string[], subscriptions: string[]) {
+  const params = new URLSearchParams({
+    // Contacts request property history, which has a smaller page limit.
+    limit: object === "contacts" ? "50" : "100",
+    properties: [...new Set([...standardProperties[object], ...extra, ...subscriptions])].join(","),
+  });
+  if (object === "contacts")
+    params.set("propertiesWithHistory", ["hs_email_optout", ...subscriptions].join(","));
+  return params;
+}
 
 function unavailable() {
   return new AppError(503, "unavailable", "HubSpot could not complete the request. Try again later.");
@@ -140,11 +162,8 @@ export class HubSpot {
     }
   }
 
-  async page(object: HubSpotObject, extra: string[], after: string | null) {
-    const params = new URLSearchParams({
-      limit: "100",
-      properties: [...standardProperties[object], ...extra].join(","),
-    });
+  async page(object: HubSpotObject, extra: string[], after: string | null, subscriptions: string[] = []) {
+    const params = pageParams(object, extra, subscriptions);
     if (after) params.set("after", after);
     const page = await this.request(
       `/crm/objects/2026-09/${object}?${params}`,

@@ -27,7 +27,13 @@ function domains({ properties: p }: HubSpotRecord) {
   ];
 }
 
-export type Match = { recordId?: string; candidates?: string[]; linked?: boolean; version?: number };
+export type Match = {
+  recordId?: string;
+  candidates?: string[];
+  linked?: boolean;
+  duplicate?: boolean;
+  version?: number;
+};
 
 // Look up unindexed name and website keys once per page. Only a unique
 // email or company domain can authorize a merge on the first import.
@@ -111,7 +117,7 @@ export async function pageMatcher(
         .from(links)
         .where(and(scope, eq(links.recordId, recordId)));
       // Match on the version we inspected, even if a concurrent edit moves the address.
-      return taken ? { candidates } : { recordId, version: versions.get(recordId) };
+      return taken ? { candidates, duplicate: true } : { recordId, version: versions.get(recordId) };
     },
   };
 }

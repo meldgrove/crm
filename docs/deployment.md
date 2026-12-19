@@ -350,6 +350,33 @@ deliveries, and the configuration in effect (see
 [Administration](administration.md#status-page)). The same data is available
 at `GET /api/v1/status` for a signed-in administrator.
 
+### Operational alerts
+
+Every two minutes the web process checks the worker and delivery queues.
+It logs new alerts and notifies administrators in the CRM. Open the bell
+to go to **Administration → Status**. A worker alert means its scheduled
+one-minute job has no recent heartbeat or a runnable job is over five
+minutes late. Jobs waiting for a locked queue do not count as runnable.
+After a crash, check the queue even if another worker has resumed its
+heartbeat. Delivery alerts fire when the number of failed webhooks,
+failed or unconfirmed emails, or failed or unconfirmed mailing deliveries
+increases between checks. The first check records existing delivery
+failures as a baseline. Keep external uptime checks for outages of the
+web process or database.
+
+To monitor daily backups, for example, set `BACKUP_MAX_AGE_HOURS=36` in
+`.env` and recreate the web service. Have your backup job run the following
+command **only after it successfully stores the backup**.
+
+```sh
+docker compose run --rm -T migrate cli backup-completed
+```
+
+This records the completion time. The CRM alerts if it has never received
+a report or the last report is too old. Leave the setting unset if your
+backup service cannot report completion. The bundled backup agent does
+not call this command automatically. Continue to test restores.
+
 ## Database migrations
 
 Migrations are SQL files in `apps/server/drizzle/`, shipped in the image.

@@ -1,3 +1,4 @@
+import { operationalState } from "./monitor";
 import { signInOptions } from "../../auth/staff";
 import { sql } from "drizzle-orm";
 import type { SystemStatus } from "@crm/shared/api/status";
@@ -105,6 +106,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
   const ping = await attempt("database", () => timed(() => db.execute(sql`select 1`)), null);
   const migrations = await attempt("migrations", () => migrationCount(db), null);
   const worker = await attempt("worker", () => workerQueues(db), null);
+  const health = await attempt("operations", () => operationalState(db), undefined);
   const counts = await attempt("messages", () => messageCounts(db), null);
   const systemEmail = await attempt("system email", () => readSystemEmail(db), null);
 
@@ -135,8 +137,12 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
       latencyMs: ping.value?.ms ?? null,
       migrations: migrations.value,
     },
+    backup: settings.BACKUP_MAX_AGE_HOURS
+      ? { maxHours: settings.BACKUP_MAX_AGE_HOURS, overdue: health.value?.backup ?? null }
+      : null,
     worker: {
-      ok: worker.ok,
+      ok: worker.ok && health.value?.worker === false,
+      stalled: health.value?.worker ?? null,
       queues,
       totals,
       oldestPendingSeconds:
@@ -165,6 +171,7 @@ export async function getStatus(ctx: ServiceContext): Promise<SystemStatus> {
       pendingTransactional: counts.value?.pending_outbound ?? 0,
       failedTransactional: counts.value?.failed_outbound ?? 0,
       unclearTransactional: counts.value?.unclear_outbound ?? 0,
+      failedMailing: health.value?.mailing ?? 0,
       failedInbound: counts.value?.failed_inbound ?? 0,
     },
     webhooks: {

@@ -6,10 +6,11 @@ import {
   hubSpotStartSchema,
   hubSpotRunSchema,
   hubSpotPageSchema,
+  hubSpotReportSchema,
 } from "@crm/shared/api/hubspot";
 import { ctx } from "../../http/context";
 import { createRouter, errors, conflictResponse, json, jsonBody } from "../../http/openapi";
-import { inspectHubSpot, startHubSpot, latestRun, stopHubSpot } from "./service";
+import { reportPage, inspectHubSpot, startHubSpot, latestRun, stopHubSpot } from "./service";
 
 const router = createRouter();
 const common = { tags: ["HubSpot"], security: [{ session: [] }] };
@@ -60,6 +61,22 @@ router.openapi(
     responses: { 200: json(hubSpotRunSchema), ...errors, ...conflictResponse },
   }),
   async (c) => c.json(await stopHubSpot(ctx(c), c.req.valid("param").id), 200),
+);
+
+router.openapi(
+  createRoute({
+    ...common,
+    method: "get",
+    path: "/hubspot/imports/{id}/report",
+    summary:
+      "Reconcile a finished HubSpot import, including skipped rows and subscription history (superadmins)",
+    request: { params: idParamSchema, query: hubSpotPageSchema },
+    responses: { 200: json(hubSpotReportSchema), ...errors, ...conflictResponse },
+  }),
+  async (c) => {
+    c.header("cache-control", "no-store");
+    return c.json(await reportPage(ctx(c), c.req.valid("param").id, c.req.valid("query").page), 200);
+  },
 );
 
 export default router;

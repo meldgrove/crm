@@ -52,9 +52,17 @@ Deleting removes the memberships; each removal is recorded in the audit log.
 ## Inviting people
 
 Use **Administration → Users → Invite person** to create an account
-with an explicit role and optional teams. Ask the server operator to
-[map the account](staff-identity.md) to the person's OpenID Connect
-identity. A pending invitation alone grants no access.
+with a role and optional teams. For a new colleague using an external
+OpenID Connect provider, check the issuer and client shown in the dialog.
+Copy the person's exact subject (`sub`) for this client from the provider.
+Verify it against the person you intend to invite, confirm and send. This
+links the account without ending other sessions or Hub connections.
+In group mode the signed directory groups determine access at sign-in.
+
+If you cannot verify the subject, leave it blank. Give the CRM account ID
+to the server operator for [reviewed mapping](staff-identity.md#review-and-apply).
+Use that process for existing accounts and superadmin designations too. An email match or invitation alone grants no access. Meldgrove IAM
+keeps its own [enrollment process](staff-identity.md).
 
 During a legacy password migration, the invitation link allows a person
 to choose a password. It expires after seven days. Treat it as a secret.

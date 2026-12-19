@@ -14,7 +14,9 @@ function status(worker: Partial<SystemStatus["worker"]>): SystemStatus {
     checkedAt: "2026-05-01T10:00:00.000Z",
     version: null,
     database: { ok: true, latencyMs: 1, migrations: 2 },
+    backup: null,
     worker: {
+      stalled: false,
       ok: true,
       queues: [],
       totals: { pending: 0, running: 0, failed: 0 },
@@ -23,7 +25,13 @@ function status(worker: Partial<SystemStatus["worker"]>): SystemStatus {
       schedules: [],
       ...worker,
     },
-    email: { pendingTransactional: 0, failedTransactional: 0, unclearTransactional: 0, failedInbound: 0 },
+    email: {
+      failedMailing: 0,
+      pendingTransactional: 0,
+      failedTransactional: 0,
+      unclearTransactional: 0,
+      failedInbound: 0,
+    },
     webhooks: { failedDeliveries: 0, pendingDeliveries: 0 },
     configuration: {
       appUrl: "https://crm.example.org",

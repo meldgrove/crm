@@ -6,6 +6,7 @@ import { closeDb, getDb } from "./db/client";
 import { assertAppointmentsArchived } from "./db/appointment-guard";
 import { assertEventTransferComplete, runAllMigrations } from "./db/migrate";
 import { createApp } from "./http/app";
+import { startMonitoring } from "./modules/status/monitor";
 import { startWorker } from "./jobs/worker";
 import { sealWebhookUrls } from "./modules/webhooks/url";
 import { flushErrorReports, startErrorReporting } from "./error-reporting";
@@ -41,10 +42,12 @@ async function main() {
       logger.info({ port: info.port, url: settings.APP_URL }, "web server listening");
     });
   }
+  const stopMonitoring = server ? startMonitoring() : undefined;
   let stopping = false;
   const stop = async (signal: string) => {
     if (stopping) return;
     stopping = true;
+    stopMonitoring?.();
     logger.info({ signal }, "shutting down");
     await Promise.allSettled([
       server ? new Promise<void>((resolve) => server!.close(() => resolve())) : Promise.resolve(),

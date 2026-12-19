@@ -58,14 +58,26 @@ const contact = {
 };
 const next = { next: { after: "next", link: "https://example.org/ignored" } };
 type RecordInput = { id: string; properties: Record<string, string> };
-function fixture(companies: RecordInput[] = [company], people: RecordInput[] = [contact]) {
+function fixture(
+  companies: RecordInput[] = [company],
+  people: RecordInput[] = [contact],
+  subscription = false,
+) {
   const fetch = vi.fn(async (url: string, options: RequestInit) => {
     const { pathname, searchParams } = new URL(url);
     const more = searchParams.has("after");
+    if (searchParams.has("propertiesWithHistory") && Number(searchParams.get("limit")) > 50)
+      return new Response(null, { status: 400 });
     if (pathname.startsWith("/oauth/")) return Response.json({ hubId: 42, scopes: hubSpotScopes });
     if (pathname.includes("/properties/"))
       return Response.json({
         results: [
+          ...(subscription && pathname.endsWith("contacts")
+            ? [
+                { name: "hs_email_optout_123", label: "News" },
+                { name: "hs_email_optout_456", label: "Unused" },
+              ]
+            : []),
           { name: "address", label: "Street" },
           { name: "private", label: "Hidden", dataSensitivity: "sensitive" },
           pathname.endsWith("companies")
@@ -266,6 +278,68 @@ describe("HubSpot import", () => {
     expect((await db.select().from(contacts).where(eq(contacts.id, original.id)))[0]?.customFields).toEqual({
       [extraKey("42", "favorite_color")]: "Blue",
     });
+  });
+
+  it("reconciles duplicates and preserves preference changes without granting consent", async () => {
+    const password = "long-enough-password";
+    const admin = await createUser({ role: "superadmin", password });
+    const cookie = await signIn(admin.email, password);
+    const ordinary = await createUser({ role: "admin", password });
+    const other = await signIn(ordinary.email, password);
+    const ctx = contextFor(admin);
+    const at = "2026-03-19T00:00:00Z";
+    const person = {
+      id: "50",
+      properties: { email: "reader@example.org", hs_email_optout_123: "false" },
+      propertiesWithHistory: { hs_email_optout_123: [{ timestamp: at, value: "true", sourceId: "private" }] },
+    };
+    const fetch = fixture(
+      [],
+      [person, { id: "51", properties: { email: "reader@example.org", hs_email_optout_123: "true" } }],
+      true,
+    );
+    const run = await startHubSpot(ctx, input);
+    const path = `/api/v1/hubspot/imports/${run.id}/report`;
+    expect((await request("GET", path, { cookie })).status).toBe(409);
+    await drainJobs(["hubspot.page"]);
+    expect(
+      fetch.mock.calls.some(
+        ([url]) =>
+          new URL(url).searchParams.get("propertiesWithHistory") ===
+          "hs_email_optout,hs_email_optout_123,hs_email_optout_456",
+      ),
+    ).toBe(true);
+    expect((await latestRun(ctx, 1))?.reconciliation?.contacts).toEqual({
+      created: 1,
+      matched: 0,
+      skipped: 1,
+      duplicates: 1,
+      suppressed: 1,
+    });
+    expect((await request("GET", path, { cookie: other })).status).toBe(403);
+    const report = await request("GET", path, { cookie });
+    expect(report.body).toMatchObject({
+      more: false,
+      rows: [
+        { object: "companies", outcome: "created" },
+        {
+          sourceId: "50",
+          outcome: "created",
+          preferences: [
+            { optedOut: null },
+            { label: "News", optedOut: false, history: [{ at, optedOut: true }] },
+          ],
+        },
+        { sourceId: "51", outcome: "skipped", issue: { reason: "duplicate" }, suppression: "unsubscribed" },
+      ],
+    });
+    expect(JSON.stringify(report.body)).not.toMatch(/private|reader@/);
+    fixture([], [person], true);
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect((await latestRun(ctx, 1))?.reconciliation?.contacts.matched).toBe(1);
+    expect((await getDb().select().from(contacts)).map((c) => c.emailStatus)).toEqual(["unsubscribed"]);
+    expect((await request("GET", path, { cookie })).body).toEqual(report.body);
   });
 
   it("suppresses every reported address, also when the record itself isn't imported", async () => {

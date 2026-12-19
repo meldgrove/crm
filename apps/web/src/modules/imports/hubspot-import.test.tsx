@@ -38,6 +38,10 @@ it("keeps input on failure, submits only selected extras, and shows review links
     created: 2,
     matched: 1,
     review: 1,
+    reconciliation: {
+      companies: { created: 1, matched: 0, skipped: 1, duplicates: 1, suppressed: 0 },
+      contacts: { created: 1, matched: 1, skipped: 0, duplicates: 0, suppressed: 1 },
+    },
     issues: [
       { object: "companies", sourceId: "100", reason: "ambiguous", fields: [], candidates: ["example-id"] },
     ],
@@ -79,6 +83,8 @@ it("keeps input on failure, submits only selected extras, and shows review links
   await user.click(screen.getByRole("checkbox", { name: /Region/ }));
   await user.click(screen.getByText("Import companies and contacts"));
   expect(await screen.findByText("2 created · 1 matched · 1 to review")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download reconciliation report" })).toBeEnabled();
+  expect(screen.getByText(/1 skipped \(1 possible duplicates/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Company #100" })).toHaveAttribute(
     "href",
     "https://app.hubspot.com/contacts/42/record/0-2/100",

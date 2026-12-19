@@ -10,6 +10,11 @@ export const NOTIFICATION_TYPES = [
   "form_submission",
   "mailing_sent",
   "mailing_failed",
+  "operations_worker",
+  "operations_backup",
+  "operations_email",
+  "operations_mailing",
+  "operations_webhook",
 ] as const;
 export type KnownNotificationType = (typeof NOTIFICATION_TYPES)[number];
 

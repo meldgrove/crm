@@ -1,16 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
-import type { InvitationResult, MembershipInput } from "@crm/shared/api/users";
+import type { InvitationResult, MembershipInput, Onboarding } from "@crm/shared/api/users";
 import type { Role } from "@crm/shared/roles";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@meldgrove/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@meldgrove/ui/dialog";
+import { DraftDialog } from "@/components/draft";
+import { useUnsavedChanges } from "@/lib/unsaved";
+import { Checkbox } from "@meldgrove/ui/checkbox";
 import { Button } from "@meldgrove/ui/button";
 import { Input } from "@meldgrove/ui/input";
 import {
@@ -46,6 +42,7 @@ export function InvitationLink(props: { result: InvitationResult }) {
       // Clipboard blocked: the field stays selectable.
     }
   };
+  if (props.result.user.hasSso) return <p className="text-sm">{t("linked")}</p>;
   if (oidc)
     return (
       <Field>
@@ -85,33 +82,46 @@ export function InvitationLink(props: { result: InvitationResult }) {
 const EMPTY = { name: "", email: "", role: "member" as Role, teams: [] as MembershipInput[] };
 
 /** Invites a person: creates the account and emails the link. */
-export function InviteDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; provider?: Onboarding["provider"] };
+export function InviteDialog(props: Props) {
+  return (
+    <DraftDialog
+      open={props.open}
+      onClose={() => props.onOpenChange(false)}
+      className="max-h-[90svh] overflow-y-auto"
+    >
+      <InvitationForm {...props} />
+    </DraftDialog>
+  );
+}
+
+function InvitationForm(props: Props) {
   const t = useT(usersMessages);
   const tc = useT(common);
   const oidc = useMe().security.oidc;
   const teams = useTeams();
   const invite = useInviteUser();
   const [values, setValues] = useState(EMPTY);
+  const [provider] = useState(props.provider);
+  const [subject, setSubject] = useState("");
+  const [verified, setVerified] = useState(false);
   const [fields, setFields] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InvitationResult | null>(null);
 
-  const close = (open: boolean) => {
-    props.onOpenChange(open);
-    if (!open) {
-      setValues(EMPTY);
-      setFields({});
-      setError(null);
-      setResult(null);
-    }
-  };
+  useUnsavedChanges(!result && Boolean(values.name || values.email || subject));
+  const identityError = fields.identity ?? fields["identity.subject"];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setFields({});
     setError(null);
     try {
-      const created = await invite.mutateAsync(values);
+      if (provider && subject && !verified) return;
+      const created = await invite.mutateAsync({
+        ...values,
+        ...(provider && subject ? { identity: { revision: provider.revision, subject } } : {}),
+      });
       toast.success(t("invited", { email: created.user.email }));
       setResult(created);
     } catch (cause) {
@@ -121,87 +131,122 @@ export function InviteDialog(props: { open: boolean; onOpenChange: (open: boolea
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t("inviteTitle")}</DialogTitle>
-          <DialogDescription>{oidc ? t("inviteOidc") : t("inviteText")}</DialogDescription>
-        </DialogHeader>
-        {result ? (
-          <>
-            <InvitationLink result={result} />
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("inviteTitle")}</DialogTitle>
+        <DialogDescription className="wrap-anywhere">
+          {provider
+            ? t("verifySubject", { issuer: provider.issuer, client: provider.clientId })
+            : oidc
+              ? t("inviteOidc")
+              : t("inviteText")}
+        </DialogDescription>
+      </DialogHeader>
+      {result ? (
+        <>
+          <InvitationLink result={result} />
+          <DialogFooter>
+            <Button type="button" onClick={() => props.onOpenChange(false)}>
+              {t("done")}
+            </Button>
+          </DialogFooter>
+        </>
+      ) : (
+        <form onSubmit={submit} noValidate>
+          <FieldGroup>
+            <Field data-invalid={Boolean(fields.name)}>
+              <FieldLabel htmlFor="invite-name">{t("name")}</FieldLabel>
+              <Input
+                id="invite-name"
+                autoComplete="off"
+                value={values.name}
+                aria-invalid={Boolean(fields.name)}
+                onChange={(event) => setValues({ ...values, name: event.target.value })}
+              />
+              {fields.name ? <FieldError>{fields.name[0]}</FieldError> : null}
+            </Field>
+            <Field data-invalid={Boolean(fields.email)}>
+              <FieldLabel htmlFor="invite-email">{t("email")}</FieldLabel>
+              <Input
+                id="invite-email"
+                type="email"
+                autoComplete="off"
+                value={values.email}
+                aria-invalid={Boolean(fields.email)}
+                onChange={(event) => {
+                  setVerified(false);
+                  setValues({ ...values, email: event.target.value });
+                }}
+              />
+              {fields.email ? <FieldError>{fields.email[0]}</FieldError> : null}
+            </Field>
+            {provider && (
+              <Field data-invalid={Boolean(identityError)}>
+                <FieldLabel htmlFor="invite-subject">{t("subject")}</FieldLabel>
+                <Input
+                  id="invite-subject"
+                  value={subject}
+                  autoComplete="off"
+                  maxLength={255}
+                  aria-invalid={Boolean(identityError)}
+                  onChange={(event) => {
+                    setVerified(false);
+                    setSubject(event.target.value);
+                  }}
+                />
+                {subject && values.email && (
+                  <FieldLabel className="wrap-anywhere">
+                    <Checkbox checked={verified} onCheckedChange={(v) => setVerified(v === true)} />
+                    {t("confirmSubject", { email: values.email })}
+                  </FieldLabel>
+                )}
+                {identityError && <FieldError>{identityError[0]}</FieldError>}
+              </Field>
+            )}
+            <Field data-invalid={Boolean(fields.role)}>
+              <FieldLabel htmlFor="invite-role">{t("role")}</FieldLabel>
+              <RoleSelect
+                id="invite-role"
+                value={values.role}
+                invalid={Boolean(fields.role)}
+                onChange={(role) => setValues({ ...values, role })}
+              />
+              {fields.role ? <FieldError>{fields.role[0]}</FieldError> : null}
+            </Field>
+            <FieldSet className="gap-2" data-invalid={Boolean(fields.teams)}>
+              <FieldLegend variant="label" className="mb-0">
+                {t("teamsLabel")}
+              </FieldLegend>
+              <FieldDescription>{t("teamsHint")}</FieldDescription>
+              <TeamMemberships
+                idPrefix="invite"
+                teams={teams.data ?? []}
+                value={values.teams}
+                onChange={(next) => setValues({ ...values, teams: next })}
+              />
+              {fields.teams ? <FieldError>{fields.teams[0]}</FieldError> : null}
+            </FieldSet>
+            {error && Object.keys(fields).length === 0 ? <FieldError>{error}</FieldError> : null}
             <DialogFooter>
-              <Button type="button" onClick={() => close(false)}>
-                {t("done")}
+              <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>
+                {tc("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  invite.isPending ||
+                  !values.name.trim() ||
+                  !values.email.trim() ||
+                  Boolean(provider && subject && !verified)
+                }
+              >
+                {invite.isPending ? <Spinner /> : null}
+                {t("sendInvitation")}
               </Button>
             </DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={submit} noValidate>
-            <FieldGroup>
-              <Field data-invalid={Boolean(fields.name)}>
-                <FieldLabel htmlFor="invite-name">{t("name")}</FieldLabel>
-                <Input
-                  id="invite-name"
-                  autoComplete="off"
-                  value={values.name}
-                  aria-invalid={Boolean(fields.name)}
-                  onChange={(event) => setValues({ ...values, name: event.target.value })}
-                />
-                {fields.name ? <FieldError>{fields.name[0]}</FieldError> : null}
-              </Field>
-              <Field data-invalid={Boolean(fields.email)}>
-                <FieldLabel htmlFor="invite-email">{t("email")}</FieldLabel>
-                <Input
-                  id="invite-email"
-                  type="email"
-                  autoComplete="off"
-                  value={values.email}
-                  aria-invalid={Boolean(fields.email)}
-                  onChange={(event) => setValues({ ...values, email: event.target.value })}
-                />
-                {fields.email ? <FieldError>{fields.email[0]}</FieldError> : null}
-              </Field>
-              <Field data-invalid={Boolean(fields.role)}>
-                <FieldLabel htmlFor="invite-role">{t("role")}</FieldLabel>
-                <RoleSelect
-                  id="invite-role"
-                  value={values.role}
-                  invalid={Boolean(fields.role)}
-                  onChange={(role) => setValues({ ...values, role })}
-                />
-                {fields.role ? <FieldError>{fields.role[0]}</FieldError> : null}
-              </Field>
-              <FieldSet className="gap-2" data-invalid={Boolean(fields.teams)}>
-                <FieldLegend variant="label" className="mb-0">
-                  {t("teamsLabel")}
-                </FieldLegend>
-                <FieldDescription>{t("teamsHint")}</FieldDescription>
-                <TeamMemberships
-                  idPrefix="invite"
-                  teams={teams.data ?? []}
-                  value={values.teams}
-                  onChange={(next) => setValues({ ...values, teams: next })}
-                />
-                {fields.teams ? <FieldError>{fields.teams[0]}</FieldError> : null}
-              </FieldSet>
-              {error && Object.keys(fields).length === 0 ? <FieldError>{error}</FieldError> : null}
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => close(false)}>
-                  {tc("cancel")}
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={invite.isPending || !values.name.trim() || !values.email.trim()}
-                >
-                  {invite.isPending ? <Spinner /> : null}
-                  {t("sendInvitation")}
-                </Button>
-              </DialogFooter>
-            </FieldGroup>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+          </FieldGroup>
+        </form>
+      )}
+    </>
   );
 }

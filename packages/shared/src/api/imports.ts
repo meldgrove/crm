@@ -300,7 +300,12 @@ export const importRunStartSchema = z
     totalRows: z.number().int().min(0).max(IMPORT_LIMITS.rows),
     /** Rows the review rejected (they are not sent to commit). */
     errorRows: z.number().int().min(0).max(IMPORT_LIMITS.rows).optional(),
+    duplicateRows: z.int().min(0).max(IMPORT_LIMITS.rows).optional(),
   })
+  .refine(
+    (input) => (input.errorRows ?? 0) + (input.duplicateRows ?? 0) <= input.totalRows,
+    "Check the number of skipped rows.",
+  )
   .meta({ id: "ImportRunStart" });
 export type ImportRunStart = z.infer<typeof importRunStartSchema>;
 
