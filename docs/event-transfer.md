@@ -60,6 +60,12 @@ backup retention policy.
    docker compose run --rm --no-deps -T migrate
    ```
 
+   If PostgreSQL reports `Transfer required`, ignore the older instruction
+   about importing into standalone Event. Keep CRM stopped, check the
+   backup and export, then run the two commands above. CRM 0.4.0-rc.3 may
+   show only `Error details omitted` in the migration container. Check the
+   PostgreSQL log for the reason before retrying.
+
    The migration verifies the frozen source under lock. A mismatch or
    a running legacy job aborts the transaction. Reconcile changes, make
    another backup and export, then stage again. The staging table is
