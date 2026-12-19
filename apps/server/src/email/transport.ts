@@ -157,6 +157,13 @@ export function loginOf(sender: Sender): SmtpLogin {
   return { user: String(auth?.user ?? ""), pass: String(auth?.pass ?? "") };
 }
 
+/** A sender already picked at launch or queue time. Null pins system email. */
+export async function pinnedSender(db: DbOrTx, accountId: string | null): Promise<Sender | undefined> {
+  if (!accountId) return systemEmailSender(db);
+  const [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
+  return account && accountSender(account);
+}
+
 /**
  * Who sends: the chosen account, else the team's default account, the
  * organization's default or the system email. A chosen account is returned
@@ -168,27 +175,25 @@ export async function resolveSender(
   teamId: string | null,
   accountId?: string | null,
 ): Promise<Sender> {
-  let account: EmailAccount | undefined;
   if (accountId) {
-    [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, accountId));
+    const chosen = await pinnedSender(db, accountId);
+    if (chosen) return chosen;
   }
-  if (!account) {
-    const candidates = await db
-      .select()
-      .from(emailAccounts)
-      .where(
-        and(
-          eq(emailAccounts.isActive, true),
-          eq(emailAccounts.isDefault, true),
-          teamId
-            ? or(eq(emailAccounts.teamId, teamId), isNull(emailAccounts.teamId))
-            : isNull(emailAccounts.teamId),
-        ),
-      );
-    account =
-      candidates.find((candidate) => candidate.teamId === teamId) ??
-      candidates.find((candidate) => !candidate.teamId);
-  }
+  const candidates = await db
+    .select()
+    .from(emailAccounts)
+    .where(
+      and(
+        eq(emailAccounts.isActive, true),
+        eq(emailAccounts.isDefault, true),
+        teamId
+          ? or(eq(emailAccounts.teamId, teamId), isNull(emailAccounts.teamId))
+          : isNull(emailAccounts.teamId),
+      ),
+    );
+  const account =
+    candidates.find((candidate) => candidate.teamId === teamId) ??
+    candidates.find((candidate) => !candidate.teamId);
   return account ? accountSender(account) : systemEmailSender(db);
 }
 

@@ -6,9 +6,24 @@ import { emailAccounts, emails, mailingRecipients, mailings, outboundMessages } 
 import { queueMessage } from "../../email/outbox";
 import { insertAccount, insertContact, jobsOf, runJobs } from "../../email/test-support";
 import { clearTransportCache } from "../../email/transport";
-import { contextFor, createTeam, createUser, resetDatabase, runTask } from "../../test/helpers";
+import {
+  contextFor,
+  createTeam,
+  createUser,
+  resetDatabase,
+  runTask,
+  setSystemEmail,
+} from "../../test/helpers";
 import { deleteAccount } from "../email-accounts/service";
-import { backToDraft, cancelMailing, retryFailed, sendMailing, startDueMailings } from "./service";
+import {
+  backToDraft,
+  cancelMailing,
+  createMailing,
+  retryFailed,
+  sendMailing,
+  sendTest,
+  startDueMailings,
+} from "./service";
 import { startMailing } from "./start";
 import { fakeSmtp, type FakeSmtp } from "./test-support";
 
@@ -75,6 +90,87 @@ const sentFrom = async () =>
   (await getDb().select({ from: emails.fromEmail }).from(emails)).map((e) => e.from);
 const OFF = "The email account of this mailing is switched off";
 
+describe("mailing test copies", () => {
+  const draft = (accountId?: string) =>
+    createMailing(contextFor(manager), { name: "News", subject: "News", bodyHtml: "<p>News</p>", accountId });
+
+  it("explains a switched-off choice just like a real send, even with a default", async () => {
+    await account("office", true);
+    const chosen = await account("chosen");
+    const contact = await insertContact({ ownerId: manager.id, email: "guest@example.org" });
+    const { id } = await createMailing(contextFor(manager), {
+      name: "News",
+      subject: "News",
+      bodyHtml: "<p>News</p>",
+      accountId: chosen.id,
+      audience: { kind: "contacts", contactIds: [contact.id] },
+    });
+    await setActive(chosen.id, false);
+    const refused = {
+      status: 422,
+      fields: { accountId: ["This email account is not active. Choose another one."] },
+    };
+    await expect(sendTest(contextFor(manager), id, {})).rejects.toMatchObject(refused);
+    await expect(sendMailing(contextFor(manager), id, {})).rejects.toMatchObject(refused);
+    expect(await getDb().select().from(outboundMessages)).toEqual([]);
+  });
+
+  it("keeps system email when a new default appears before the worker runs", async () => {
+    await setSystemEmail(`smtp://127.0.0.1:${smtp.port}`, "System <system@example.org>");
+    const { id } = await draft();
+    await sendTest(contextFor(manager), id, {});
+    await account("later", true);
+    await runJobs(["email.send-outbound"]);
+    expect(smtp.delivered).toEqual([manager.email]);
+    expect(smtp.senders).toEqual(["system@example.org"]);
+  });
+
+  it("does not substitute a different account after a queued copy loses its sender", async () => {
+    await account("office", true);
+    const chosen = await account("chosen");
+    const { id } = await draft(chosen.id);
+    await sendTest(contextFor(manager), id, {});
+    await deleteAccount(await superadmin(), chosen.id);
+    await runJobs(["email.send-outbound"]);
+    expect(smtp.delivered).toEqual([]);
+    expect(await getDb().select().from(outboundMessages)).toMatchObject([{ status: "failed" }]);
+  });
+});
+
+it("keeps system email across batches when a new default appears", async () => {
+  await setSystemEmail(`smtp://127.0.0.1:${smtp.port}`, "System <system@example.org>");
+  const id = await launch(null, 51);
+  const jobs = await jobsOf("mailings.deliver");
+  expect(jobs).toHaveLength(2);
+  await runTask("mailings.deliver", jobs[0]!.payload);
+  expect(await sentFrom()).toHaveLength(50);
+  await account("later", true);
+  await runTask("mailings.deliver", jobs[1]!.payload);
+  const senders = await sentFrom();
+  expect(senders).toHaveLength(51);
+  expect(new Set(senders)).toEqual(new Set(["system@example.org"]));
+  expect(await mailingRow(id)).toMatchObject({ status: "sent", accountId: null, accountChosen: false });
+});
+
+it("waits for the last batch before a retry can switch defaults", async () => {
+  const first = await account("first", true);
+  const id = await launch(null, 51);
+  const jobs = await jobsOf("mailings.deliver");
+  await getDb()
+    .update(emailAccounts)
+    .set({ isActive: false, isDefault: false })
+    .where(eq(emailAccounts.id, first.id));
+  await runTask("mailings.deliver", jobs[0]!.payload);
+  const second = await account("second", true);
+  await expect(retryFailed(contextFor(manager), id)).rejects.toMatchObject({ status: 409 });
+  expect(await mailingRow(id)).toMatchObject({ status: "sending", accountId: first.id, failedCount: 50 });
+  expect((await recipientsOf(id)).filter((r) => r.status === "pending")).toHaveLength(1);
+  await runTask("mailings.deliver", jobs[1]!.payload);
+  expect(smtp.delivered).toEqual([]);
+  expect(await retryFailed(contextFor(manager), id)).toEqual({ requeued: 51 });
+  expect(await mailingRow(id)).toMatchObject({ status: "sending", accountId: second.id });
+});
+
 describe("a started mailing whose account is switched off", () => {
   it("stops with a reason instead of taking the default, and goes on with Retry failed", async () => {
     await account("default", true);
@@ -116,7 +212,7 @@ describe("a started mailing whose account is switched off", () => {
     expect(new Set(await sentFrom())).toEqual(new Set(["chosen@example.org"]));
   });
 
-  it("retries through the new default when nobody had chosen an account", async () => {
+  it.each(["off", "deleted"])("retries with a new default when the old one is %s", async (reason) => {
     const first = await account("first", true);
     const id = await launch(null);
     await getDb()
@@ -125,6 +221,12 @@ describe("a started mailing whose account is switched off", () => {
       .where(eq(emailAccounts.id, first.id));
     await runJobs(["mailings.deliver"]);
     expect(smtp.delivered).toEqual([]);
+    if (reason === "deleted") {
+      await deleteAccount(await superadmin(), first.id);
+      // The mailing predates the column that distinguishes chosen accounts from defaults.
+      await getDb().update(mailings).set({ accountChosen: null }).where(eq(mailings.id, id));
+      await setSystemEmail(`smtp://127.0.0.1:${smtp.port}`, "System <system@example.org>");
+    }
     const second = await account("second", true);
     expect(await retryFailed(contextFor(manager), id)).toEqual({ requeued: 2 });
     await runJobs(["mailings.deliver"]);
@@ -209,6 +311,8 @@ describe("the default account of another team", () => {
   it("is refused for managers outside the team, now and for later", async () => {
     const { team, id } = await boardDraft();
     const refused = { status: 422, fields: { accountId: [REFUSED] } };
+    await expect(sendTest(contextFor(manager), id, {})).rejects.toMatchObject(refused);
+    expect(await getDb().select().from(outboundMessages)).toEqual([]);
     await expect(sendMailing(contextFor(manager), id, {})).rejects.toMatchObject(refused);
     await expect(sendMailing(contextFor(manager), id, { scheduledAt: inAnHour() })).rejects.toMatchObject(
       refused,

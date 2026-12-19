@@ -12,10 +12,11 @@ import { recordEmail } from "../../email/log";
 import { newMessageId } from "../../email/outbox";
 import { suppressionReason } from "../../email/suppression";
 import { handOff, INTERRUPTED, INTERRUPTED_AFTER } from "../../email/handoff";
-import { isSwitchedOff, resolveSender, type Sender } from "../../email/transport";
+import type { Sender } from "../../email/transport";
 import { notify } from "../../core/notify";
 import { suppressionsOf } from "./audience";
 import { toMailingDtos, type MailingRow } from "./dto";
+import { senderOf } from "./sender";
 import { buildMessage } from "./render";
 
 /**
@@ -50,20 +51,6 @@ export type DeliveryPayload = { mailingId: string; recipientIds: string[]; batch
 
 export function queueFor(accountId: string | null): string {
   return `mailings:${accountId ?? "smtp"}`;
-}
-
-/** The sender of a started mailing, or why it has none: no other account takes over. */
-export async function senderOf(
-  db: DbOrTx,
-  mailing: Pick<MailingRow, "teamId" | "accountId" | "accountChosen">,
-): Promise<{ sender: Sender } | { problem: string }> {
-  if (!mailing.accountId && mailing.accountChosen) {
-    return { problem: "The email account of this mailing was deleted" };
-  }
-  const sender = await resolveSender(db, mailing.teamId, mailing.accountId);
-  return isSwitchedOff(sender)
-    ? { problem: "The email account of this mailing is switched off" }
-    : { sender };
 }
 
 /** Queues delivery jobs for recipients (in this order), in the caller's transaction. */

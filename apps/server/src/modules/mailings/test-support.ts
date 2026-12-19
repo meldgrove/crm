@@ -9,6 +9,7 @@ export type FakeSmtp = {
   port: number;
   /** Recipients whose message was accepted (after DATA), also when the server never said so. */
   delivered: string[];
+  senders: string[];
   /** The Message-ID of every body received, also of refused ones. */
   messageIds: string[];
   close: () => Promise<void>;
@@ -27,6 +28,7 @@ export async function fakeSmtp(
   afterBody: (address: string) => AfterBody | null = () => null,
 ): Promise<FakeSmtp> {
   const delivered: string[] = [];
+  const senders: string[] = [];
   const messageIds: string[] = [];
   const sockets = new Set<Socket>();
   const server = createServer((socket) => {
@@ -63,8 +65,10 @@ export async function fakeSmtp(
         }
         const command = line.slice(0, 4).toUpperCase();
         if (command === "EHLO" || command === "HELO") send("250 fake.example.org");
-        else if (command === "MAIL") send("250 2.1.0 OK");
-        else if (command === "RCPT") {
+        else if (command === "MAIL") {
+          senders.push(/<([^>]*)>/.exec(line)?.[1] ?? "");
+          send("250 2.1.0 OK");
+        } else if (command === "RCPT") {
           const address = /<([^>]*)>/.exec(line)?.[1]?.toLowerCase() ?? "";
           const answer = reply(address);
           if (answer === "close") socket.destroy();
@@ -93,6 +97,7 @@ export async function fakeSmtp(
   return {
     port,
     delivered,
+    senders,
     messageIds,
     close: () =>
       new Promise<void>((resolve) => {

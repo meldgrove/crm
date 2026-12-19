@@ -6,7 +6,7 @@ import { outboundMessages, users } from "../db/schema";
 import { enqueue } from "../jobs/queue";
 import { logger } from "../logger";
 import { handOff, INTERRUPTED, INTERRUPTED_AFTER } from "./handoff";
-import { resolveSender, type OutgoingMessage, type Sender } from "./transport";
+import { pinnedSender, resolveSender, type OutgoingMessage, type Sender } from "./transport";
 import { recordEmail } from "./log";
 
 type OutboundMessage = typeof outboundMessages.$inferSelect;
@@ -64,18 +64,32 @@ const MAX_ATTEMPTS = 8;
  * when they failed for good. A message the mail server got but did not
  * confirm becomes `unknown`: it may have arrived, so it is not sent again.
  */
-export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, "job">): Promise<void> {
+export async function sendOutbound(
+  payload: { messageId: string; pinnedAccountId?: string | null },
+  helpers: Pick<JobHelpers, "job">,
+): Promise<void> {
+  const { messageId, pinnedAccountId } = payload;
   const db = getDb();
   const [message] = await db.select().from(outboundMessages).where(eq(outboundMessages.id, messageId));
   // A retried job must never repeat an interrupted handoff or a calendar send.
   if (!message || message.status !== "pending" || message.kind === "meeting_invitation") return;
-  const sender = await resolveSender(db, message.teamId, message.accountId);
   const thisAttempt = (status: OutboundMessage["status"]) =>
     and(
       eq(outboundMessages.id, messageId),
       eq(outboundMessages.attempts, message.attempts),
       eq(outboundMessages.status, status),
     );
+  const sender =
+    pinnedAccountId === undefined
+      ? await resolveSender(db, message.teamId, message.accountId)
+      : await pinnedSender(db, pinnedAccountId);
+  if (!sender) {
+    await db
+      .update(outboundMessages)
+      .set({ status: "failed", lastError: "The email account of this message was deleted" })
+      .where(thisAttempt("pending"));
+    return;
+  }
   const result = await handOff(db, { ...sender, fromName: message.fromName ?? sender.fromName }, async () => {
     const claimed = await db
       .update(outboundMessages)
@@ -91,12 +105,11 @@ export async function sendOutbound(messageId: string, helpers: Pick<JobHelpers, 
       if (reason) {
         await tx.update(outboundMessages).set({ lastError: reason }).where(thisAttempt("pending"));
       }
-      await enqueue(
-        tx,
-        "email.send-outbound",
-        { messageId },
-        { runAt: until, maxAttempts: MAX_ATTEMPTS, jobKey: `outbound:${messageId}` },
-      );
+      await enqueue(tx, "email.send-outbound", payload, {
+        runAt: until,
+        maxAttempts: MAX_ATTEMPTS,
+        jobKey: `outbound:${messageId}`,
+      });
     });
     return;
   }

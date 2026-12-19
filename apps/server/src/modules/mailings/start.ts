@@ -1,18 +1,17 @@
 import { asc, and, eq } from "drizzle-orm";
 import { contactName } from "@crm/shared/format";
 import type { DbOrTx } from "../../db/client";
-import { emailAccounts, mailingRecipients, mailings, users, type MailingAudience } from "../../db/schema";
+import { mailingRecipients, mailings, users, type MailingAudience } from "../../db/schema";
 import { grantCreatorAccess } from "../../access/records";
 import { requireScope, type ServiceContext } from "../../core/context";
 import { audit } from "../../core/audit";
 import { sanitizeRichText } from "../../core/sanitize";
 import { actorOf } from "../../auth/principal";
-import { conflict, fieldError } from "../../http/errors";
+import { fieldError } from "../../http/errors";
 import { senderMergeData, validateMergeFields } from "../../email/merge";
-import { accountSender, canSend, resolveSender, type Sender } from "../../email/transport";
-import { maySendFrom } from "../email-accounts/service";
+import { senderFor } from "./sender";
 import { resolveRecipients, suppressionsOf } from "./audience";
-import { completeIfDone, enqueueDelivery, senderOf } from "./delivery";
+import { completeIfDone, enqueueDelivery } from "./delivery";
 import type { MailingRow } from "./dto";
 
 export type StartMailingInput = {
@@ -88,53 +87,6 @@ export type LaunchOptions = {
   /** Refuse an audience without deliverable recipients (people sending; scheduled starts). */
   requireRecipients?: boolean;
 };
-
-/**
- * The default account, for a mailing nobody chose one for. Managers may file a
- * mailing under any team, but that must not let them send as a team whose
- * account they can't choose either.
- */
-function checkDefault(ctx: ServiceContext, sender: Sender): Sender {
-  if (sender.account && !maySendFrom(ctx, sender.account)) {
-    throw fieldError("accountId", "You can't send from this team's default account. Choose another one.");
-  }
-  return sender;
-}
-
-/** The account a mailing goes out through: its own (must be active), else the team's or the organization's default. */
-export async function senderFor(db: DbOrTx, ctx: ServiceContext, mailing: MailingRow): Promise<Sender> {
-  if (mailing.accountId) {
-    const [account] = await db.select().from(emailAccounts).where(eq(emailAccounts.id, mailing.accountId));
-    if (!account?.isActive)
-      throw fieldError("accountId", "This email account is not active. Choose another one.");
-    return accountSender(account);
-  }
-  const sender = await resolveSender(db, mailing.teamId, null);
-  if (!canSend(sender)) throw fieldError("accountId", "No email account is set up yet");
-  return checkDefault(ctx, sender);
-}
-
-/**
- * The account to send to failed recipients again: the mailing's own. Only
- * when nobody chose it, the default of today replaces one that is off or gone.
- */
-export async function accountForRetry(
-  db: DbOrTx,
-  ctx: ServiceContext,
-  mailing: MailingRow,
-): Promise<string | null> {
-  const found = await senderOf(db, mailing);
-  if ("sender" in found) {
-    // Another account than at the start: that one was deleted, and today's default stepped in.
-    const replaced = (found.sender.account?.id ?? null) !== mailing.accountId;
-    return (replaced ? checkDefault(ctx, found.sender) : found.sender).account?.id ?? null;
-  }
-  if (mailing.accountChosen === false) {
-    const sender = await resolveSender(db, mailing.teamId, null);
-    if (canSend(sender)) return checkDefault(ctx, sender).account?.id ?? null;
-  }
-  throw conflict(`${found.problem}. Nothing was sent.`);
-}
 
 /** The person `sender.*` merge fields name: the person sending, else the mailing's owner. */
 async function senderPerson(db: DbOrTx, ctx: ServiceContext, mailing: MailingRow) {
