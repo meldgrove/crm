@@ -55,9 +55,8 @@ const isEmpty = (value: unknown) =>
   value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
 
 /**
- * Moves everything that points at the source contact to the target. Rows
- * that would duplicate one the target already has (same deal,
- * segment, email or organization) stay with the deleted source.
+ * Moves relations other than deal links. Duplicates in the same segment,
+ * email or organization stay with the deleted source.
  */
 async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
   const source = sql`${sourceId}::uuid`;
@@ -68,7 +67,6 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
     where contact_id = ${source}
       and organization_id not in (select organization_id from contact_organizations where contact_id = ${target})`);
   const pairs: [string, string][] = [
-    ["deal_contacts", "deal_id"],
     ["segment_members", "segment_id"],
     ["email_contacts", "email_id"],
   ];
@@ -93,7 +91,7 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
 /**
  * The checks of the link endpoints for the organization and deal links that
  * move to the target (links the target already has stay with the source).
- * Returns the deals, locked: they change with the merge.
+ * Returns the checked link IDs and locks their deals in a fixed order.
  */
 async function assertLinksMovable(tx: DbOrTx, ctx: ServiceContext, sourceId: string, targetId: string) {
   const [organizationLink] = await tx
@@ -107,7 +105,13 @@ async function assertLinksMovable(tx: DbOrTx, ctx: ServiceContext, sourceId: str
     .then((result) => result.rows);
   if (organizationLink) await assertFieldsWritable(tx, ctx.principal, "contact", ["organizationId"]);
   const moving = await tx
-    .select({ id: deals.id, ownerId: deals.ownerId, teamId: deals.teamId, deletedAt: deals.deletedAt })
+    .select({
+      linkId: dealContacts.id,
+      id: deals.id,
+      ownerId: deals.ownerId,
+      teamId: deals.teamId,
+      deletedAt: deals.deletedAt,
+    })
     .from(dealContacts)
     .innerJoin(deals, eq(deals.id, dealContacts.dealId))
     .where(
@@ -225,8 +229,6 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       values.emailStatusChangedAt = new Date();
       changes.emailStatus = [target.emailStatus, status];
     }
-    const linkedBefore = new Map<string, string[]>();
-    for (const deal of movingDeals) linkedBefore.set(deal.id, await contactIdsOf(tx, deal.id));
     await moveRelations(tx, source.id, target.id);
     const updated = await changeRecord(tx, ctx, contactWriter, target, {
       values,
@@ -234,9 +236,16 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       as: { action: "merge", topic: "contact.merged", data: { mergedContactId: source.id } },
     });
     for (const deal of movingDeals) {
-      const before = linkedBefore.get(deal.id)!;
+      // An unlink can commit while the merge waits for a deal lock. Only move
+      // the checked link and only record a change if it was still there.
+      const before = await contactIdsOf(tx, deal.id);
+      const moved = await tx
+        .update(dealContacts)
+        .set({ contactId: target.id })
+        .where(and(eq(dealContacts.id, deal.linkId), eq(dealContacts.contactId, source.id)));
+      if (!moved.rowCount) continue;
       await changeRecord(tx, ctx, dealWriter, deal, {
-        changes: { contactIds: [before, before.map((id) => (id === source.id ? target.id : id))] },
+        changes: { contactIds: [before, await contactIdsOf(tx, deal.id)] },
       });
     }
     await addActivity(tx, {

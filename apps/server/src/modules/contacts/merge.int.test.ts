@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
@@ -25,6 +25,8 @@ import {
 import { addressHash, encryptSecret } from "../../core/crypto";
 import { refreshSearchText } from "../../core/search-text";
 import { contextFor, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import { contactIdsOf, removeDealContact } from "../deals/service";
+import { mergeContacts } from "./merge";
 import { findDuplicates } from "./duplicates";
 
 const PASSWORD = "long-enough-password";
@@ -526,6 +528,73 @@ describe("contact merge checks", () => {
       topic: "deal.updated",
       data: { id: moved!.id, version: 2, contacts: [{ contact: { id: target!.id } }] },
     });
+  });
+
+  it("moves only checked links when another edit unlinks contacts during the merge", async () => {
+    const user = await createUser({ role: "admin" });
+    const ctx = contextFor(user);
+    const db = getDb();
+    const [source, target] = await db
+      .insert(contacts)
+      .values([
+        { firstName: "Jo", ownerId: user.id },
+        { firstName: "Joanna", ownerId: user.id },
+      ])
+      .returning();
+    const [pipeline] = await db.insert(pipelines).values({ name: "Main" }).returning();
+    const [stage] = await db
+      .insert(pipelineStages)
+      .values({ name: "Open", pipelineId: pipeline!.id })
+      .returning();
+    const rows = await db
+      .insert(deals)
+      .values(
+        ["First", "Second", "Shared"].map((title) => ({
+          title,
+          currency: "EUR",
+          pipelineId: pipeline!.id,
+          stageId: stage!.id,
+          ownerId: user.id,
+        })),
+      )
+      .returning();
+    const [first, second, shared] = rows.sort((a, b) => a.id.localeCompare(b.id));
+    const [, removed, , duplicate] = await db
+      .insert(dealContacts)
+      .values([
+        { dealId: first!.id, contactId: source!.id },
+        { dealId: second!.id, contactId: source!.id },
+        { dealId: shared!.id, contactId: source!.id },
+        { dealId: shared!.id, contactId: target!.id },
+      ])
+      .returning();
+    const before = await contactIdsOf(db, shared!.id);
+    let merge: ReturnType<typeof mergeContacts> | undefined;
+    await db.transaction(async (tx) => {
+      // Hold the first lock until the merge has selected which links need checks.
+      await tx.select().from(deals).where(eq(deals.id, first!.id)).for("update");
+      merge = mergeContacts(ctx, { sourceId: source!.id, targetId: target!.id });
+      await vi.waitFor(
+        async () => {
+          const blocked = await tx.execute(sql`
+          select 1 from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`);
+          expect(blocked.rowCount).toBe(1);
+        },
+        { timeout: 3000 },
+      );
+      await removeDealContact(ctx, shared!.id, duplicate!.id);
+      await removeDealContact(ctx, second!.id, removed!.id);
+    });
+    await merge;
+    expect(await contactIdsOf(db, first!.id)).toEqual([target!.id]);
+    const current = await contactIdsOf(db, shared!.id);
+    expect(current).toEqual([source!.id]);
+    const history = await db.select().from(auditLog).where(eq(auditLog.entityId, shared!.id));
+    expect(history).toMatchObject([{ changes: { contactIds: [before, current] } }]);
+    // The second deal changed only once, when its link was removed.
+    expect(await contactIdsOf(db, second!.id)).toEqual([]);
+    const [unlinked] = await db.select().from(deals).where(eq(deals.id, second!.id));
+    expect(unlinked!.version).toBe(2);
   });
 
   it("takes the email status of an address it takes from the source", async () => {
