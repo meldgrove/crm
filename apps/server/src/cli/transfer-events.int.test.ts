@@ -5,7 +5,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { runMigrations } from "graphile-worker";
 import pg from "pg";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { logger } from "../logger";
 import { getDb, getPool, schema } from "../db/client";
 import { withTemporaryDatabase } from "../test/temporary-database";
 import { runAllMigrations, assertEventTransferComplete, migrationsFolder } from "../db/migrate";
@@ -172,13 +173,23 @@ it("keeps a frozen CRM 0.3 roster locally without activating old invitations or 
     await pool.query("insert into users(name,email,role)values('Admin','owner@example.org','admin')");
     const retain = () =>
       transferEvents(["retain"], { out: () => {}, err: () => {}, readStdin: async () => "" }, db);
+    using log = vi.spyOn(logger, "error");
     await expect(runAllMigrations()).rejects.toThrow("cli transfer-events retain");
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("cli transfer-events retain"));
     await retain();
     await expect(pool.query("delete from crm_event_stage")).rejects.toThrow(/foreign key/);
     await expect(pool.query("update crm_event_stage set manifest='{}'")).rejects.toThrow(/check constraint/);
     await pool.query("update events set title='Workshop revised'");
     await expect(runAllMigrations()).rejects.toThrow("Event data changed");
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("Event data changed"));
     await retain();
+    await pool.query(
+      "update graphile_worker._private_jobs set locked_at=now() where payload->>'invitationId' is not null",
+    );
+    await expect(runAllMigrations()).rejects.toThrow("still locked");
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("still locked"));
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/import in Event|Workshop revised|example\.org/);
+    await pool.query("update graphile_worker._private_jobs set locked_at=null");
     await runAllMigrations();
     await runAllMigrations();
     expect((await pool.query("select title,visibility from crm_events")).rows).toEqual([

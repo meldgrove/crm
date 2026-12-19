@@ -42,6 +42,23 @@ export async function hasRequiredMigrations() {
   return required.entries.length > 0 && required.entries.every((entry) => applied.has(entry));
 }
 
+// Migration 0006 shipped with instructions for an external handover. Keep its
+// bytes intact. Startup redacts exceptions, so log only these fixed messages.
+const eventUpgradeHints = [
+  [
+    "Transfer required.",
+    "Keep events in CRM. Stop CRM, back up and export existing events, then run cli transfer-events retain before migrating. See docs/event-transfer.md.",
+  ],
+  [
+    "Event data changed.",
+    "Event data changed. Stop writes, reconcile changes and any previous handover, then back up and export again. For a local upgrade run cli transfer-events retain. See docs/event-transfer.md.",
+  ],
+  [
+    "An event job is still locked.",
+    "An event job is still locked. Stop old workers and reconcile in-flight deliveries before retrying. See docs/event-transfer.md.",
+  ],
+] as const;
+
 /** Serialize CRM schema changes on the connection holding the lock. */
 export async function runAllMigrations() {
   const pool = getPool();
@@ -51,14 +68,14 @@ export async function runAllMigrations() {
     logger.info({ folder: migrationsFolder() }, "applying database migrations");
     await migrate(drizzle(client), { migrationsFolder: migrationsFolder() });
   } catch (error) {
-    // Older releases shipped 0006 with instructions for an external handover.
-    // Keep its bytes intact and explain the local path on this release.
     const cause = error instanceof Error ? error.cause : null;
-    if ([error, cause].some((e) => e instanceof Error && e.message.startsWith("Transfer required.")))
-      throw new Error(
-        "Stop CRM, back up and export existing events, then run cli transfer-events retain before migrating. See docs/event-transfer.md.",
-        { cause: error },
-      );
+    const hint = eventUpgradeHints.find(([prefix]) =>
+      [error, cause].some((e) => e instanceof Error && e.message.startsWith(prefix)),
+    )?.[1];
+    if (hint) {
+      logger.error(hint);
+      throw new Error(hint, { cause: error });
+    }
     throw error;
   } finally {
     // Never return a possibly locked session to the pool.
