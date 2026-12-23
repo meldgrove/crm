@@ -238,6 +238,7 @@ export const wizardMessages = defineMessages({
     invalidContactIds: "Gib bis zu 50 Kontakt-IDs ein, getrennt durch Semikolons.",
     invalidId: "Verwende eine dauerhafte Datensatz-ID mit 1 bis 200 Zeichen.",
     deletedRecord: "Dieser Datensatz wurde gelöscht. Stelle ihn vor dem Import wieder her.",
+    sameRecord: "Eine andere Zeile der Datei aktualisiert denselben Datensatz. Behalte nur eine davon.",
     emailConflict: "Ein anderer Kontakt hat diese E-Mail-Adresse.",
     nameConflict: "Eine andere Organisation hat diesen Namen.",
     reviewAgain: "Diese Zeile hat sich seit der Prüfung geändert. Prüfe sie erneut.",

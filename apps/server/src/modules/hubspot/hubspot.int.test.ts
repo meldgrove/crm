@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hubSpotScopes } from "@crm/shared/api/hubspot";
 import { resetConfigForTests } from "../../config";
@@ -27,6 +27,8 @@ import {
 import { setLink, signInThrough } from "../../test/identity";
 import { suppress } from "../../email/suppression";
 import { createContact } from "../contacts/service";
+import { mergeContacts } from "../contacts/merge";
+import { mergeOrganizations, previewOrganizationMerge } from "../organizations/merge";
 import { createOrganization } from "../organizations/service";
 import { extraKey } from "./mapping";
 import { latestRun, startHubSpot, stopHubSpot } from "./service";
@@ -512,5 +514,33 @@ describe("HubSpot import", () => {
       expect(await latestRun(ctx, 1)).toMatchObject({ stage: "failed" });
       expect(await secret()).toBeNull();
     });
+  });
+
+  it("keeps updating a merged contact and links merged companies once", async () => {
+    const db = getDb();
+    const ctx = contextFor(await createUser({ role: "superadmin" }));
+    // HubSpot contact 11 belongs to the companies 10 and 20.
+    fixture();
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    const [imported] = await db.select().from(contacts);
+    const kept = await createContact(ctx, { firstName: "Casey", lastName: "Kept" });
+    await mergeContacts(ctx, { sourceId: imported!.id, targetId: kept.id });
+    const [garden, club] = await db.select().from(organizations).orderBy(desc(organizations.name));
+    const pair = { sourceId: club!.id, targetId: garden!.id };
+    const { revision } = await previewOrganizationMerge(ctx, pair);
+    await mergeOrganizations(ctx, { ...pair, revision, takeFromSource: [] });
+    await db.delete(contactOrganizations);
+    await db.update(contacts).set({ phone: null }).where(eq(contacts.id, kept.id));
+
+    await startHubSpot(ctx, input);
+    await drainJobs(["hubspot.page"]);
+    expect(await latestRun(ctx, 1)).toMatchObject({ created: 0, matched: 3, issues: [] });
+    expect(await db.select().from(contacts).where(eq(contacts.id, kept.id))).toMatchObject([
+      { lastName: "Kept", phone: "123" },
+    ]);
+    expect(await db.select().from(contactOrganizations)).toMatchObject([
+      { contactId: kept.id, organizationId: garden!.id },
+    ]);
   });
 });

@@ -74,3 +74,68 @@ it("stays unready through an incomplete upgrade and recovers with a single conne
     resetConfigForTests();
   }
 });
+
+it("leads source IDs of merged records to the kept record", async () => {
+  await withTemporaryDatabase(async () => {
+    const pool = getPool();
+    const files = readMigrationFiles({ migrationsFolder: migrationsFolder() });
+    const upgrade = files.findIndex((file) => file.sql[0]?.includes('DROP INDEX "idx_hubspot_target"'));
+    expect(upgrade).toBeGreaterThan(0);
+    const run = (migrations: typeof files) =>
+      getDb().transaction(async (tx) => {
+        for (const statement of migrations.flatMap((file) => file.sql)) await tx.execute(sql.raw(statement));
+      });
+    await run(files.slice(0, upgrade));
+
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const [kept, again, twice, plain, restored, erased] = [1, 2, 3, 4, 5, 6].map(id);
+    for (const [record, isDeleted] of [
+      [kept, false],
+      [again, true],
+      [twice, true],
+      [plain, true],
+      [restored, false],
+      [erased, true],
+    ])
+      await pool.query(
+        "insert into contacts(id, first_name, deleted_at) values ($1, 'Ada', case when $2 then now() end)",
+        [record, isDeleted],
+      );
+    await pool.query("insert into organizations(id, name, deleted_at) values ($1,'A',null), ($2,'B',now())", [
+      kept,
+      again,
+    ]);
+    const deletion = (type: string, record: string, changes: object, daysAgo: number) =>
+      pool.query(
+        `insert into audit_log(action, entity_type, entity_id, changes, actor_kind, created_at)
+         values ('delete', $1, $2, $3, 'user', now() - make_interval(days => $4))`,
+        [type, record, changes, daysAgo],
+      );
+    await deletion("contact", twice!, { mergedInto: again }, 5);
+    await deletion("contact", again!, { mergedInto: kept }, 4);
+    // Merged, restored and later deleted for good.
+    await deletion("contact", plain!, { mergedInto: kept }, 3);
+    await deletion("contact", plain!, {}, 2);
+    await deletion("contact", restored!, { mergedInto: kept }, 3);
+    // The kept record was erased since.
+    await deletion("contact", erased!, { mergedInto: id(9) }, 3);
+    await deletion("organization", again!, { mergedInto: kept }, 3);
+    const links = [kept, again, twice, plain, restored, erased];
+    for (const record of links) {
+      await pool.query("insert into import_identities values ('sheet', 'contact', $1::text, $1::uuid)", [
+        record,
+      ]);
+      await pool.query("insert into hubspot_links values ('42', 'contacts', $1::text, $1::uuid)", [record]);
+    }
+    await pool.query("insert into import_identities values ('sheet', 'organization', 'O', $1)", [again]);
+    await pool.query("insert into hubspot_links values ('42', 'companies', 'O', $1)", [again]);
+
+    await run([files[upgrade]!]);
+    const expected = [kept, kept, kept, plain, restored, erased, kept];
+    for (const query of [
+      "select record_id from import_identities order by external_id",
+      "select record_id from hubspot_links order by source_id",
+    ])
+      expect((await pool.query(query)).rows.map((row) => row.record_id)).toEqual(expected);
+  });
+});

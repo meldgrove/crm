@@ -58,7 +58,15 @@ async function setup() {
     await run.finish();
     return response.body.results[0].id as string;
   }
-  return { post, review, save };
+  async function merge(type: "contacts" | "organizations", sourceId: string, targetId: string) {
+    const call = (path: string, body: unknown) =>
+      request("POST", `/api/v1/${type}/merge${path}`, { cookie, body });
+    const pair = { sourceId, targetId };
+    const revision = type === "organizations" ? (await call("/preview", pair)).body.revision : undefined;
+    const response = await call("", { ...pair, revision, takeFromSource: [] });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+  }
+  return { post, merge, review, save };
 }
 
 describe("repeat CSV imports", () => {
@@ -261,5 +269,45 @@ describe("repeat CSV imports", () => {
         .map((link) => link.contactId)
         .sort(),
     ).toEqual([c, d].sort());
+  });
+
+  it("updates the kept record after a merge, once per file, and resolves links to it", async () => {
+    const { post, merge, review, save } = await setup();
+    const kept = await save("contact", { externalId: "C1", firstName: "Ada", email: "ada@example.org" });
+    const merged = await save("contact", { externalId: "C2", firstName: "A.", email: "a@example.org" });
+    const club = await save("organization", { externalId: "O1", name: "River Club" });
+    const old = await save("organization", { externalId: "O2", name: "River Club e.V." });
+    await merge("contacts", merged, kept);
+    await merge("organizations", old, club);
+
+    // The address of the merged contact becomes the primary one. The former one is not lost.
+    const cells = { externalId: "C2", email: "a@example.org", phone: "123", organizationExternalId: "O2" };
+    expect(await save("contact", cells, "updated")).toBe(kept);
+    expect(await getDb().select().from(contacts).where(eq(contacts.id, kept))).toMatchObject([
+      { email: "a@example.org", additionalEmails: ["ada@example.org"], phone: "123" },
+    ]);
+    expect(await getDb().select().from(contactOrganizations)).toMatchObject([
+      { contactId: kept, organizationId: club },
+    ]);
+    expect((await review("contact", cells)).preview.status).toBe("unchanged");
+
+    const both = await post("contact/review", {
+      source,
+      mapping: { externalId: "externalId", phone: "phone" },
+      rows: ["C1", "C2"].map((externalId, index) => ({
+        row: index + 1,
+        values: { externalId, phone: "45" + index },
+      })),
+    });
+    expect(both.body.results).toMatchObject([
+      { status: "update", id: kept },
+      { status: "error", message: expect.stringContaining("updates the same record") },
+    ]);
+
+    const db = getDb();
+    const [pipeline] = await db.insert(pipelines).values({ name: "Pipeline" }).returning();
+    await db.insert(pipelineStages).values({ pipelineId: pipeline!.id, name: "Start" });
+    await save("deal", { externalId: "D1", title: "Grant", contactExternalIds: "C1;C2" });
+    expect(await db.select().from(dealContacts)).toMatchObject([{ contactId: kept }]);
   });
 });

@@ -22,6 +22,7 @@ import { applyCustomValues } from "../../records/custom-values";
 import { loadCustomDefinitions } from "../../records/fields";
 import { changeRecord, markDeleted, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
+import { moveSourceIds } from "../../records/source-ids";
 import { ensureTags } from "../../records/tags";
 import { contactWriter } from "../contacts/service";
 import { dealWriter } from "../deals/service";
@@ -291,6 +292,7 @@ export async function mergeOrganizations(ctx: ServiceContext, input: Organizatio
       .update(followUps)
       .set({ entityId: target.id })
       .where(and(eq(followUps.entityType, "organization"), eq(followUps.entityId, source.id)));
+    await moveSourceIds(tx, "organization", source.id, target.id);
     const deleted = await markDeleted(tx, ctx, organizationWriter, source.id, { mergedInto: target.id });
     await addActivity(tx, {
       entityType: "organization",

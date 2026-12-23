@@ -13,6 +13,7 @@ import { applyCustomValues } from "../../records/custom-values";
 import { customKeyOf, loadCustomDefinitions } from "../../records/fields";
 import { changeRecord, ownerAndTeamProblems, requireAccessOnRow } from "../../records/lifecycle";
 import { lockDefinitionsShared } from "../../records/locks";
+import { moveSourceIds } from "../../records/source-ids";
 import { ensureTags } from "../../records/tags";
 import type { DbOrTx } from "../../db/client";
 import { emailStatusFor } from "../../email/suppression";
@@ -82,6 +83,14 @@ async function moveRelations(tx: DbOrTx, sourceId: string, targetId: string) {
   await tx.execute(sql`update attendance_evidence set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update event_participants set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(sql`update form_submissions set contact_id = ${target} where contact_id = ${source}`);
+  // A queued email is logged on the contact once it is sent.
+  await tx.execute(sql`
+    update outbound_messages set
+      contact_id = case when contact_id = ${source} then ${target} else contact_id end,
+      contact_links = coalesce((
+        select jsonb_agg(case when link->>'contactId' = ${sourceId} then jsonb_set(link, '{contactId}', to_jsonb(${targetId}::text)) else link end)
+        from jsonb_array_elements(contact_links) link), '[]')
+    where contact_id = ${source} or contact_links @> ${JSON.stringify([{ contactId: sourceId }])}::jsonb`);
   await tx.execute(sql`update mailing_recipients set contact_id = ${target} where contact_id = ${source}`);
   await tx.execute(
     sql`update follow_ups set entity_id = ${target} where entity_type = 'contact' and entity_id = ${source}`,
@@ -230,6 +239,7 @@ export async function mergeContacts(ctx: ServiceContext, input: ContactMerge): P
       changes.emailStatus = [target.emailStatus, status];
     }
     await moveRelations(tx, source.id, target.id);
+    await moveSourceIds(tx, "contact", source.id, target.id);
     const updated = await changeRecord(tx, ctx, contactWriter, target, {
       values,
       changes: { ...changes, mergedFrom: source.id },

@@ -13,6 +13,7 @@ import {
   fieldPermissions,
   followUps,
   organizations,
+  outboundMessages,
   pipelineStages,
   pipelines,
   segmentMembers,
@@ -528,6 +529,61 @@ describe("contact merge checks", () => {
       topic: "deal.updated",
       data: { id: moved!.id, version: 2, contacts: [{ contact: { id: target!.id } }] },
     });
+  });
+
+  it("moves queued email, so that it is logged on the kept contact once it is sent", async () => {
+    const { user, cookie } = await session();
+    const db = getDb();
+    const [target, source, other] = await db
+      .insert(contacts)
+      .values(["Jo", "Joanna", "Pat"].map((firstName) => ({ firstName, ownerId: user.id })))
+      .returning();
+    const message = { toEmail: "jo@example.org", subject: "Hello", bodyHtml: "Hello", bodyText: "Hello" };
+    const link = (contactId: string) => ({ contactId, role: "cc" as const });
+    await db.insert(outboundMessages).values([
+      { ...message, kind: "one", contactId: source!.id },
+      { ...message, kind: "two", contactId: other!.id, contactLinks: [link(source!.id), link(other!.id)] },
+      { ...message, kind: "three", contactId: other!.id },
+    ]);
+    expect((await merge(cookie, source!.id, target!.id)).status).toBe(200);
+    const queued = await db.select().from(outboundMessages).orderBy(outboundMessages.kind);
+    expect(queued.map(({ kind, contactId, contactLinks }) => ({ kind, contactId, contactLinks }))).toEqual([
+      { kind: "one", contactId: target!.id, contactLinks: [] },
+      { kind: "three", contactId: other!.id, contactLinks: [] },
+      { kind: "two", contactId: other!.id, contactLinks: [link(target!.id), link(other!.id)] },
+    ]);
+  });
+
+  it("accounts for every column that can lead to a contact", async () => {
+    const { rows } = await getDb().execute<{ name: string }>(sql`
+      select table_name || '.' || column_name as name from information_schema.columns
+      where table_schema = 'public' and (column_name in ('contact_id', 'contact_links', 'entity_id', 'record_id')
+          or table_name = 'mailings' and column_name = 'audience')
+      order by 1`);
+    // A new column: decide what a merge does with it (merge.ts, records/source-ids.ts), then add it here.
+    expect(rows.map((row) => row.name)).toEqual(
+      [
+        "activities.entity_id",
+        "attendance_evidence.contact_id",
+        "contact_organizations.contact_id",
+        "deal_contacts.contact_id",
+        "email_contacts.contact_id",
+        "event_participants.contact_id",
+        "follow_ups.entity_id",
+        "form_submissions.contact_id",
+        "hubspot_links.record_id",
+        "import_identities.record_id",
+        "mailing_recipients.contact_id",
+        "outbound_messages.contact_id",
+        "outbound_messages.contact_links",
+        "segment_members.contact_id",
+        // These stay with the merged contact.
+        "audit_log.entity_id",
+        "mailings.audience",
+        "notifications.entity_id",
+        "object_grants.entity_id",
+      ].sort(),
+    );
   });
 
   it("moves only checked links when another edit unlinks contacts during the merge", async () => {

@@ -4,6 +4,7 @@ import { addressHash } from "../core/crypto";
 import { getDb } from "../db/client";
 import {
   contacts,
+  emailContacts,
   emails,
   emailSuppressions,
   mailingRecipients,
@@ -13,6 +14,7 @@ import {
 } from "../db/schema";
 import { fakeSmtp, type FakeSmtp } from "../modules/mailings/test-support";
 import { startMailing } from "../modules/mailings/start";
+import { mergeContacts } from "../modules/contacts/merge";
 import { previewContact } from "../modules/privacy/service";
 import { getStatus } from "../modules/status/service";
 import { contextFor, createUser, resetDatabase, runTask } from "../test/helpers";
@@ -191,4 +193,39 @@ it("counts a late opt-out once and skips the handoff within the same batch", asy
       failedCount: 0,
     },
   ]);
+});
+
+it("logs an email on the kept contact when its contact is merged during the send", async () => {
+  const db = getDb();
+  const ctx = contextFor(await createUser({ role: "admin" }));
+  const { messageId, contact } = await queue();
+  const next = await insertContact({ email: "next@example.org" });
+  const kept = await insertContact({ email: "kept@example.org" });
+  let merge: Promise<unknown> | undefined;
+  const send = transport.sendMessage;
+  vi.spyOn(transport, "sendMessage").mockImplementationOnce(async (sender, message) => {
+    const result = await send(sender, message);
+    await mergeContacts(ctx, { sourceId: contact.id, targetId: next.id });
+    // The second merge commits only once the worker waits for it.
+    await new Promise<void>((merged) => {
+      merge = db.transaction(async (tx) => {
+        await mergeContacts({ ...ctx, db: tx }, { sourceId: next.id, targetId: kept.id });
+        merged();
+        await vi.waitFor(
+          async () => {
+            const { rows } = await tx.execute(
+              sql`select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+            );
+            expect(rows).not.toHaveLength(0);
+          },
+          { timeout: 5000 },
+        );
+      });
+      merge.catch(() => merged());
+    });
+    return result;
+  });
+  await runTask("email.send-outbound", { messageId });
+  await merge;
+  expect(await db.select().from(emailContacts)).toMatchObject([{ contactId: kept.id, role: "to" }]);
 });
