@@ -67,7 +67,9 @@ async function save(
   }
 
   const sources = [...new Set(row.companies)];
-  const ids = await companyIds(ctx, run.hubId, sources);
+  const found = await companyIds(ctx, run.hubId, sources);
+  // Merged companies lead to the same organization.
+  const ids = [...new Set(found)];
   const current = id ? await loadContactRow(ctx.db, id, { forUpdate: true }) : undefined;
   const contact = current
     ? await updateContact(
@@ -85,7 +87,7 @@ async function save(
   const held = new Set(contact.organizations.map((link) => link.organization.id));
   for (const organizationId of ids)
     if (!held.has(organizationId)) await addOrganizationLink(ctx, contact.id, { organizationId });
-  return { id: contact.id, missingCompany: ids.length !== sources.length };
+  return { id: contact.id, missingCompany: found.length !== sources.length };
 }
 
 function optedOut(value: string | null | undefined) {

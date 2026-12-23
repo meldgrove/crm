@@ -11,6 +11,7 @@ import {
   formSubmissions,
   notifications,
   settings,
+  teams,
   users,
   webhookDeliveries,
   webhookSubscriptions,
@@ -302,6 +303,19 @@ describe("public form pages", () => {
       entityType: "form",
       entityId: form.id,
     });
+  });
+
+  it("leaves a new contact without an owner or team that is no longer available", async () => {
+    const team = await createTeam("Former team");
+    const { owner } = await makeForm({
+      contactMode: "contact",
+      contactMapping: { email: "email" },
+      teamId: team.id,
+    });
+    await getDb().update(users).set({ isActive: false }).where(eq(users.id, owner.id));
+    await getDb().update(teams).set({ archivedAt: new Date() }).where(eq(teams.id, team.id));
+    expect((await post("/public/forms/survey", VALID)).status).toBe(303);
+    expect(await getDb().select().from(contacts)).toMatchObject([{ ownerId: null, teamId: null }]);
   });
 
   it("creates a contact from mapped answers with the form's owner, team and tags", async () => {

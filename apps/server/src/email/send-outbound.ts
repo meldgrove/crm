@@ -1,8 +1,8 @@
-import { and, eq, lt, sql, TransactionRollbackError } from "drizzle-orm";
+import { and, eq, inArray, lt, sql, TransactionRollbackError } from "drizzle-orm";
 import type { JobHelpers } from "graphile-worker";
 import type { Actor } from "@crm/shared/attribution";
 import { getDb, type DbOrTx } from "../db/client";
-import { outboundMessages, users } from "../db/schema";
+import { contacts, outboundMessages, users } from "../db/schema";
 import { enqueue } from "../jobs/queue";
 import { logger } from "../logger";
 import { handOff, INTERRUPTED, INTERRUPTED_AFTER } from "./handoff";
@@ -26,10 +26,21 @@ async function logOutbound(
   sender: Sender,
   outcome: { status: "sent" | "failed" | "unknown"; error?: string | null },
 ): Promise<string> {
-  const links = [
-    ...(message.contactId ? [{ contactId: message.contactId, role: "to" as const }] : []),
-    ...message.contactLinks,
-  ];
+  const readLinks = async () => {
+    const [{ contactId, contactLinks } = message] = await db
+      .select({ contactId: outboundMessages.contactId, contactLinks: outboundMessages.contactLinks })
+      .from(outboundMessages)
+      .where(eq(outboundMessages.id, message.id));
+    return [...(contactId ? [{ contactId, role: "to" as const }] : []), ...contactLinks];
+  };
+  // A contact can be merged while the message is sent: wait for the merge, then read the links again.
+  const before = (await readLinks()).map((link) => link.contactId);
+  await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(inArray(contacts.id, before))
+    .orderBy(contacts.id)
+    .for("no key update");
   return recordEmail(db, {
     direction: "outbound",
     origin: "sent",
@@ -47,7 +58,7 @@ async function logOutbound(
     teamId: sender.account?.teamId ?? message.teamId,
     templateId: message.templateId,
     error: outcome.error ?? null,
-    contacts: links,
+    contacts: await readLinks(),
     actor: await actorFor(db, message.userId),
   });
 }

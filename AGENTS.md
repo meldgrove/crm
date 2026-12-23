@@ -225,7 +225,8 @@ docs/records.md):
 - `filters.ts`: the filter compiler (`checkRule` validates a rule against a
   field kind; `compileFilter`); `export.ts`: `exportRecords` (CSV);
   `custom-values.ts`: `applyCustomValues` (validates and merges submitted
-  custom values); `tags.ts`: `ensureTags`; `locks.ts`: definition locks.
+  custom values); `tags.ts`: `ensureTags`; `locks.ts`: definition locks;
+  `source-ids.ts`: `moveSourceIds`, import IDs follow a merge.
 - `lifecycle.ts`: `changeRecord`, the one way to change a record (see Server
   rules), and delete, restore and bulk actions of every type
   (`deleteRecord`, `restoreRecord`, `bulkRecords`, and `markDeleted` for a

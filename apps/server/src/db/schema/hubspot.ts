@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import {
   hubSpotObjects,
   hubSpotStage,
@@ -51,7 +61,8 @@ export const hubSpotLinks = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.hubId, t.object, t.sourceId] }),
-    uniqueIndex("idx_hubspot_target").on(t.hubId, t.object, t.recordId),
+    // Not unique: after a merge, two source records lead to the kept one.
+    index("idx_hubspot_record").on(t.recordId),
   ],
 );
 

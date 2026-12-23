@@ -104,6 +104,7 @@ export const REPEAT_PROBLEMS = {
   invalidId: "Use a permanent record ID of 1 to 200 characters.",
   repeatedId: "This record ID appears more than once in the file.",
   deletedRecord: "This record was deleted. Restore it before importing changes.",
+  sameRecord: "Another row in this file updates the same record. Keep only one of them.",
   emailConflict: "Another contact has this email address.",
   nameConflict: "Another organization has this name.",
   reviewAgain: "This row changed since review. Review it again.",

@@ -88,9 +88,10 @@ async function resolveLinks(ctx: ServiceContext, source: string, values: RowValu
     if (ids.length > 50 || ids.includes(""))
       throw fieldError("contactExternalIds", REPEAT_PROBLEMS.invalidContactIds);
     const resolved = await references(ctx, source, "contact", "contactExternalIds", ids);
+    // Merged contacts lead to the same record.
     values.set(
       "contacts",
-      resolved.map((contactId) => ({ contactId })),
+      [...new Set(resolved)].map((contactId) => ({ contactId })),
     );
     values.delete("contactExternalIds");
   }
@@ -156,6 +157,17 @@ function previewFields(record: Current) {
   return fields;
 }
 
+/**
+ * A merge keeps the merged contact's address as an additional one. When its
+ * row makes that address the primary one again, the former primary address
+ * stays as an additional address.
+ */
+function keepAddress(current: Contact, input: Record<string, unknown>) {
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : null;
+  if (!email || !current.email || input.additionalEmails || !current.additionalEmails.includes(email)) return;
+  input.additionalEmails = [current.email, ...current.additionalEmails.filter((other) => other !== email)];
+}
+
 const load = { contact: getContact, organization: getOrganization, deal: getDeal };
 
 /** Executed in the same row savepoint for review (rolled back) and commit. */
@@ -178,6 +190,9 @@ export async function repeatRow(
   const id = (await identities(ctx, source, adapter.type, [externalId])).get(externalId);
   const current = id ? await load[adapter.type](ctx, id) : undefined;
   if (current?.deletedAt) throw conflict(REPEAT_PROBLEMS.deletedRecord);
+  // After a merge, two source IDs can lead to one record. Only one row of a file may change it.
+  const target = current && "record:" + current.id;
+  if (target && accepted.has(target)) throw conflict(REPEAT_PROBLEMS.sameRecord);
   if (!current) {
     if (adapter.type === "deal" && !values.has("title"))
       throw fieldError("title", REPEAT_PROBLEMS.missingTitle);
@@ -189,6 +204,7 @@ export async function repeatRow(
   await resolveLinks(ctx, source, values, current);
   const raw = adapter.toInput(values, state, current && "stageId" in current ? current : undefined);
   if (!raw.ok) throw validationError(raw.errors);
+  if (current && "organizations" in current) keepAddress(current, raw.input);
   const keys = adapter.keys(raw.input);
   if (keys.some((candidate) => accepted.has(candidate.key)) || (await adapter.findExisting(ctx.db, keys, id)))
     throw conflict(adapter.type === "contact" ? REPEAT_PROBLEMS.emailConflict : REPEAT_PROBLEMS.nameConflict);
@@ -202,7 +218,11 @@ export async function repeatRow(
     current?.version,
   ]);
   if (commit && row.reviewToken !== reviewToken) throw conflict(REPEAT_PROBLEMS.reviewAgain);
-  const reviewed = { row: row.row, keys: [key, ...keys.map((candidate) => candidate.key)], reviewToken };
+  const reviewed = {
+    row: row.row,
+    keys: [target ?? key, ...keys.map((candidate) => candidate.key)],
+    reviewToken,
+  };
   if (!current) {
     const recordId = await adapter.create(ctx, adapter.schema.parse(raw.input));
     if (!commit) return { ...reviewed, status: "valid" };

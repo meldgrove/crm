@@ -121,10 +121,15 @@ export async function cancel(tx: PoolClient, person: Person) {
   await promote(tx, person.occurrence_id);
 }
 
-/** Cancel everyone in an event. Private links keep opening the page that says so. */
+/**
+ * Cancel an event for everyone it still concerns. Sessions that are over and
+ * attendance at a session that has started stay as they are. Private links
+ * keep opening the page that says so.
+ */
 export async function cancelAll(tx: PoolClient, event: string) {
   const { rows } = await tx.query<Pick<Person, "id">>(
-    "SELECT p.id FROM event_participants p JOIN event_occurrences o ON o.id=p.occurrence_id WHERE o.event_id=$1",
+    `SELECT p.id FROM event_participants p JOIN event_occurrences o ON o.id=p.occurrence_id
+    WHERE o.event_id=$1 AND o.ends>now() AND NOT (p.state='attended' AND o.starts<=now())`,
     [event],
   );
   await withdraw(tx, ids(rows), false);

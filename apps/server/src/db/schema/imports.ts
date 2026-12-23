@@ -36,7 +36,10 @@ export const importIdentities = pgTable(
     externalId: text("external_id").notNull(),
     recordId: uuid("record_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.source, table.entityType, table.externalId] })],
+  (table) => [
+    primaryKey({ columns: [table.source, table.entityType, table.externalId] }),
+    index("idx_import_identities_record").on(table.recordId),
+  ],
 );
 
 /** Commit receipts only. Never store CSV rows or before/after previews here. */

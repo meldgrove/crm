@@ -308,7 +308,8 @@ Within a rank, closer names come first.
   source is not taken; listed in `takeFromSource`, it fails the merge with 422. Tags and email addresses are combined (the
   source's address becomes an additional one unless taken). Organization
   links, deals, segments, emails, timeline,
-  form submissions and mailing recipients move to the target; where the
+  form submissions, event registrations, mailing recipients, queued email and
+  the source's import IDs move to the target; where the
   target already has the same link (e.g. membership in the same segment),
   the source's stays with the deleted source. The source is deleted, the
   target's timeline notes the merge, and the `contact.merged` webhook carries

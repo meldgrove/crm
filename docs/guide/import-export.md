@@ -71,6 +71,8 @@ import again. The same process works after an interruption.
 When another source ID from the same HubSpot account already links to the
 matching CRM record, the CRM skips the duplicate for review. It also skips
 uncertain matches. The totals count these rows under possible duplicates.
+If you merge the two records in the CRM, both source records update the kept
+one from then on.
 
 After the run ends, choose **Download reconciliation report** on the
 latest import. The JSON file lists each processed source ID, its outcome,
@@ -140,6 +142,14 @@ email address or organization name held by a different record stops that
 row. The CRM never matches deals by title. Records created without source
 IDs have no mapping, so check for existing deals before your first import.
 Review again if someone changed a record after you reviewed it.
+
+After you merge two contacts or organizations, the source IDs of both lead
+to the kept one. If a file has rows for both, only the first can be imported.
+Remove the row that should no longer count. A filled cell still replaces
+the value in the CRM. If it makes the merged contact's email address the
+primary one, the former primary address stays as an additional address,
+unless the file fills in the additional addresses.
+Restoring the merged record does not bring its source IDs back.
 
 ### Preparing the file
 
