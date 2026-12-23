@@ -99,7 +99,7 @@ export async function guestPage(id: string, token: string | undefined, key: stri
         AND p.id=$3 AND p.revision=$4 AND p.state IN ('registered','attended'))
         THEN o.meeting_url ELSE '' END AS "meetingUrl"
       FROM event_occurrences o WHERE o.event_id=$1 AND ($2::uuid IS NULL OR o.id=$2) ORDER BY o.starts,o.id`,
-    [id, person?.occurrence_id, person?.id, person?.revision],
+    [id, person?.occurrence_id, event.status === "published" ? person?.id : null, person?.revision],
   );
   return {
     event,

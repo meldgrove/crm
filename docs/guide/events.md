@@ -21,7 +21,8 @@ all events.
    CSV. The guest list refreshes every minute. Use **Refresh** after a
    change. A cancellation can move the next waiting guest into a free
    seat. **Finish event** closes registration and check-in. **Cancel
-   event** sends cancellations.
+   event** sends cancellations. Sessions that are over keep their guest
+   list, and guests checked in to a session that has started stay checked in.
 
 ## Guests and contacts
 

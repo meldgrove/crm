@@ -313,3 +313,39 @@ it("issues a migrated booking link only once after the organiser checks the gues
     { kind: "registered" },
   ]);
 });
+
+it("cancels an event for the guests it still concerns and keeps past attendance", async () => {
+  const { cookie } = await login();
+  const { path, occurrence } = await publish(cookie);
+  const pool = getPool();
+  const addSession = async (title: string, starts: number, ends: number) =>
+    (
+      await pool.query<{ id: string }>(
+        "insert into event_occurrences(event_id,title,starts,ends,capacity) values ($1,$2,$3,$4,9) returning id",
+        [path.split("/").at(-1), title, future(starts), future(ends)],
+      )
+    ).rows[0]!.id;
+  const over = await addSession("Over", -3, -2);
+  const running = await addSession("Running", -1, 1);
+  const guests = [
+    ["over-attended", over, "attended", "attended"],
+    ["over-absent", over, "registered", "registered"],
+    ["running-attended", running, "attended", "attended"],
+    ["running-expected", running, "registered", "cancelled"],
+    ["future-early", occurrence, "attended", "cancelled"],
+    ["future-invited", occurrence, "invited", "cancelled"],
+  ] as const;
+  await getDb()
+    .insert(eventParticipants)
+    .values(
+      guests.map(([name, occurrenceId, state]) => ({ email: name + "@example.org", occurrenceId, state })),
+    );
+  expect((await post(path + "/status", { status: "cancelled", revision: 2 }, cookie)).status).toBe(200);
+  const { rows } = await pool.query<{ email: string; state: string; mails: number }>(
+    `select p.email,p.state,count(d.id)::int mails from event_participants p
+     left join event_deliveries d on d.participant_id=p.id and d.kind='cancelled' group by p.id`,
+  );
+  expect(Object.fromEntries(rows.map((row) => [row.email.split("@")[0], [row.state, row.mails]]))).toEqual(
+    Object.fromEntries(guests.map(([name, , , state]) => [name, [state, state === "cancelled" ? 1 : 0]])),
+  );
+});
