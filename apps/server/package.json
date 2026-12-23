@@ -24,7 +24,7 @@
     "better-auth": "1.7.29",
     "drizzle-orm": "0.45.4",
     "graphile-worker": "0.18.1",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "html-to-text": "10.0.1",
     "ical-generator": "11.1.4",
     "imapflow": "2.12.2",
