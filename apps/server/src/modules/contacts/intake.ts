@@ -9,6 +9,7 @@ import { auditBy } from "../../core/audit";
 import { emitEvent } from "../../core/events";
 import { addressHash } from "../../core/crypto";
 import { emailStatusFor, lockEmailAddress } from "../../email/suppression";
+import { ownerAndTeamProblems } from "../../records/lifecycle";
 import { ensureTags } from "../../records/tags";
 import { eventRepresentation, snapshot } from "./service";
 
@@ -18,7 +19,7 @@ export type IntakeInput = {
   lastName?: string | null;
   phone?: string | null;
   jobTitle?: string | null;
-  /** Owner and team of a newly created contact. */
+  /** Owner and team of a newly created contact. An inactive owner or an archived team is left out. */
   ownerId?: string | null;
   teamId?: string | null;
   source: string;
@@ -58,6 +59,7 @@ export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor
 
   const firstName = input.firstName?.trim() || null;
   const lastName = input.lastName?.trim() || null;
+  const unavailable = await ownerAndTeamProblems(db, input.ownerId, input.teamId);
   const [created] = await db
     .insert(contacts)
     .values({
@@ -67,8 +69,8 @@ export async function intakeContact(db: DbOrTx, input: IntakeInput, actor: Actor
       email,
       phone: input.phone?.trim() || null,
       jobTitle: input.jobTitle?.trim() || null,
-      ownerId: input.ownerId ?? null,
-      teamId: input.teamId ?? null,
+      ownerId: unavailable.ownerId ? null : (input.ownerId ?? null),
+      teamId: unavailable.teamId ? null : (input.teamId ?? null),
       source: input.source,
       tags: await ensureTags(db, input.tags ?? []),
       autoCreated: input.autoCreated ?? false,
