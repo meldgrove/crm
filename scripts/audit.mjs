@@ -8,7 +8,20 @@ const print = (line) => process.stdout.write(`${line}\n`);
 const warn = (line) => process.stderr.write(`${line}\n`);
 
 // Each: { id: "GHSA-…", until: "YYYY-MM-DD", reason: "…" }.
-const EXCEPTIONS = [];
+const EXCEPTIONS = [
+  {
+    id: "GHSA-42h4-gpjh-8xhf",
+    until: "2027-01-31",
+    reason:
+      "removeSubsets() is only used by css-select, which is not installed. html-to-text and mailparser need domutils 3, which has no fix.",
+  },
+  {
+    id: "GHSA-67qx-9g9r-35qr",
+    until: "2027-01-31",
+    reason:
+      "getFeed() only reads RSS and Atom feeds, which the CRM never does. html-to-text and mailparser need domutils 3, which has no fix.",
+  },
+];
 
 const BLOCKING = new Set(["high", "critical"]);
 
