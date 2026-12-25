@@ -25,6 +25,7 @@ export type QueuedMessage = Person & {
   meeting_url: string;
 };
 
+// The wait doubles from 10 minutes, so the last attempt is about a day after the first.
 const maxAttempts = 8;
 const messages = `event_deliveries d JOIN event_participants p ON d.participant_id=p.id
   JOIN event_occurrences o ON p.occurrence_id=o.id JOIN crm_events e ON o.event_id=e.id`;
@@ -72,10 +73,24 @@ export async function rescheduleReminders(tx: PoolClient, eventId: string) {
   await reminders(tx, ids);
 }
 
+const linkMessage = "d.participant_id=p.id and d.kind not in ('reminder','rsvp')";
+// The guest's current message was given up; one that may have arrived does not count.
+const failedLink = `${linkMessage} and d.revision=p.revision and d.sent is null and d.sending is null
+  and not d.skipped and d.attempts>=${maxAttempts}`;
 // Imported registrations have no private link in the new CRM. A member of
 // staff must check the address before a first message can be queued.
 export const missingLink = `p.email is not null and p.state in ('invited','pending','registered','waitlisted')
-  and not exists(select 1 from event_deliveries d where d.participant_id=p.id and d.kind not in ('reminder','rsvp'))`;
+  and (not exists(select 1 from event_deliveries d where ${linkMessage})
+    or exists(select 1 from event_deliveries d where ${failedLink}))`;
+
+/** Sends a guest without a private link (`missingLink`) their message: the one given up, or a first one. */
+export async function sendLink(tx: PoolClient, guest: string) {
+  const { rowCount } = await tx.query(
+    `update event_deliveries d set attempts=0,due=now() from event_participants p where p.id=$1 and ${failedLink}`,
+    [guest],
+  );
+  if (!rowCount) await enqueue(tx, [guest], { reminder: false });
+}
 
 export async function enqueue(
   tx: PoolClient,
@@ -146,7 +161,7 @@ export async function deliverNext() {
       sent=case when $2='sent' then now() end,
       sending=case when $2='unknown' then '-infinity'::timestamptz end,
       attempts=case when $2='refused' then ${maxAttempts} else attempts end,
-      due=case when $2='failed' then now()+interval '5 minutes' else due end
+      due=case when $2='failed' then now()+interval '10 minutes'*power(2,attempts-1) else due end
       where id=$1`,
     [result.record, result.outcome],
   );
