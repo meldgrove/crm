@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
-import { enqueue, missingLink } from "./queue";
+import { missingLink, sendLink } from "./queue";
 import * as participants from "./participants";
 import type { Person } from "./participants";
 import { signup, type Draft, type Field, type SessionInput } from "@crm/shared/api/events";
@@ -225,7 +225,7 @@ export async function changeParticipant(
       );
       if (guest.state === "invited" && !(await inviteAllowed(tx, guest.email)))
         throw conflict("This address cannot receive invitations.");
-      await enqueue(tx, [id], { reminder: false });
+      await sendLink(tx, id);
       await recordChange(tx, auth, session.event_id, "event.reissue");
       return;
     }

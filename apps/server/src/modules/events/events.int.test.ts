@@ -7,9 +7,18 @@ import { config } from "../../config";
 import { changeModule } from "../../core/modules";
 import { getDb, getPool } from "../../db/client";
 import { contacts, eventDeliveries, eventParticipants } from "../../db/schema";
-import { insertContact } from "../../email/test-support";
+import { insertContact, mailTo, uniqueAddress } from "../../email/test-support";
 import { suppress } from "../../email/suppression";
-import { contextFor, createApiKey, createUser, request, resetDatabase, signIn } from "../../test/helpers";
+import {
+  contextFor,
+  createApiKey,
+  createUser,
+  request,
+  resetDatabase,
+  runTask,
+  setSystemEmail,
+  signIn,
+} from "../../test/helpers";
 import { addSegmentMembers, createSegment, removeSegmentMembers } from "../segments/service";
 import { linkToken } from "./events";
 import type { Person } from "./participants";
@@ -348,4 +357,34 @@ it("cancels an event for the guests it still concerns and keeps past attendance"
   expect(Object.fromEntries(rows.map((row) => [row.email.split("@")[0], [row.state, row.mails]]))).toEqual(
     Object.fromEntries(guests.map(([name, , , state]) => [name, [state, state === "cancelled" ? 1 : 0]])),
   );
+});
+
+it("keeps trying event mail for about a day, then lets staff send it again", async () => {
+  const { cookie } = await login();
+  const { path, registration } = await publish(cookie);
+  const email = uniqueAddress();
+  await setSystemEmail("smtp://127.0.0.1:9"); // The mail server is down.
+  await post(registration, { answers, email, name: "Guest" });
+  const pool = getPool();
+  let minutes = 0;
+  for (let attempt = 1; attempt <= 8; attempt += 1) {
+    await runTask("events.deliver", {});
+    const { rows } = await pool.query<{ attempts: number; wait: number }>(
+      "select attempts,round(extract(epoch from due-now())/60)::int as wait from event_deliveries",
+    );
+    expect(rows[0]!.attempts).toBe(attempt);
+    if (attempt < 8) minutes += rows[0]!.wait;
+    await pool.query("update event_deliveries set due=now()");
+  }
+  expect(minutes / 60).toBeGreaterThan(21);
+
+  await setSystemEmail();
+  await runTask("events.deliver", {});
+  expect(await mailTo(email, 0)).toHaveLength(0);
+  const [guest] = (await request("GET", path, { cookie })).body.people;
+  expect(guest).toMatchObject({ state: "pending", needsLink: true });
+  expect((await post(`${api}/participants/${guest.id}`, { action: "reissue" }, cookie)).status).toBe(200);
+  await runTask("events.deliver", {});
+  expect(await mailTo(email)).toHaveLength(1);
+  expect((await request("GET", path, { cookie })).body.people[0].needsLink).toBe(false);
 });
