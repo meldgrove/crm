@@ -48,9 +48,12 @@ Verification, booking and waitlist messages, session changes, booked
 reminders and cancellations are separate. Event mail is in English and
 uses UTC. Booking notices include a calendar entry.
 
-The worker checks for due messages each minute. A delivery marked
-**Delivery uncertain** may already have reached the mail server. Check
-the mail server before contacting the guest again.
+The worker checks for due messages each minute. When the mail server cannot
+take a message at the moment, the worker tries again with growing waits
+for about a day. When a guest's booking message was given up, the guest
+list shows it as failed, and **Send private link** sends it again. A
+delivery marked **Delivery uncertain** may already have reached the mail
+server. Check the mail server before contacting the guest again.
 
 ## Module settings
 
