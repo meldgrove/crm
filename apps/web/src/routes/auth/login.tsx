@@ -7,6 +7,8 @@ import { Input } from "@meldgrove/ui/input";
 import { SecretInput } from "@meldgrove/ui/secret-input";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@meldgrove/ui/field";
 import { Spinner } from "@meldgrove/ui/spinner";
+import { apiUrl } from "@/lib/api";
+import { signingOut } from "@/lib/iam";
 import { authClient } from "@/lib/auth-client";
 import { startSession } from "@/lib/query";
 import { useT } from "@/i18n";
@@ -15,11 +17,24 @@ import { AuthLayout, authConfigQuery, useAuthConfig } from "./auth-layout";
 import { authMessages } from "./messages";
 import { redirect } from "@tanstack/react-router";
 
-const searchSchema = z.object({ redirect: z.string().optional(), error: z.string().optional() });
+const searchSchema = z.object({
+  redirect: z.string().optional().catch(undefined),
+  error: z.string().optional().catch(undefined),
+  checked: z.boolean().optional().catch(undefined),
+});
 
 /** Only same-site paths, never another origin. */
 export function safeRedirect(target: string | undefined): string {
-  return target && target.startsWith("/") && !target.startsWith("//") ? target : "/";
+  if (!target?.startsWith("/") || target.startsWith("//") || target.includes("\\")) return "/";
+  const resolved = URL.parse(target, window.location.origin);
+  if (
+    !resolved ||
+    resolved.origin !== window.location.origin ||
+    resolved.pathname.startsWith("/login") ||
+    resolved.pathname.startsWith("//")
+  )
+    return "/";
+  return target;
 }
 
 function LoginPage() {
@@ -86,8 +101,20 @@ function LoginPage() {
           </Button>
         ) : null}
         {config && !config.passwordLogin && !config.sso.enabled ? <p>{t("signInUnavailable")}</p> : null}
-        {config?.sso.enabled && (loginError === "access_denied" || error) ? (
-          <FieldError>{t("ssoError")}</FieldError>
+        {config?.sso.enabled &&
+        (loginError === "access_denied" ||
+          loginError === "unavailable" ||
+          loginError === "logout" ||
+          error) ? (
+          <FieldError>
+            {t(
+              loginError === "unavailable"
+                ? "ssoUnavailable"
+                : loginError === "logout"
+                  ? "ssoLogout"
+                  : "ssoError",
+            )}
+          </FieldError>
         ) : null}
         {config?.passwordLogin ? (
           <>
@@ -144,9 +171,30 @@ export const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
   validateSearch: searchSchema,
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, search, preload }) => {
     const config = await context.queryClient.ensureQueryData(authConfigQuery);
     if (config.needsSetup) throw redirect({ to: "/setup" });
+    if (preload || signingOut || !config.sso.enabled || !search.redirect || search.error) return;
+    const response = await fetch(apiUrl("/me"), { headers: { accept: "application/json" } }).catch(
+      () => null,
+    );
+    if (response?.ok) throw redirect({ href: safeRedirect(search.redirect), replace: true });
+    // A protected page sent us here. Return through this guard once, even
+    // when the browser refuses the new session cookie. Never retry a callback.
+    if (search.checked || response?.status !== 401) return;
+    const target = safeRedirect(search.redirect);
+    const callbackURL = "/login?" + new URLSearchParams({ redirect: target, checked: "true" });
+    const result = await authClient.signIn
+      .social({
+        provider: "oidc",
+        callbackURL,
+        errorCallbackURL: callbackURL,
+        disableRedirect: true,
+        additionalParams: { prompt: "none" },
+      })
+      .catch(() => null);
+    if (result?.data?.url) throw redirect({ href: result.data.url, replace: true, reloadDocument: true });
+    throw redirect({ to: "/login", search: { redirect: target, error: "unavailable" }, replace: true });
   },
   component: LoginPage,
 });

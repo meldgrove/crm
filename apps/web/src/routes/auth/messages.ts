@@ -14,6 +14,8 @@ export const authMessages = defineMessages({
     or: "or",
     sso: "Continue with {name}",
     signInUnavailable: "Staff sign-in needs setup. Contact the server operator.",
+    ssoUnavailable: "The sign-in service is temporarily unavailable. Try again in a moment.",
+    ssoLogout: "Signed out of CRM. Sign out at the sign-in provider too before leaving this browser.",
     ssoError: "Sign-in failed. Try again or ask an administrator to check your access.",
     invalidLogin: "The email or password is wrong.",
     tooManyAttempts: "Too many attempts. Wait a minute, then try again.",
@@ -59,6 +61,9 @@ export const authMessages = defineMessages({
     sso: "Weiter mit {name}",
     signInUnavailable:
       "Die Anmeldung für Mitarbeitende ist nicht eingerichtet. Wende dich an den Serverbetrieb.",
+    ssoUnavailable: "Der Anmeldedienst ist vorübergehend nicht erreichbar. Versuche es gleich noch einmal.",
+    ssoLogout:
+      "Du bist von CRM abgemeldet. Melde dich auch beim Anmeldedienst ab, bevor du den Browser verlässt.",
     ssoError: "Anmeldung fehlgeschlagen. Versuche es erneut oder lass deinen Zugriff prüfen.",
     invalidLogin: "E-Mail oder Passwort sind falsch.",
     tooManyAttempts: "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",

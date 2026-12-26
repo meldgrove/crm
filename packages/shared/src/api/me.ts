@@ -4,6 +4,12 @@ import { ROLES, TEAM_ROLES } from "../roles";
 import { LOCALES } from "../locales";
 import { preferencesSchema, DATE_FORMATS, NUMBER_FORMATS, THEMES } from "../preferences";
 
+export const signOutEverywhereResultSchema = z.object({
+  revoked: z.number().int(),
+  url: z.string().optional(),
+});
+export type SignOutEverywhereResult = z.infer<typeof signOutEverywhereResultSchema>;
+
 export const resolvedPreferencesSchema = z.object({
   locale: z.enum(LOCALES),
   timeZone: z.string(),

@@ -1,3 +1,5 @@
+import { queryClient } from "./query";
+
 function submit(action: string, params: URLSearchParams, newTab = false) {
   const form = document.createElement("form");
   form.method = "post";
@@ -18,8 +20,18 @@ function submit(action: string, params: URLSearchParams, newTab = false) {
   form.remove();
 }
 
-// Send the hint in the POST body, outside browser history and proxy URLs.
-export function submitLogout(value: string) {
+// Clearing the cache can refetch /me. Its 401 must not interrupt a slow
+// provider logout with a new sign-in. Both exits load a new document.
+export let signingOut = false;
+
+export function finishSignOut(value: string | undefined, oidc: boolean) {
+  signingOut = true;
+  queryClient.clear();
+  if (!value) {
+    window.location.assign(oidc ? "/login?error=logout" : "/login");
+    return;
+  }
+  // Send the hint in the POST body, outside browser history and proxy URLs.
   const url = new URL(value);
   submit(url.origin + url.pathname, url.searchParams);
 }

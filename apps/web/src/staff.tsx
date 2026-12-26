@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
+import { signingOut } from "@/lib/iam";
 import { queryClient } from "@/lib/query";
 import { setUnauthorizedHandler } from "@/lib/api";
 import { reportCaughtError, startErrorReporting } from "@/lib/error-reporting";
@@ -13,10 +14,13 @@ void startErrorReporting(() => router.state.matches.at(-1)?.fullPath);
 
 setUnauthorizedHandler(() => {
   // With unsaved text the page stays and asks to sign in again (UnsavedGuard).
-  if (holdEndedSession()) return;
+  if (signingOut || holdEndedSession()) return;
   const path = window.location.pathname;
   if (!path.startsWith("/login") && !path.startsWith("/setup")) {
-    void router.navigate({ to: "/login", search: { redirect: path + window.location.search } });
+    void router.navigate({
+      to: "/login",
+      search: { redirect: path + window.location.search + window.location.hash },
+    });
   }
 });
 

@@ -202,6 +202,47 @@ async function login(success: boolean) {
 }
 
 describe("staff identity", () => {
+  it("checks once without prompting and uses this session for provider logout", async () => {
+    const user = await createUser({ role: "admin" });
+    await apply({ policy: local(), links: [{ userId: user.id, subject: "subject-1" }] });
+    const callbackURL = "/login?redirect=%2Fcontacts&checked=true";
+    const response = await request("POST", "/api/auth/sign-in/social", {
+      headers: ORIGIN,
+      body: { provider: "oidc", callbackURL, additionalParams: { prompt: "none" } },
+    });
+    const params = new URL(response.body.url).searchParams;
+    expect(params.get("prompt")).toBe("none");
+    const returned = await request(
+      "GET",
+      "/api/auth/callback/oidc?error=login_required&state=" + params.get("state"),
+      { cookie: cookies(response.headers) },
+    );
+    expect(returned.headers.get("location")).toBe(ORIGIN.origin + callbackURL);
+    expect(await getDb().$count(sessions)).toBe(0);
+    const cookie = await login(true);
+    const result = await request("POST", "/api/auth/sign-out", { cookie, body: {} });
+    const url = new URL(result.body.url);
+    expect(url.origin + url.pathname).toBe(issuer + "/logout");
+    expect(url.searchParams.get("id_token_hint")).toBeTruthy();
+    expect(url.searchParams.get("post_logout_redirect_uri")).toBe(ORIGIN.origin + "/");
+    expect((await me(cookie)).status).toBe(401);
+  });
+
+  it("ends all CRM sessions but returns only the calling browser's logout hint", async () => {
+    const user = await createUser({ role: "admin" });
+    await apply({ policy: local(), links: [{ userId: user.id, subject: "subject-1" }] });
+    const first = await login(true);
+    const second = await login(true);
+    const result = await request("POST", "/api/v1/me/sign-out-everywhere", { cookie: second });
+    expect(result.body.revoked).toBe(2);
+    const url = new URL(result.body.url);
+    expect(url.origin + url.pathname).toBe(issuer + "/logout");
+    const payload = url.searchParams.get("id_token_hint")!.split(".")[1]!;
+    expect(JSON.parse(Buffer.from(payload, "base64url").toString())).toMatchObject({ nonce });
+    expect((await me(first)).status).toBe(401);
+    expect((await me(second)).status).toBe(401);
+  });
+
   it("applies the same enrollment decision to sessions and Hub across a staff migration", async () => {
     const user = await createUser({ role: "admin", password: "legacy-password" });
     const old = await signIn(user.email, "legacy-password");

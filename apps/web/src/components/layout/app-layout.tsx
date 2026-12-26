@@ -9,9 +9,8 @@ import { UIProvider } from "@meldgrove/ui/i18n";
 import { useMe } from "@/hooks/use-me";
 import { useTheme } from "@/lib/theme";
 import { authClient } from "@/lib/auth-client";
-import { submitLogout, verifyIdentity } from "@/lib/iam";
+import { finishSignOut, verifyIdentity } from "@/lib/iam";
 import { toast } from "sonner";
-import { queryClient } from "@/lib/query";
 import { mayLeave } from "@/lib/unsaved";
 import { UnsavedGuard } from "@/components/unsaved-guard";
 import { LocaleContext, useT } from "@/i18n";
@@ -97,10 +96,12 @@ function Frame() {
 
   const signOut = async () => {
     if (!(await mayLeave())) return;
-    const result = await authClient.signOut({ disableRedirect: true });
-    queryClient.clear();
-    if (result.data?.url) submitLogout(result.data.url);
-    else window.location.assign("/login");
+    const result = await authClient.signOut({ disableRedirect: true }).catch(() => null);
+    if (!result?.data) {
+      toast.error(tAccount("signOutFailed"));
+      return;
+    }
+    finishSignOut(result.data.url, !!me.security.oidc);
   };
 
   return (
