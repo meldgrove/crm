@@ -1,7 +1,11 @@
 import { createRoute } from "@hono/zod-openapi";
-import { meSchema, sessionListSchema, updateMeSchema } from "@crm/shared/api/me";
+import {
+  meSchema,
+  sessionListSchema,
+  signOutEverywhereResultSchema,
+  updateMeSchema,
+} from "@crm/shared/api/me";
 import { idParamSchema, okSchema } from "@crm/shared/api/common";
-import { revokeSessionsResultSchema } from "@crm/shared/api/users";
 import { createRouter, errors, json, jsonBody, authenticated } from "../../http/openapi";
 import { ctx } from "../../http/context";
 import { auth } from "../../auth/auth";
@@ -69,7 +73,7 @@ router.openapi(
     tags: ["Account"],
     summary: "Sign out everywhere, including this browser",
     security: authenticated,
-    responses: { 200: json(revokeSessionsResultSchema), ...errors },
+    responses: { 200: json(signOutEverywhereResultSchema), ...errors },
   }),
   async (c) => {
     const result = await signOutEverywhere(ctx(c, { allowPendingEnrollment: true }));

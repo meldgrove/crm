@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { submitLogout, verifyIdentity } from "./iam";
+import { queryClient } from "./query";
+import { finishSignOut, signingOut, verifyIdentity } from "./iam";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -18,9 +19,14 @@ function captureForm() {
 
 it("posts the hint with the registered return address and leaves no form behind", () => {
   const capture = captureForm();
-  submitLogout(
+  const clear = vi.spyOn(queryClient, "clear").mockImplementation(() => {
+    expect(signingOut).toBe(true);
+  });
+  finishSignOut(
     "https://login.example.org/session/end?id_token_hint=example&post_logout_redirect_uri=https%3A%2F%2Fcrm.example.org%2Flogin",
+    true,
   );
+  expect(clear).toHaveBeenCalledOnce();
   expect(capture).toHaveBeenCalledWith("https://login.example.org/session/end", "post", "", {
     id_token_hint: "example",
     post_logout_redirect_uri: "https://crm.example.org/login",

@@ -56,7 +56,7 @@ export function createApp() {
         imgSrc: ["'self'", "data:", "https:"],
         fontSrc: ["'self'", "data:"],
         connectSrc: ["'self'", ...errorReportingSources()],
-        formAction: ["'self'", ...(config().IAM_NATIVE ? [config().OIDC_ISSUER!] : [])],
+        formAction: ["'self'", ...(config().OIDC_ISSUER ? [new URL(config().OIDC_ISSUER!).origin] : [])],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
         objectSrc: ["'none'"],
@@ -139,7 +139,7 @@ export function createApp() {
     const url = new URL(c.req.raw.url);
     if (url.pathname === "/api/auth/sign-in/social" && c.req.method === "POST")
       url.pathname = "/api/auth/staff-oidc/start";
-    else if (config().IAM_NATIVE && url.pathname === "/api/auth/sign-out" && c.req.method === "POST")
+    else if (config().oidcEnabled && url.pathname === "/api/auth/sign-out" && c.req.method === "POST")
       url.pathname = "/api/auth/staff-oidc/sign-out";
     else if (url.pathname === "/api/auth/callback/oidc" && c.req.method === "GET")
       url.pathname = "/api/auth/staff-oidc/callback";

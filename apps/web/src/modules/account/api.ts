@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
+import type { AccountSession, Me, SignOutEverywhereResult, UpdateMe } from "@crm/shared/api/me";
 import type { Theme } from "@crm/shared/preferences";
 import { api, errorMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -92,7 +92,7 @@ export function useRevokeSession() {
 }
 
 export function useSignOutEverywhere() {
-  return useMutation({ mutationFn: () => api.post<{ revoked: number }>("/me/sign-out-everywhere") });
+  return useMutation({ mutationFn: () => api.post<SignOutEverywhereResult>("/me/sign-out-everywhere") });
 }
 
 export type Passkey = { id: string; name?: string | null; createdAt: Date | string; deviceType?: string };

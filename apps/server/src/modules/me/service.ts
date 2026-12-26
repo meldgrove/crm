@@ -1,11 +1,12 @@
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { resolvePreferences } from "@crm/shared/preferences";
-import type { AccountSession, Me, UpdateMe } from "@crm/shared/api/me";
+import type { AccountSession, Me, SignOutEverywhereResult, UpdateMe } from "@crm/shared/api/me";
 import { sessions, teams, users } from "../../db/schema";
 import { hasPasswordAccount, passwordSecurity } from "../../auth/resolve";
 import { forgetTrustedBrowsers } from "../../auth/trusted-browsers";
 import { readModules } from "../../core/modules";
 import { getSettings } from "../../core/settings";
+import { decryptSecret } from "../../core/crypto";
 import { audit } from "../../core/audit";
 import { requireUser, type ServiceContext } from "../../core/context";
 import { fieldError, notFound } from "../../http/errors";
@@ -143,14 +144,14 @@ export async function revokeMySession(ctx: ServiceContext, id: string): Promise<
 }
 
 /** Ends every session of the person, including this one. */
-export async function signOutEverywhere(ctx: ServiceContext): Promise<{ revoked: number }> {
+export async function signOutEverywhere(ctx: ServiceContext): Promise<SignOutEverywhereResult> {
   const principal = requireUser(ctx);
-  return ctx.db.transaction(async (tx) => {
+  const { revoked, hint } = await ctx.db.transaction(async (tx) => {
     await forgetTrustedBrowsers(tx, principal.id);
     const removed = await tx
       .delete(sessions)
       .where(eq(sessions.userId, principal.id))
-      .returning({ expiresAt: sessions.expiresAt });
+      .returning({ id: sessions.id, expiresAt: sessions.expiresAt, logout: sessions.nativeLogoutUrl });
     const revoked = removed.filter((session) => session.expiresAt.getTime() > Date.now()).length;
     await audit(tx, ctx, {
       category: "security",
@@ -160,6 +161,8 @@ export async function signOutEverywhere(ctx: ServiceContext): Promise<{ revoked:
       subjectUserId: principal.id,
       changes: { count: revoked, self: true },
     });
-    return { revoked };
+    // Only the calling browser can sign out of its own provider session.
+    return { revoked, hint: removed.find((row) => row.id === principal.sessionId)?.logout };
   });
+  return { revoked, url: hint ? decryptSecret(hint) : undefined };
 }

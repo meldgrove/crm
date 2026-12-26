@@ -6,8 +6,8 @@ import { Button } from "@meldgrove/ui/button";
 import { ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { errorMessage } from "@/lib/api";
-import { queryClient } from "@/lib/query";
-import { useFormatter } from "@/hooks/use-me";
+import { finishSignOut } from "@/lib/iam";
+import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { useRevokeSession, useSessions, useSignOutEverywhere } from "../api";
 import { securityMessages } from "../messages";
@@ -41,6 +41,7 @@ export function describeUserAgent(userAgent: string | null): { label: string | n
 /** The person's sessions with "sign out" per session and "sign out everywhere". */
 export function SessionsSection() {
   const t = useT(securityMessages);
+  const me = useMe();
   const format = useFormatter();
   const sessions = useSessions();
   const revoke = useRevokeSession();
@@ -115,14 +116,14 @@ export function SessionsSection() {
         confirmLabel={t("signOutEverywhere")}
         destructive
         onConfirm={async () => {
+          let result;
           try {
-            await everywhere.mutateAsync();
+            result = await everywhere.mutateAsync();
           } catch (cause) {
             toast.error(errorMessage(cause));
             throw cause;
           }
-          queryClient.clear();
-          window.location.assign("/login");
+          finishSignOut(result.url, !!me.security.oidc);
         }}
       />
     </div>
