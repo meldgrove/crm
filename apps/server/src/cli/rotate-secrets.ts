@@ -8,7 +8,7 @@ const SECRETS: SecretColumn[] = [
   { table: "settings", column: "value", fields: ["smtpUrlEncrypted"] },
   { table: "email_accounts", column: "smtp_password_encrypted" },
   { table: "email_accounts", column: "imap_password_encrypted" },
-  { table: "webhook_subscriptions", column: "url" },
+  { table: "webhook_subscriptions", column: "url", plainUrl: "url" },
   { table: "webhook_subscriptions", column: "secret_encrypted" },
   { table: "attendance_sources", column: "secret" },
   { table: "attendance_sources", column: "webhook_secret" },

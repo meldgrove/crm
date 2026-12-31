@@ -133,9 +133,18 @@ describe("cli rotate-secrets", () => {
         [JSON.stringify(value)],
       );
     const sealed = encryptSecret("secret");
+    // As 0.2.3 stored it; the worker encrypts it when it starts.
+    await getPool().query(
+      "INSERT INTO webhook_subscriptions (name, url, secret_encrypted) VALUES ('a', 'https://example.org', $1)",
+      [sealed],
+    );
     await save({ name: "v1:ops:eu:team", smtpUrlEncrypted: sealed });
     expect(await rotate()).toMatchObject({ code: 0 });
-    for (const damaged of [sealed.slice(1), `v2:${sealed.slice(3, 30)}\n${sealed.slice(30)}`]) {
+    for (const damaged of [
+      "https://example.org",
+      sealed.slice(1),
+      `v2:${sealed.slice(3, 30)}\n${sealed.slice(30)}`,
+    ]) {
       await save({ name: "v1:ops:eu:team", smtpUrlEncrypted: damaged });
       expect(await rotate()).toMatchObject({ code: 1, output: expect.stringContaining("settings.value") });
     }
