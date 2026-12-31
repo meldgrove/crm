@@ -124,10 +124,12 @@ it("accepts the links of earlier emails after ENCRYPTION_KEY changes, until the 
     process.env.ENCRYPTION_KEY = `${next},${old}`;
     resetConfigForTests();
     expect((await post(page, { token })).status).toBe(200);
-    expect((await participant("guest@example.org")).token).not.toBe(token);
+    const { token: current } = await participant("guest@example.org");
+    expect(current).not.toBe(token);
     process.env.ENCRYPTION_KEY = next;
     resetConfigForTests();
     expect((await post(page, { token })).status).toBe(404);
+    expect((await post(page, { token: current })).status).toBe(200);
   } finally {
     process.env.ENCRYPTION_KEY = old;
     resetConfigForTests();

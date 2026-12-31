@@ -28,9 +28,14 @@ export const storedSecrets = {
 
 /** The keys of the links in event emails: the first one signs, all are accepted. */
 export function eventLinkKeys(): string[] {
-  return config()
-    .ENCRYPTION_KEY.split(",")
-    .map((key) => key.trim());
+  // Also as written: links signed before there could be several keys used the whole value.
+  return [
+    ...new Set(
+      config()
+        .ENCRYPTION_KEY.split(",")
+        .flatMap((key) => [key.trim(), key]),
+    ),
+  ];
 }
 
 /** A random URL-safe token. */

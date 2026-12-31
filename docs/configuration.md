@@ -116,6 +116,9 @@ The command names what cannot be read: enter that password or URL again, or rota
 webhook secret. Until
 then, keep the old key.
 
+A value in `sessions` belongs to one sign-in and cannot be entered again: it
+goes away when that person signs out or the session ends.
+
 Stored credentials name the format they were encrypted in
 (`apps/server/src/core/envelope.ts`). When a release changes the algorithm,
 its notes say so; the same command then moves the stored credentials to it.

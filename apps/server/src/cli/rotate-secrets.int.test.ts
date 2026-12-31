@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetConfigForTests } from "../config";
 import { decryptSecret, encryptSecret } from "../core/crypto";
-import { getPool } from "../db/client";
+import { envelope, FORMATS, parseKeys } from "../core/envelope";
+import { getDb, getPool } from "../db/client";
+import { changeSystemEmail, sealSmtpUrl } from "../email/system-email";
 import { createUser, resetDatabase } from "../test/helpers";
 import { runCli } from "./main";
 
@@ -97,6 +99,23 @@ describe("cli rotate-secrets", () => {
     expect(await rotate()).toMatchObject({ code: 0, output: expect.stringContaining("Encrypted again: 0.") });
     useKeys(NEW);
     expect((await sealedValues()).map(decryptSecret).toSorted()).toEqual(plain);
+  });
+
+  it("writes the format earlier releases read, and reads the next one", () => {
+    expect(encryptSecret("secret")).toMatch(/^v1:/);
+    expect(decryptSecret(envelope(FORMATS, "v2").encrypt(parseKeys(OLD), "secret"))).toBe("secret");
+  });
+
+  it("saves a kept SMTP server with the first key", async () => {
+    await getDb().transaction((tx) =>
+      changeSystemEmail(tx, null, (stored) => ({ ...stored, ...sealSmtpUrl("smtp://relay.example.org") })),
+    );
+    useKeys(`${NEW},${OLD}`);
+    await getDb().transaction((tx) =>
+      changeSystemEmail(tx, null, (stored) => ({ ...stored, from: "crm@example.org" })),
+    );
+    useKeys(NEW);
+    expect((await sealedValues()).map(decryptSecret)).toEqual(["smtp://relay.example.org"]);
   });
 
   it("reports what no key opens, and leaves it", async () => {
