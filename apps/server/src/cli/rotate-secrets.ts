@@ -5,7 +5,7 @@ import { UsageError, type CliIo } from "./io";
 
 /** Every column with values of `encryptSecret`. */
 const SECRETS: SecretColumn[] = [
-  { table: "settings", column: "value" },
+  { table: "settings", column: "value", fields: ["smtpUrlEncrypted"] },
   { table: "email_accounts", column: "smtp_password_encrypted" },
   { table: "email_accounts", column: "imap_password_encrypted" },
   { table: "webhook_subscriptions", column: "url" },
@@ -15,8 +15,8 @@ const SECRETS: SecretColumn[] = [
   { table: "attendance_evidence", column: "email" },
   { table: "hubspot_runs", column: "secret" },
   // Links of earlier releases.
-  { table: "app_switch_links", column: "proof" },
-  { table: "sessions", column: "native_logout_url" },
+  { table: "app_switch_links", column: "proof", expires: true },
+  { table: "sessions", column: "native_logout_url", expires: true },
 ];
 
 /** `cli rotate-secrets`: encrypts stored credentials again with the first key in ENCRYPTION_KEY. */
