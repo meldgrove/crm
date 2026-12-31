@@ -252,6 +252,13 @@ describe("webhook delivery", () => {
     expect((await onlyDelivery()).responseBody).toBe("Cannot POST ***");
     await sealWebhookUrls(getDb());
     expect(await stored()).toBe(sealed);
+    // Any other format is encrypted too, also one of a later release.
+    for (const format of ["v2:0123abcd:AAAA", "v9:later"]) {
+      await getDb().update(webhookSubscriptions).set({ url: format });
+      await sealWebhookUrls(getDb());
+      expect(await stored()).toBe(format);
+    }
+    await getDb().update(webhookSubscriptions).set({ url: sealed });
 
     await emitEvent(getDb(), "contact.created", { id: "c-2" });
     await runWorkerOnce();

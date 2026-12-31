@@ -5,6 +5,7 @@ import * as oidc from "openid-client";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { z } from "zod";
 import { config } from "../config";
+import { acceptedAlgorithm } from "../core/signing";
 import { decryptSecret, encryptSecret, randomToken, sha256 } from "../core/crypto";
 import { getDb } from "../db/client";
 import { sessions, staffLinks, staffPolicies, verifications } from "../db/schema";
@@ -34,10 +35,7 @@ export async function provider() {
   if (!OIDC_ISSUER || !OIDC_CLIENT_ID || !OIDC_CLIENT_SECRET) throw new Error("Missing provider");
   const issuer = new URL(OIDC_ISSUER);
   const local = issuer.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(issuer.hostname);
-  const registration = config().IAM_NATIVE
-    ? { client_secret: OIDC_CLIENT_SECRET, id_token_signed_response_alg: "RS256" }
-    : OIDC_CLIENT_SECRET;
-  const client = await oidc.discovery(issuer, OIDC_CLIENT_ID, registration, undefined, {
+  const client = await oidc.discovery(issuer, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, undefined, {
     execute: [...(local ? [oidc.allowInsecureRequests] : []), oidc.enableNonRepudiationChecks],
     timeout: 10,
   });
@@ -146,6 +144,8 @@ async function complete(request: Request, binding: string) {
   const claims = tokens.claims();
   if (
     !claims ||
+    // The provider names its algorithm in its metadata; IAM may only use an accepted one.
+    (config().IAM_NATIVE && !acceptedAlgorithm(tokens.id_token ?? "")) ||
     (((Array.isArray(claims.aud) && claims.aud.length > 1) || claims.azp !== undefined) &&
       claims.azp !== config().OIDC_CLIENT_ID)
   )

@@ -3,6 +3,7 @@ import type { Tx } from "../../db/client";
 import type { Pool, PoolClient } from "pg";
 import type { Delivery } from "@crm/shared/api/events";
 import { config } from "../../config";
+import { eventLinkKeys } from "../../core/crypto";
 import { getDb, getPool } from "../../db/client";
 import { handOff } from "../../email/handoff";
 import { canSend, systemEmailSender } from "../../email/transport";
@@ -151,7 +152,7 @@ export async function deliverNext() {
       ]);
       return {
         record: row.delivery_id,
-        message: message(row, config().publicUrl, config().ENCRYPTION_KEY, sender.fromEmail),
+        message: message(row, config().publicUrl, eventLinkKeys(), sender.fromEmail),
       };
     }),
   );

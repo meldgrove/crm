@@ -63,20 +63,23 @@ export async function transaction<T>(db: Pool, run: (tx: PoolClient) => Promise<
     tx.release();
   }
 }
-export function linkToken(person: Person, key: string) {
+/** `keys`: `eventLinkKeys()`. The first one signs. */
+export function linkToken(person: Person, [key]: string[]) {
   return (
     person.id +
     "." +
-    createHmac("sha256", key)
+    createHmac("sha256", key!)
       .update(person.id + ":" + person.link_secret)
       .digest("base64url")
   );
 }
-export function permitted(person: Person, token: string | undefined, key: string) {
+export function permitted(person: Person, token: string | undefined, keys: string[]) {
   if (!token) return false;
-  const given = Buffer.from(token),
-    wanted = Buffer.from(linkToken(person, key));
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
+  const given = Buffer.from(token);
+  return keys.some((key) => {
+    const wanted = Buffer.from(linkToken(person, [key]));
+    return given.length === wanted.length && timingSafeEqual(given, wanted);
+  });
 }
 
 export async function addSession(tx: PoolClient, id: string, s: SessionInput) {
@@ -141,7 +144,7 @@ function checkSchedule(session: Occurrence, revision?: number) {
     throw conflict("The event changed. Check the latest details before continuing.");
 }
 
-export async function register(db: Pool, id: string, input: unknown, key: string) {
+export async function register(db: Pool, id: string, input: unknown, keys: string[]) {
   const data = signup.parse(input);
   return transaction(db, async (tx) => {
     const session = await lockSession(tx, id);
@@ -156,7 +159,7 @@ export async function register(db: Pool, id: string, input: unknown, key: string
     // Never reveal whether this address has an invitation or a registration.
     if (
       session.visibility === "invitation" &&
-      (!old || old.state !== "invited" || !permitted(old, data.token, key))
+      (!old || old.state !== "invited" || !permitted(old, data.token, keys))
     )
       return;
     checkSchedule(session, data.revision);
@@ -164,7 +167,7 @@ export async function register(db: Pool, id: string, input: unknown, key: string
     if (legacy && data.answer && !Object.keys(data.answers).length) data.answers[legacy.id] = data.answer;
     if (!validAnswers(session.fields, data.answers))
       throw badRequest("Check the answers to the registration questions.");
-    const invited = old?.state === "invited" && permitted(old, data.token, key);
+    const invited = old?.state === "invited" && permitted(old, data.token, keys);
     if (data.token && !invited) throw conflict("This invitation is no longer available.");
     // A public form cannot invalidate somebody else's private invitation.
     if (old && !invited && old.state !== "cancelled") return;
@@ -173,7 +176,7 @@ export async function register(db: Pool, id: string, input: unknown, key: string
     if (invited) await recordChange(tx, undefined, session.event_id, "event.register");
     // Only the owner of the invitation can be told the outcome and given a
     // new management link. Anonymous requests always get the same response.
-    if (invited) return { state: person.state, token: linkToken(person, key) };
+    if (invited) return { state: person.state, token: linkToken(person, keys) };
   });
 }
 
@@ -181,14 +184,14 @@ export async function confirmRegistration(
   db: Pool,
   id: string,
   token: string,
-  key: string,
+  keys: string[],
   revision?: number,
 ) {
   return transaction(db, async (tx) => {
     const ref = await one<Person>(tx, "SELECT occurrence_id FROM event_participants WHERE id=$1", [id]);
     const session = await lockSession(tx, ref.occurrence_id);
     const old = await one<Person>(tx, "SELECT * FROM event_participants WHERE id=$1", [id]);
-    if (!permitted(old, token, key)) throw notFound();
+    if (!permitted(old, token, keys)) throw notFound();
     if (session.status !== "published" || session.starts <= new Date()) throw conflict("Registration closed");
     if (old.state === "registered" || old.state === "waitlisted") return old.state;
     checkSchedule(session, revision);
@@ -202,7 +205,7 @@ export async function changeParticipant(
   db: Pool,
   id: string,
   action: "cancel" | "check-in" | "undo" | "reissue",
-  auth: Staff | { token: string; key: string },
+  auth: Staff | { token: string; keys: string[] },
 ) {
   return transaction(db, async (tx) => {
     const { occurrence_id } = await one<Person>(
@@ -212,7 +215,7 @@ export async function changeParticipant(
     );
     const session = await lockSession(tx, occurrence_id, "token" in auth ? undefined : auth);
     const before = await one<Person>(tx, "SELECT * FROM event_participants WHERE id=$1", [id]);
-    if ("token" in auth && (action !== "cancel" || !permitted(before, auth.token, auth.key)))
+    if ("token" in auth && (action !== "cancel" || !permitted(before, auth.token, auth.keys)))
       throw notFound();
     if (session.status !== "published" && !(session.status === "completed" && action === "undo"))
       throw conflict("This event is closed.");

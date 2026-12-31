@@ -74,7 +74,7 @@ export async function contactEvents(ctx: ServiceContext, contactId: string): Pro
   return { items: rows.map((row) => ({ ...row, starts: new Date(row.starts).toISOString() })) };
 }
 
-export async function guestPage(id: string, token: string | undefined, key: string): Promise<PublicPage> {
+export async function guestPage(id: string, token: string | undefined, keys: string[]): Promise<PublicPage> {
   const db = getPool();
   const event = await one<PublicPage["event"]>(
     db,
@@ -90,7 +90,7 @@ export async function guestPage(id: string, token: string | undefined, key: stri
       "SELECT p.* FROM event_participants p JOIN event_occurrences o ON o.id=p.occurrence_id WHERE p.id=$1 AND o.event_id=$2",
       [ref.data, id],
     );
-    if (!permitted(person, token, key)) throw notFound();
+    if (!permitted(person, token, keys)) throw notFound();
   }
   if (!person && event.visibility !== "public") throw notFound();
   const { rows } = await db.query<Omit<SessionRow, "capacity">>(

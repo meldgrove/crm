@@ -3,7 +3,8 @@ import { z } from "zod";
 import { parseSender, type SystemEmail } from "@crm/shared/api/system-email";
 import type { DbOrTx, Tx } from "../db/client";
 import { settings } from "../db/schema";
-import { decryptSecret, encryptSecret } from "../core/crypto";
+import { decryptSecret, encryptSecret, storedSecrets } from "../core/crypto";
+import { renewSecrets } from "../core/rotate-secrets";
 import { config } from "../config";
 
 /**
@@ -37,8 +38,9 @@ export async function changeSystemEmail(
   change: (stored: StoredSystemEmail) => Promise<StoredSystemEmail | null> | StoredSystemEmail | null,
 ): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('crm.system-email'))`);
-  const value = await change(await readSystemEmail(tx));
-  if (!value) return;
+  const changed = await change(await readSystemEmail(tx));
+  if (!changed) return;
+  const value = renewSecrets(changed, storedSecrets);
   await tx
     .insert(settings)
     .values({ key: KEY, value, updatedBy, updatedAt: new Date() })

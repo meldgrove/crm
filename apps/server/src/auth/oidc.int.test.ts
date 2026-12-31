@@ -33,6 +33,14 @@ import { sha256 } from "../core/crypto";
 
 const ORIGIN = { origin: "http://localhost:3000" };
 const key = generateKeyPairSync("rsa", { modulusLength: 2048 });
+// The provider's algorithm: RS256 today, ES256 is accepted too, RS384 is not.
+let alg: "RS256" | "ES256" | "RS384" = "RS256";
+const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const signingKid = () => (alg === "RS256" ? "staff" : alg);
+const signature = (data: string) =>
+  alg === "ES256"
+    ? sign("sha256", Buffer.from(data), { key: ec.privateKey, dsaEncoding: "ieee-p1363" })
+    : sign(alg === "RS384" ? "sha384" : "sha256", Buffer.from(data), key.privateKey);
 let provider: Server;
 let issuer: string;
 let claims: Record<string, unknown>;
@@ -61,13 +69,17 @@ beforeAll(async () => {
           token_endpoint: issuer + "/token",
           jwks_uri: issuer + "/jwks",
           end_session_endpoint: issuer + "/logout",
-          id_token_signing_alg_values_supported: ["RS256"],
+          id_token_signing_alg_values_supported: ["RS256", "ES256", "RS384"],
         }),
       );
     } else if (path === "/jwks") {
       res.end(
         JSON.stringify({
-          keys: [{ ...key.publicKey.export({ format: "jwk" }), kid: "staff", alg: "RS256", use: "sig" }],
+          keys: [
+            { ...key.publicKey.export({ format: "jwk" }), kid: "staff", alg: "RS256", use: "sig" },
+            { ...key.publicKey.export({ format: "jwk" }), kid: "RS384", alg: "RS384", use: "sig" },
+            { ...ec.publicKey.export({ format: "jwk" }), kid: "ES256", alg: "ES256", use: "sig" },
+          ],
         }),
       );
     } else if (path === "/native/status") {
@@ -99,7 +111,7 @@ beforeAll(async () => {
       });
       const now = Math.floor(Date.now() / 1000);
       const data =
-        encode({ alg: "RS256", kid: "staff" }) +
+        encode({ alg, kid: signingKid() }) +
         "." +
         encode({
           iss: issuer,
@@ -112,12 +124,12 @@ beforeAll(async () => {
           email_verified: true,
           ...claims,
         });
-      const signature = sign("RSA-SHA256", Buffer.from(data + (badSignature ? "x" : "")), key.privateKey);
+      const signed = signature(data + (badSignature ? "x" : ""));
       res.end(
         JSON.stringify({
           access_token: "access",
           token_type: "Bearer",
-          id_token: data + "." + signature.toString("base64url"),
+          id_token: data + "." + signed.toString("base64url"),
         }),
       );
     } else {
@@ -148,6 +160,7 @@ beforeEach(async () => {
   await resetDatabase();
   claims = {};
   badSignature = false;
+  alg = "RS256";
   outage = false;
 });
 
@@ -902,8 +915,8 @@ function signedLogout(extra: Record<string, unknown> = {}, typ = "logout+jwt") {
     events: { "http://schemas.openid.net/event/backchannel-logout": {} },
     ...extra,
   };
-  const raw = encode({ alg: "RS256", typ, kid: "staff" }) + "." + encode(payload);
-  return raw + "." + sign("RSA-SHA256", Buffer.from(raw), key.privateKey).toString("base64url");
+  const raw = encode({ alg, typ, kid: signingKid() }) + "." + encode(payload);
+  return raw + "." + signature(raw).toString("base64url");
 }
 
 async function logout(token: string) {
@@ -953,6 +966,18 @@ describe("native IAM", () => {
       groups: [],
       name: "Staff",
     };
+  });
+
+  it("signs in and out when IAM signs with another accepted algorithm, and refuses others", async () => {
+    await apply(native());
+    alg = "ES256";
+    const cookie = await login(true);
+    alg = "RS384";
+    await login(false);
+    expect(await logout(signedLogout({ sub: "subject-1", sid: "browser-1" }))).toBe(400);
+    alg = "ES256";
+    expect(await logout(signedLogout({ sub: "subject-1", sid: "browser-1" }))).toBe(200);
+    expect((await me(cookie)).status).toBe(401);
   });
 
   it("refuses privileged sessions without protected recovery", async () => {

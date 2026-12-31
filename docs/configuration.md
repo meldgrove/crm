@@ -92,7 +92,36 @@ database restored without them is only partly usable:
   unsubscribed, bounced or complained stay suppressed.
 
 Treat `AUTH_SECRET` as permanent once the CRM is in use. There is no
-rotation procedure for either value.
+rotation procedure for it.
+
+## Changing ENCRYPTION_KEY
+
+`ENCRYPTION_KEY` takes several keys, separated by commas. The first one
+encrypts, all of them decrypt.
+
+1. Create a key: `openssl rand -base64 32`.
+2. Set `ENCRYPTION_KEY=<new>,<old>` in `.env` and run `docker compose up -d`.
+   `docker compose restart` would keep the old value.
+3. Run `docker compose run --rm -T migrate cli rotate-secrets`. It encrypts
+   every stored credential again. Repeat it until it reports
+   `Encrypted again: 0` and nothing else to do.
+4. Set `ENCRYPTION_KEY=<new>` and run `docker compose up -d` again. Keep the old
+   key for as long as you keep backups made with it.
+
+Links in event emails are signed with the first key and accepted with all of
+them. Once the old key is gone, links in earlier emails stop working: keep it
+until those events are over.
+
+The command names what cannot be read: enter that password or URL again, or rotate that
+webhook secret. Until
+then, keep the old key.
+
+The command does not name sign-in data that no key opens: it belongs to one
+session, and nobody can enter it again.
+
+Stored credentials name the format they were encrypted in
+(`apps/server/src/core/envelope.ts`). When a release changes the algorithm,
+its notes say so; the same command then moves the stored credentials to it.
 
 ## Core
 
@@ -125,7 +154,7 @@ administrator saves the settings page, the stored settings win.
 | -------------------------- | ---------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `SETUP_TOKEN`              | unset            | web     | yes             | Legacy setup only. Never enables first-run setup on a new installation.                                                                                                                                                                                                                                                  |
 | `AUTH_SECRET`              | none             | all     | yes (required)  | At least 32 characters. Signs sessions, cookies and links, and encrypts two-factor secrets. See [above](#generating-auth_secret-and-encryption_key).                                                                                                                                                                     |
-| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded. Encrypts SMTP and IMAP passwords, the system email's SMTP URL, webhook URLs and signing secrets, and native IAM logout hints (AES-256-GCM).                                                                                                                                                    |
+| `ENCRYPTION_KEY`           | none             | all     | yes (required)  | 32 bytes, base64-encoded; several separated by commas while [changing it](#changing-encryption_key). Encrypts SMTP and IMAP passwords, the system email's SMTP URL, webhook URLs and signing secrets, and native IAM logout hints (AES-256-GCM).                                                                         |
 | `TRUST_PROXY`              | `false`          | web     | yes, `true`     | How many reverse proxies in front of the CRM add to `X-Forwarded-For`: `true` (one), a number, or `false`. The CRM takes the client address from that many entries from the right of the header, the part your proxies wrote. Without it, all visitors appear with the proxy's address and share one rate-limit counter. |
 | `AUDIT_LOG_RETENTION_DAYS` | unset (keep all) | worker  | yes             | Delete audit log entries older than this many days (1–36500), every night at 03:41 UTC. See [Administration](administration.md#audit-log-retention).                                                                                                                                                                     |
 

@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { config } from "../config";
 import { sha256 } from "../core/crypto";
+import { SIGNING_ALGORITHMS } from "../core/signing";
 import { getDb } from "../db/client";
 import { iamLogoutReceipts, sessions, staffLinks, staffPolicies, users } from "../db/schema";
 import { markSignedOut, zitadelId } from "./native";
@@ -39,7 +40,7 @@ async function verified(token: string) {
   const uri = (await provider()).serverMetadata().jwks_uri!;
   if (keys?.uri !== uri) keys = { uri, set: createRemoteJWKSet(new URL(uri), { timeoutDuration: 4000 }) };
   const { payload, protectedHeader } = await jwtVerify(token, keys.set, {
-    algorithms: ["RS256"],
+    algorithms: SIGNING_ALGORITHMS,
     issuer: OIDC_ISSUER,
     audience: OIDC_CLIENT_ID,
     // jose adds clock tolerance to the age limit. Keep the bundled five-minute ceiling.
