@@ -498,6 +498,7 @@ docker compose run --rm -T migrate cli settings list
 | `cli tokens create inbound-secret --account <id>`    | A new secret for the [inbound webhooks](email.md#inbound-webhook) of an email account; the old one stops working                                                                                 |
 | `cli tokens create webhook-secret --webhook <id>`    | A new [signing secret](webhooks.md#rotating-the-secret) of a webhook; the old one stops working                                                                                                  |
 | `cli tokens list [--json]`, `cli tokens revoke <id>` | The API keys; revoke one                                                                                                                                                                         |
+| `cli rotate-secrets`                                 | Encrypts stored credentials again after [changing `ENCRYPTION_KEY`](configuration.md#changing-encryption_key)                                                                                    |
 | `cli help`                                           | The commands and setting names                                                                                                                                                                   |
 
 Some commands print a secret once: `cli tokens create …` (alone on stdout, so

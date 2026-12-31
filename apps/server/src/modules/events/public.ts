@@ -3,6 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { revision } from "@crm/shared/api/events";
 import { config } from "../../config";
+import { eventLinkKeys } from "../../core/crypto";
 import { moduleEnabled } from "../../core/modules";
 import { getPool } from "../../db/client";
 import type { AppEnv } from "../../http/env";
@@ -44,16 +45,11 @@ router.use(
 
 router.post("/public/:id", async (c) => {
   const { token } = z.strictObject({ token: tokenSchema.optional() }).parse(await body(c));
-  return c.json(await guestPage(z.uuid().parse(c.req.param("id")), token, config().ENCRYPTION_KEY));
+  return c.json(await guestPage(z.uuid().parse(c.req.param("id")), token, eventLinkKeys()));
 });
 
 router.post("/register/:id", rateLimit("public:event-registration", 30, 60), async (c) => {
-  const result = await register(
-    getPool(),
-    z.uuid().parse(c.req.param("id")),
-    await body(c),
-    config().ENCRYPTION_KEY,
-  );
+  const result = await register(getPool(), z.uuid().parse(c.req.param("id")), await body(c), eventLinkKeys());
   return c.json({ ok: true, ...result }, 202);
 });
 
@@ -63,7 +59,7 @@ router.post("/confirm", async (c) => {
     getPool(),
     guestId(data.token),
     data.token,
-    config().ENCRYPTION_KEY,
+    eventLinkKeys(),
     data.revision,
   );
   return c.json({ state });
@@ -71,7 +67,7 @@ router.post("/confirm", async (c) => {
 
 router.post("/cancel", async (c) => {
   const { token } = z.strictObject({ token: tokenSchema }).parse(await body(c));
-  await changeParticipant(getPool(), guestId(token), "cancel", { token, key: config().ENCRYPTION_KEY });
+  await changeParticipant(getPool(), guestId(token), "cancel", { token, keys: eventLinkKeys() });
   return c.json({ ok: true });
 });
 

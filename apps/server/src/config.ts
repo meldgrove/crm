@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LOCALES } from "@crm/shared/locales";
+import { parseKeys } from "./core/envelope";
 
 /**
  * Application settings from the environment. Read them only through
@@ -60,7 +61,7 @@ const schema = z
     DATABASE_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(200), 10),
     /** Signs sessions, tokens and links. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
-    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook URLs and secrets). 32 bytes, base64. */
+    /** Encrypts stored credentials (SMTP/IMAP passwords, webhook URLs and secrets). 32 bytes, base64; several separated by commas: the first encrypts, all decrypt. */
     ENCRYPTION_KEY: z.string().min(1),
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
     DEFAULT_LOCALE: withDefault(z.enum(LOCALES), "en"),
@@ -147,8 +148,9 @@ const schema = z
     if (value.NODE_ENV === "production" && value.AUTH_SECRET === EXAMPLE_SECRET) {
       ctx.addIssue({ code: "custom", path: ["AUTH_SECRET"], message: "Replace the example value" });
     }
-    const key = Buffer.from(value.ENCRYPTION_KEY, "base64");
-    if (key.length !== 32) {
+    try {
+      parseKeys(value.ENCRYPTION_KEY);
+    } catch {
       ctx.addIssue({ code: "custom", path: ["ENCRYPTION_KEY"], message: "Must be 32 bytes, base64-encoded" });
     }
     if (value.IAM_BUNDLED) {

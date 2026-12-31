@@ -3,7 +3,8 @@ import { beforeEach, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { contactEventsSchema, detailsSchema } from "@crm/shared/api/events";
 import type { Role } from "@crm/shared/roles";
-import { config } from "../../config";
+import { config, resetConfigForTests } from "../../config";
+import { eventLinkKeys } from "../../core/crypto";
 import { changeModule } from "../../core/modules";
 import { getDb, getPool } from "../../db/client";
 import { contacts, eventDeliveries, eventParticipants } from "../../db/schema";
@@ -83,7 +84,7 @@ async function participant(email: string) {
     "select * from event_participants where email=$1",
     [email],
   );
-  return { ...row!, token: linkToken(row!, config().ENCRYPTION_KEY) };
+  return { ...row!, token: linkToken(row!, eventLinkKeys()) };
 }
 
 it("limits staff access to active organisers and respects the module switch", async () => {
@@ -110,6 +111,27 @@ it("limits staff access to active organisers and respects the module switch", as
   expect((await request("GET", path, { cookie })).status).toBe(200);
   expect((await post(path + "/delete", { revision: 1 }, cookie)).status).toBe(200);
   expect((await request("GET", path, { cookie })).status).toBe(404);
+});
+
+it("accepts the links of earlier emails after ENCRYPTION_KEY changes, until the old key goes", async () => {
+  const { cookie } = await login();
+  const { registration, page } = await publish(cookie);
+  await post(registration, { name: "Guest", email: "guest@example.org", answers });
+  const { token } = await participant("guest@example.org");
+  const old = process.env.ENCRYPTION_KEY!;
+  const next = Buffer.alloc(32, 8).toString("base64");
+  try {
+    process.env.ENCRYPTION_KEY = `${next},${old}`;
+    resetConfigForTests();
+    expect((await post(page, { token })).status).toBe(200);
+    expect((await participant("guest@example.org")).token).not.toBe(token);
+    process.env.ENCRYPTION_KEY = next;
+    resetConfigForTests();
+    expect((await post(page, { token })).status).toBe(404);
+  } finally {
+    process.env.ENCRYPTION_KEY = old;
+    resetConfigForTests();
+  }
 });
 
 it("verifies public guests before linking contacts and allocating seats, then promotes in order", async () => {

@@ -17,7 +17,7 @@ const subjects: Record<QueuedMessage["kind"], string> = {
 };
 const times = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
-export function message(row: QueuedMessage, origin: string, key: string, from: string): OutgoingMessage {
+export function message(row: QueuedMessage, origin: string, keys: string[], from: string): OutgoingMessage {
   const cancelled = row.kind === "cancelled";
   const registered = !cancelled && row.state === "registered";
   const calendar = cancelled
@@ -41,7 +41,7 @@ export function message(row: QueuedMessage, origin: string, key: string, from: s
     if (row.state === "waitlisted")
       lines.push("You are on the waiting list. Manage or cancel your request here.");
     if (registered) lines.push("Your place is confirmed. Manage or cancel your registration here.");
-    lines.push(origin + "/e/" + row.event_id + "#" + linkToken(row, key));
+    lines.push(origin + "/e/" + row.event_id + "#" + linkToken(row, keys));
   }
   const unsubscribe = row.state === "invited" && !cancelled ? unsubscribeLink({ email: row.email }) : null;
   if (unsubscribe) lines.push("", "Unsubscribe from invitations and mailings", unsubscribe.url);

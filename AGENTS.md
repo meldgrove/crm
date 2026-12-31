@@ -100,6 +100,9 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   before it can read its database; document new variables in
   `docs/configuration.md`. Credentials of outside services live in the
   database, encrypted.
+  Name a new encrypted column in `cli/rotate-secrets.ts`. Keep
+  `core/envelope.ts`, `core/rotate-secrets.ts` and
+  `core/envelope-vectors.json` the same as in the other Meldgrove apps.
 - **Operator command** (`src/cli/`): everything an administrator sets on a
   settings page can also be set with `cli settings` or `cli tokens`, with the
   same services. Such a service takes an `AdminContext` and calls

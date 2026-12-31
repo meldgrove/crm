@@ -6,6 +6,7 @@ import { UsageError, type CliIo } from "./io";
 import { modules } from "./modules";
 import { organization } from "./organization";
 import { recordBackup } from "../modules/status/monitor";
+import { rotateSecretsCommand } from "./rotate-secrets";
 import { settingsCommand, type Setting } from "./settings";
 import { systemEmail } from "./system-email";
 import { tokensCommand } from "./tokens";
@@ -64,6 +65,8 @@ Tokens (alone on stdout, shown once):
   cli tokens list [--json]                         the API keys
   cli tokens revoke <id>                           revoke an API key
 
+  cli rotate-secrets                               encrypt stored credentials again with the first ENCRYPTION_KEY
+
   cli help                                         this text
 
 Setting names:
@@ -119,6 +122,8 @@ export async function runCli(args: string[], io: CliIo): Promise<number> {
         if (rest.length) throw new UsageError("backup-completed takes no arguments.");
         await recordBackup();
         return 0;
+      case "rotate-secrets":
+        return await rotateSecretsCommand(rest, io);
       case "settings":
         return await settingsCommand(rest, io, SETTINGS);
       case "transfer-events":

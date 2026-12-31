@@ -1,4 +1,4 @@
-import { and, eq, notLike, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../../db/client";
 import { webhookDeliveries, webhookSubscriptions } from "../../db/schema";
 import { decryptSecret, encryptSecret } from "../../core/crypto";
@@ -8,13 +8,14 @@ import { logger } from "../../logger";
  * A webhook's URL is a secret (its path often holds a token): the column `url`
  * holds it encrypted, and only its server is shown. Up to 0.2.3 the column
  * held the URL itself. 0.2.3 refuses an encrypted one ("must start with
- * https://"), so it sends nothing anywhere after a rollback.
+ * https://"), so it sends nothing anywhere after a rollback. Whatever is not
+ * a URL is an encrypted one, in any format.
  */
-const SEALED = "v1:";
+const PLAIN = "^https?:";
 
 /** The URL of a stored one, or null when it was encrypted with another ENCRYPTION_KEY. */
 export function readUrl(stored: string): string | null {
-  if (!stored.startsWith(SEALED)) return stored;
+  if (new RegExp(PLAIN, "i").test(stored)) return stored;
   try {
     return decryptSecret(stored);
   } catch {
@@ -68,7 +69,7 @@ export async function sealWebhookUrls(db: Db): Promise<void> {
     const rows = await tx
       .select({ id: webhookSubscriptions.id, url: webhookSubscriptions.url })
       .from(webhookSubscriptions)
-      .where(notLike(webhookSubscriptions.url, `${SEALED}%`))
+      .where(sql`${webhookSubscriptions.url} ~* ${PLAIN}`)
       .for("update");
     for (const { id, url } of rows) {
       await tx
