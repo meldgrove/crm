@@ -99,7 +99,7 @@ be one transaction.
 7. **`/mcp`**, the MCP endpoint.
 8. **`/public/*`**, the public site.
 9. Everything else: the built web app (`index.html` for app routes, hashed
-   assets under `/assets/`).
+   assets under `/assets/`, sent in the compressed form the build wrote).
 
 A route is thin: it validates input with a shared schema, builds the
 service context with `ctx(c)` (which answers 401 without a principal), calls
