@@ -1,6 +1,4 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { DashboardStage } from "@crm/shared/api/dashboard";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@meldgrove/ui/chart";
 import {
   Table,
   TableBody,
@@ -12,7 +10,14 @@ import {
 } from "@meldgrove/ui/table";
 import { useFormatter } from "@/hooks/use-me";
 import { useT } from "@/i18n";
+import { lazyPart } from "@/components/lazy-part";
 import { homeMessages } from "./messages";
+
+/** With the chart library, so in a file of its own; the table doesn't wait for it. */
+const PipelineBars = lazyPart(() => import("./pipeline-bars"), "PipelineBars", {
+  loading: <div className="h-56" />,
+  optional: true,
+});
 
 /**
  * Deals per stage as a bar chart, with the same numbers (and values) in a
@@ -22,21 +27,10 @@ import { homeMessages } from "./messages";
 export function PipelineChart({ stages }: { stages: DashboardStage[] }) {
   const t = useT(homeMessages);
   const format = useFormatter();
-  const config = { count: { label: t("deals"), color: "var(--chart-1)" } } satisfies ChartConfig;
-  const data = stages.map((stage) => ({ name: stage.name, count: stage.count }));
   return (
     <div className="flex flex-col gap-4">
       <div aria-hidden="true">
-        <ChartContainer config={config} className="aspect-auto h-56 w-full">
-          {/* No keyboard layer: hidden content must not take focus; the table is the alternative. */}
-          <BarChart data={data} margin={{ left: -16, right: 8 }} accessibilityLayer={false}>
-            <CartesianGrid vertical={false} />
-            <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} tickMargin={8} />
-            <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
-            <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-            <Bar dataKey="count" fill="var(--color-count)" radius={4} />
-          </BarChart>
-        </ChartContainer>
+        <PipelineBars stages={stages} />
       </div>
       <Table>
         <TableCaption className="sr-only">{t("pipelineChart")}</TableCaption>

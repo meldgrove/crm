@@ -1,6 +1,5 @@
 import { useModuleEnabled } from "@/lib/modules";
 import { useEffect, useState, type FormEvent } from "react";
-import { createRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -33,7 +32,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { CUSTOM_FIELD_ENTITIES, type CustomFieldEntity } from "@crm/shared/entities";
 import type { CustomFieldDefinition } from "@crm/shared/custom-fields";
 import type { FieldPermission, PropertyGroup } from "@crm/shared/api/metadata";
@@ -57,7 +55,7 @@ import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
 import { cn } from "@meldgrove/ui/utils";
-import { appRoute } from "@/routes/app";
+import { propertiesRoute } from "./routes";
 import {
   customFieldsQuery,
   fieldPermissionsQuery,
@@ -605,7 +603,7 @@ function EntityProperties({ entityType }: { entityType: CustomFieldEntity }) {
   );
 }
 
-function PropertiesPage() {
+export function PropertiesPage() {
   const t = useT(propertyMessages);
   const isAdmin = useHasRole("admin");
   const deals = useModuleEnabled("deals");
@@ -645,10 +643,3 @@ function PropertiesPage() {
     </Page>
   );
 }
-
-export const propertiesRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/admin/properties",
-  validateSearch: z.object({ type: z.enum(CUSTOM_FIELD_ENTITIES).optional().catch(undefined) }),
-  component: PropertiesPage,
-});

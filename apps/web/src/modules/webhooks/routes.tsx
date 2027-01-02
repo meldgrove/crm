@@ -2,15 +2,14 @@ import { requireSuperadminPage } from "@/modules/admin/guard";
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { WEBHOOK_DELIVERY_STATUSES } from "@crm/shared/api/webhooks";
+import { lazyPage } from "@/lib/lazy-page";
 import { appRoute } from "@/routes/app";
-import { WebhooksPage } from "./webhooks-page";
-import { WebhookDetailPage } from "./webhook-detail-page";
 
 const webhooksRoute = createRoute({
   beforeLoad: requireSuperadminPage,
   getParentRoute: () => appRoute,
   path: "/admin/webhooks",
-  component: WebhooksPage,
+  component: lazyPage(() => import("./webhooks-page"), "WebhooksPage"),
 });
 
 const detailSearchSchema = z.object({
@@ -25,7 +24,7 @@ export const webhookDetailRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/webhooks/$id",
   validateSearch: (search) => detailSearchSchema.parse(search),
-  component: WebhookDetailPage,
+  component: lazyPage(() => import("./webhook-detail-page"), "WebhookDetailPage"),
 });
 
 /** Routes of the webhooks module (children of the signed-in app route). */

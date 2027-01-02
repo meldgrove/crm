@@ -3,7 +3,7 @@ import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Mailing } from "@crm/shared/api/mailings";
 import { renderWithApp, stubApi } from "@/components/records/test-utils";
-import { MailingPage } from "./routes";
+import { MailingPage } from "./mailing-page";
 
 const ID = "00000000-0000-4000-8000-0000000000e1";
 

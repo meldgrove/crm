@@ -23,7 +23,7 @@ const sections: RelatedSection[] = [];
 /**
  * Adds a section to record detail pages, e.g. a contact's deals. Call it at module load (in the module's routes file):
  *
- *   registerRelatedSection({ id: "deals.contact", entityTypes: ["contact"], component: ContactDeals });
+ *   registerRelatedSection({ id: "deals.contact", entityTypes: ["contact"], component: lazyPart(() => import("./contact-deals"), "ContactDeals") });
  */
 export function registerRelatedSection(section: RelatedSection) {
   const index = sections.findIndex((existing) => existing.id === section.id);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronLeft,
   Copy,
@@ -12,7 +12,6 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
 import type { Form } from "@crm/shared/api/forms";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Button } from "@meldgrove/ui/button";
@@ -33,7 +32,7 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { errorMessage } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { formRoute, type FORM_TABS } from "./routes";
 import { useDeleteForm, useForm, useFormAction } from "./api";
 import { messages } from "./messages";
 import { BuildTab } from "./components/build-tab";
@@ -42,8 +41,7 @@ import { SettingsTab } from "./components/settings-tab";
 import { ShareTab } from "./components/share-tab";
 import { SubmissionsTab } from "./components/submissions-tab";
 
-const TABS = ["build", "settings", "submissions", "share"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = (typeof FORM_TABS)[number];
 
 function FormHeader({ form, canWrite }: { form: Form; canWrite: boolean }) {
   const t = useT(messages);
@@ -196,7 +194,7 @@ function FormHeader({ form, canWrite }: { form: Form; canWrite: boolean }) {
   );
 }
 
-function FormPage() {
+export function FormPage() {
   const t = useT(messages);
   const format = useFormatter();
   const { id } = formRoute.useParams();
@@ -268,14 +266,3 @@ function FormPage() {
     </Page>
   );
 }
-
-export const formRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/forms/$id",
-  validateSearch: z.object({
-    tab: z.enum(TABS).optional().catch(undefined),
-    /** The submission shown in the side sheet. */
-    submission: z.uuid().optional().catch(undefined),
-  }),
-  component: FormPage,
-});

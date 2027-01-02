@@ -27,9 +27,7 @@ import { ContentStep, contentErrors, type ContentDraft, type FieldErrors } from 
 import { ReviewStep } from "./components/review-step";
 import { MailingStatusBadge } from "./components/status-badge";
 import { mailingMessages } from "./messages";
-
-export const MAILING_STEPS = ["content", "audience", "review"] as const;
-export type MailingStep = (typeof MAILING_STEPS)[number];
+import { MAILING_STEPS, type MailingStep } from "./steps";
 
 function contentFrom(mailing: Mailing | undefined): ContentDraft {
   return {

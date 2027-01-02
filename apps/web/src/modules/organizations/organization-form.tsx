@@ -1,7 +1,6 @@
 import { type ReactNode } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
 import type { Organization } from "@crm/shared/api/organizations";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { levelAtLeast } from "@crm/shared/roles";
@@ -23,7 +22,7 @@ import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { newOrganizationRoute, editOrganizationRoute } from "./routes";
 import { organizationQuery } from "./api";
 import { organizationMessages } from "./messages";
 import { SimilarOrganizations } from "./similar-organizations";
@@ -318,7 +317,7 @@ function NotAllowed({ back }: { back: string }) {
   );
 }
 
-function NewOrganizationPage() {
+export function NewOrganizationPage() {
   const t = useT(organizationMessages);
   const isMember = useHasRole("member");
   const { parent: parentId } = newOrganizationRoute.useSearch();
@@ -335,7 +334,7 @@ function NewOrganizationPage() {
   );
 }
 
-function EditOrganizationPage() {
+export function EditOrganizationPage() {
   const t = useT(organizationMessages);
   const isMember = useHasRole("member");
   const { id } = editOrganizationRoute.useParams();
@@ -356,16 +355,3 @@ function EditOrganizationPage() {
     </Page>
   );
 }
-
-export const newOrganizationRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/organizations/new",
-  validateSearch: z.object({ parent: z.uuid().optional().catch(undefined) }),
-  component: NewOrganizationPage,
-});
-
-export const editOrganizationRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/organizations/$id/edit",
-  component: EditOrganizationPage,
-});

@@ -36,7 +36,8 @@ import {
   useUpdateTeam,
 } from "../api";
 import { useMe } from "@/hooks/use-me";
-import { roleMessages, teamsMessages, usersMessages } from "../messages";
+import { teamsMessages, usersMessages } from "../messages";
+import { roleMessages } from "../role-messages";
 import { TeamDot } from "../components/team-dot";
 import { TeamForm } from "../components/team-form";
 import { PersonPicker } from "../components/person-picker";

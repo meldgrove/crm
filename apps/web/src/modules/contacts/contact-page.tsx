@@ -1,9 +1,8 @@
 import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
 import { ContactPrivacy } from "./privacy";
-import { createRoute, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { z } from "zod";
 import type { Contact } from "@crm/shared/api/contacts";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
@@ -28,13 +27,12 @@ import { RecordHistory } from "@/modules/admin/components/record-history";
 import { useComposeEmail } from "@/modules/emails/compose";
 import { ContactSegments } from "@/modules/segments/contact-segments";
 import { Mail } from "lucide-react";
-import { appRoute } from "@/routes/app";
+import { contactRoute, type CONTACT_TABS } from "./routes";
 import { contactKeys, contactQuery, DETAIL_FIELDS } from "./api";
 import { ContactOrganizations } from "./contact-organizations";
 import { contactMessages } from "./messages";
 
-const TABS = ["overview", "timeline", "history"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = (typeof CONTACT_TABS)[number];
 
 function initials(name: string) {
   return name
@@ -51,7 +49,7 @@ export function EmailStatusBadge({ status }: { status: Contact["emailStatus"] })
   return <Badge variant={variant}>{t(`status_${status}`)}</Badge>;
 }
 
-function ContactPage() {
+export function ContactPage() {
   const t = useT(contactMessages);
   const { id } = contactRoute.useParams();
   const { tab = "overview" } = contactRoute.useSearch();
@@ -62,7 +60,8 @@ function ContactPage() {
   const canReadHistory = useHasRole("superadmin");
   const contact = useQuery(contactQuery(id));
   const catalog = useFieldCatalog("contact");
-  const compose = useComposeEmail();
+  const canEmail = isMember && Boolean(contact.data?.email) && !contact.data?.deletedAt;
+  const compose = useComposeEmail({ available: canEmail });
 
   if (contact.isPending) {
     return (
@@ -110,8 +109,6 @@ function ContactPage() {
     });
     await navigate({ to: "/contacts", ignoreBlocker: true });
   };
-
-  const canEmail = Boolean(record.email) && !record.deletedAt && isMember;
 
   return (
     <>
@@ -252,10 +249,3 @@ function ContactPage() {
     </>
   );
 }
-
-export const contactRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/contacts/$id",
-  validateSearch: z.object({ tab: z.enum(TABS).optional().catch(undefined) }),
-  component: ContactPage,
-});

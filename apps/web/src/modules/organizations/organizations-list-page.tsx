@@ -1,16 +1,16 @@
 import { QualityLink } from "./quality";
 import { useCallback } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Button } from "@meldgrove/ui/button";
 import { RecordListPage } from "@/components/records/record-list-page";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { parseListSearch, type ListSearch } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { type ListSearch } from "@/lib/records";
+import { organizationsRoute } from "./routes";
 import { organizationMessages } from "./messages";
 
-function OrganizationsListPage() {
+export function OrganizationsListPage() {
   const t = useT(organizationMessages);
   const search = organizationsRoute.useSearch();
   const navigate = organizationsRoute.useNavigate();
@@ -43,10 +43,3 @@ function OrganizationsListPage() {
     />
   );
 }
-
-export const organizationsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/organizations",
-  validateSearch: parseListSearch,
-  component: OrganizationsListPage,
-});

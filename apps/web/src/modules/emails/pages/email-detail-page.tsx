@@ -17,7 +17,7 @@ import { useEmail } from "../api";
 import { messages } from "../messages";
 import { EmailFrame } from "../components/email-frame";
 import { EmailStatusBadge, formatAddress } from "../components/labels";
-import { useComposeEmail } from "../components/compose-email-dialog";
+import { useComposeEmail } from "../compose";
 
 function AddressLine(props: { label: string; addresses: { email: string; name?: string | null }[] }) {
   if (props.addresses.length === 0) return null;
@@ -76,8 +76,8 @@ function ThreadList(props: { thread: EmailSummary[]; currentId: string }) {
 function EmailView({ email, onShowImages }: { email: EmailDetail; onShowImages: () => void }) {
   const t = useT(messages);
   const format = useFormatter();
-  const canSend = useHasRole("member");
-  const compose = useComposeEmail();
+  const canReply = useHasRole("member") && email.direction === "inbound";
+  const compose = useComposeEmail({ available: canReply });
   const reply = () =>
     compose.open({
       to: [{ email: email.from.email, name: email.from.name }],
@@ -92,7 +92,7 @@ function EmailView({ email, onShowImages }: { email: EmailDetail; onShowImages: 
       <PageHeader
         title={email.subject || t("noSubject")}
         actions={
-          canSend && email.direction === "inbound" ? (
+          canReply ? (
             <Button onClick={reply}>
               <Reply />
               {t("reply")}

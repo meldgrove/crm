@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, GitMerge } from "lucide-react";
 import type { DuplicateCandidate } from "@crm/shared/api/contacts";
@@ -10,7 +10,6 @@ import { Page, PageHeader } from "@meldgrove/ui/page";
 import { EmptyState, ErrorState, LoadingState } from "@meldgrove/ui/states";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { appRoute } from "@/routes/app";
 import { duplicatesQuery } from "./api";
 import { MergeDialog } from "./merge-dialog";
 import { contactMessages } from "./messages";
@@ -26,7 +25,7 @@ function Person({ person }: { person: DuplicateCandidate["contact"] }) {
   );
 }
 
-function DuplicatesPage() {
+export function DuplicatesPage() {
   const t = useT(contactMessages);
   const isMember = useHasRole("member");
   const duplicates = useQuery(duplicatesQuery);
@@ -79,9 +78,3 @@ function DuplicatesPage() {
     </Page>
   );
 }
-
-export const duplicatesRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/contacts/duplicates",
-  component: DuplicatesPage,
-});

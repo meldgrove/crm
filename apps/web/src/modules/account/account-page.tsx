@@ -17,9 +17,7 @@ import { TwoFactorSection } from "./components/two-factor-section";
 import { PasskeysSection } from "./components/passkeys-section";
 import { HubConnectionsCard } from "./components/hub";
 import { SessionsSection } from "./components/sessions-section";
-
-export const ACCOUNT_TABS = ["profile", "preferences", "security"] as const;
-export type AccountTab = (typeof ACCOUNT_TABS)[number];
+import type { AccountTab } from "./tabs";
 
 function Section(props: { title: string; description?: string; children: ReactNode }) {
   return (

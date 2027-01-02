@@ -17,7 +17,7 @@ import { LocaleContext, useT } from "@/i18n";
 import { breadcrumbsFor, NAVIGATION, navMessages, recordOf, type NavKey } from "@/app/navigation";
 import { useRecordName } from "@/app/record-names";
 import { recordMessages } from "@/components/records/messages";
-import { roleMessages } from "@/modules/admin/messages";
+import { roleMessages } from "@/modules/admin/role-messages";
 import { useSavedTheme } from "@/modules/account/api";
 import { accountMessages } from "@/modules/account/messages";
 import { TwoFactorRequirement } from "@/modules/account/two-factor-requirement";

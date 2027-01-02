@@ -14,7 +14,8 @@ import { useFormatter, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { SetupGuide } from "../components/setup-guide";
 import { useOnboarding, useUsers } from "../api";
-import { roleMessages, usersMessages } from "../messages";
+import { usersMessages } from "../messages";
+import { roleMessages } from "../role-messages";
 import { InviteDialog } from "../components/invite-dialog";
 import { UserSheet } from "../components/user-sheet";
 

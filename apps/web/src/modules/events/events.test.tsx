@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithApp, stubApi, testMe } from "@/components/records/test-utils";
 import { LocaleContext, translate } from "@/i18n";
 import { draft, type Details } from "@crm/shared/api/events";
-import { ContactRegistrations } from "./routes";
+import { ContactRegistrations } from "./contact-registrations";
 import { Register } from "./guest";
 import { EventEditor } from "./editor";
 import { EventDetails } from "./details";
