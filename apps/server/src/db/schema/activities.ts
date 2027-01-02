@@ -1,5 +1,6 @@
 import { integer, primaryKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { newestFirst } from "./columns";
 
 export const ACTIVITY_TYPES = [
   "note",
@@ -40,12 +41,12 @@ export const activities = pgTable(
   },
   (table) => [
     index("idx_activities_entity")
-      .on(table.entityType, table.entityId, table.occurredAt.desc())
+      .on(table.entityType, table.entityId, newestFirst(table.occurredAt))
       .where(sql`${table.deletedAt} is null`),
     index("idx_activities_related").on(table.relatedType, table.relatedId),
     // The latest entries across records (the start page's recent activity).
     index("idx_activities_recent")
-      .on(table.occurredAt.desc())
+      .on(newestFirst(table.occurredAt), newestFirst(table.id))
       .where(sql`${table.deletedAt} is null`),
   ],
 );

@@ -49,7 +49,8 @@ import { messages } from "../messages";
 import { EmailFrame } from "../components/email-frame";
 import { RecipientInput, type Recipient } from "../components/recipient-input";
 import { useUrlSearchText } from "../components/url-search";
-import { useComposeEmail, useMergeFieldOptions } from "../components/compose-email-dialog";
+import { useComposeEmail } from "../compose";
+import { useMergeFieldOptions } from "../merge-field-options";
 
 export type TemplatesSearch = { q?: string; category?: string; page?: number };
 
@@ -381,7 +382,7 @@ export function TemplatesPage({ search }: { search: TemplatesSearch }) {
     });
   });
   const canCreate = useHasRole("member");
-  const compose = useComposeEmail();
+  const compose = useComposeEmail({ available: canCreate });
   const page = search.page ?? 1;
   const templates = useTemplates({ q: search.q, category: search.category, page, pageSize: PAGE_SIZE });
   const categories = useTemplateCategories();

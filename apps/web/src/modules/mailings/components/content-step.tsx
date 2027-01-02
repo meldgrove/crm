@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@meldgrove/ui/switch";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
-import { useMergeFieldOptions } from "@/modules/emails/compose";
+import { useMergeFieldOptions } from "@/modules/emails/merge-field-options";
 import { useSenderAccounts, useTemplates } from "@/modules/emails/api";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";

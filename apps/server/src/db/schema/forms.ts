@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { users } from "./auth";
 import { teams } from "./identity";
 import { contacts } from "./contacts";
-import { timestamps } from "./columns";
+import { timestamps, newestFirst } from "./columns";
 
 export const FORM_FIELD_TYPES = [
   "short_text",
@@ -83,5 +83,5 @@ export const formSubmissions = pgTable(
     locale: text("locale").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_form_submissions_form").on(table.formId, table.createdAt.desc())],
+  (table) => [index("idx_form_submissions_form").on(table.formId, newestFirst(table.createdAt))],
 );

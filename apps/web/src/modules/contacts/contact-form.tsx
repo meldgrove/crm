@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Contact } from "@crm/shared/api/contacts";
 import type { FieldDescriptor } from "@crm/shared/api/records";
@@ -28,7 +28,7 @@ import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { editContactRoute } from "./routes";
 import { contactQuery } from "./api";
 import { contactMessages } from "./messages";
 
@@ -347,7 +347,7 @@ function NotAllowed({ back }: { back: string }) {
   );
 }
 
-function NewContactPage() {
+export function NewContactPage() {
   const t = useT(contactMessages);
   const isMember = useHasRole("member");
   if (!isMember) return <NotAllowed back="/contacts" />;
@@ -359,7 +359,7 @@ function NewContactPage() {
   );
 }
 
-function EditContactPage() {
+export function EditContactPage() {
   const t = useT(contactMessages);
   const isMember = useHasRole("member");
   const { id } = editContactRoute.useParams();
@@ -380,15 +380,3 @@ function EditContactPage() {
     </Page>
   );
 }
-
-export const newContactRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/contacts/new",
-  component: NewContactPage,
-});
-
-export const editContactRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/contacts/$id/edit",
-  component: EditContactPage,
-});

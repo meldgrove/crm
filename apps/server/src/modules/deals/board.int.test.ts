@@ -28,7 +28,7 @@ async function create(
 ) {
   const response = await request("POST", "/api/v1/deals", {
     cookie,
-    body: { title, pipelineId: pipeline.id, stageId: pipeline.stage("Research"), ...extra },
+    body: { title, pipelineId: pipeline.id, stageId: extra.stageId ?? pipeline.stage("Research"), ...extra },
   });
   expect(response.status, JSON.stringify(response.body)).toBe(200);
   return response.body as { id: string; version: number };
@@ -252,5 +252,57 @@ describe("deal board", () => {
         })
       ).status,
     ).toBe(404);
+  });
+
+  it("shows a pipeline with a single stage, and takes a long filter with many stages", async () => {
+    const { cookie } = await session();
+    const single = await pipelineFixture("Single", [{ name: "Only" }]);
+    await create(cookie, single, "First", { stageId: single.stage("Only") });
+    await create(cookie, single, "Second", { stageId: single.stage("Only") });
+    const { columns } = await board(cookie, single);
+    expect(columns.map((entry) => entry.deals.map((card) => card.title))).toEqual([["Second", "First"]]);
+
+    const many = await pipelineFixture(
+      "Many",
+      Array.from({ length: 50 }, (_, i) => ({ name: `Stage ${i}` })),
+    );
+    await create(cookie, many, "Found", { stageId: many.stage("Stage 7") });
+    const values = Array.from({ length: 440 }, () => "user");
+    const rule = { field: "createdBy", operator: "in", value: values };
+    const filter = { connector: "and", groups: [{ connector: "and", rules: [rule, rule, rule] }] };
+    const filtered = await board(cookie, many, `&filter=${encodeURIComponent(JSON.stringify(filter))}`);
+    expect(column(filtered.columns, "Stage 7").deals.map((card) => card.title)).toEqual(["Found"]);
+  });
+
+  it("gives every stage its first page in its own order", async () => {
+    const pipeline = await pipelineFixture();
+    const { user, cookie } = await session();
+    const row = (stage: string, i: number) => ({
+      title: `${stage} ${String(i).padStart(3, "0")}`,
+      pipelineId: pipeline.id,
+      stageId: pipeline.stage(stage),
+      ownerId: user.id,
+      currency: "EUR",
+      // Positions and dates run against each other, so a mixed-up order shows.
+      position: i,
+      stageChangedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+    });
+    const size = BOARD_PAGE_SIZE + 5;
+    await getDb()
+      .insert(deals)
+      .values(["Research", "Won"].flatMap((stage) => Array.from({ length: size }, (_, i) => row(stage, i))));
+
+    const { columns } = await board(cookie, pipeline);
+    const titles = (name: string) => column(columns, name).deals.map((card) => card.title);
+    const numbered = (name: string, from: number, step: number) =>
+      Array.from({ length: BOARD_PAGE_SIZE }, (_, i) => row(name, from + i * step).title);
+    expect(titles("Research")).toEqual(numbered("Research", 0, 1));
+    expect(titles("Won")).toEqual(numbered("Won", size - 1, -1));
+    expect(titles("Proposal")).toEqual([]);
+    for (const name of ["Research", "Won"]) {
+      expect(column(columns, name).count).toBe(size);
+      expect(column(columns, name).nextCursor).not.toBeNull();
+    }
+    expect(column(columns, "Lost").nextCursor).toBeNull();
   });
 });

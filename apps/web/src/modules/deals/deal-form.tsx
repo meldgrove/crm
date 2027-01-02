@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
 import type { Deal, Pipeline } from "@crm/shared/api/deals";
 import type { FieldDescriptor } from "@crm/shared/api/records";
 import { levelAtLeast } from "@crm/shared/roles";
@@ -31,7 +30,7 @@ import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { loadFailed, recordUnavailable, customKeyOf, isEmptyValue, sameValue, type Ref } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { newDealRoute, editDealRoute } from "./routes";
 import { dealQuery, pipelinesQuery } from "./api";
 import { dealMessages } from "./messages";
 import { StageDot } from "./stage-badge";
@@ -556,7 +555,7 @@ function NotAllowed({ back }: { back: string }) {
   );
 }
 
-function NewDealPage() {
+export function NewDealPage() {
   const t = useT(dealMessages);
   const isMember = useHasRole("member");
   const prefill = newDealRoute.useSearch();
@@ -580,7 +579,7 @@ function NewDealPage() {
   );
 }
 
-function EditDealPage() {
+export function EditDealPage() {
   const t = useT(dealMessages);
   const isMember = useHasRole("member");
   const { id } = editDealRoute.useParams();
@@ -605,23 +604,3 @@ function EditDealPage() {
     </Page>
   );
 }
-
-const optionalId = z.uuid().optional().catch(undefined);
-
-export const newDealRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/deals/new",
-  validateSearch: z.object({
-    pipelineId: optionalId,
-    stageId: optionalId,
-    organizationId: optionalId,
-    contactId: optionalId,
-  }),
-  component: NewDealPage,
-});
-
-export const editDealRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/deals/$id/edit",
-  component: EditDealPage,
-});

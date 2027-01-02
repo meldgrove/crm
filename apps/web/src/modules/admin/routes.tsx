@@ -3,16 +3,15 @@ import { z } from "zod";
 import { ROLES } from "@crm/shared/roles";
 import { USER_STATUSES } from "@crm/shared/api/users";
 import { AUDIT_CATEGORIES } from "@crm/shared/api/audit";
+import { lazyPage, withPage } from "@/lib/lazy-page";
 import { appRoute } from "@/routes/app";
 import { rootRoute } from "@/routes/root";
 import { requireAdminPage, requireSuperadminPage } from "./guard";
-import { UsersPage } from "./pages/users-page";
-import { TeamsPage } from "./pages/teams-page";
-import { TeamPage } from "./pages/team-page";
-import { SettingsPage } from "./pages/settings-page";
-import { AuditLogPage } from "./pages/audit-log-page";
-import { StatusPage } from "./pages/status-page";
-import { InvitationPage } from "./pages/invitation-page";
+
+const UsersPage = lazyPage(() => import("./pages/users-page"), "UsersPage");
+const TeamPage = lazyPage(() => import("./pages/team-page"), "TeamPage");
+const AuditLogPage = lazyPage(() => import("./pages/audit-log-page"), "AuditLogPage");
+const InvitationPage = lazyPage(() => import("./pages/invitation-page"), "InvitationPage");
 
 const page = z.coerce.number().int().min(1).max(100_000).optional().catch(undefined);
 const day = z
@@ -32,32 +31,32 @@ const usersRoute = createRoute({
     status: z.enum(USER_STATUSES).optional().catch(undefined),
     page,
   }),
-  component: function UsersRoute() {
+  component: withPage(UsersPage, function UsersRoute() {
     return <UsersPage search={usersRoute.useSearch()} />;
-  },
+  }),
 });
 
 const teamsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/teams",
   beforeLoad: requireAdminPage,
-  component: TeamsPage,
+  component: lazyPage(() => import("./pages/teams-page"), "TeamsPage"),
 });
 
 const teamRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/teams/$id",
   beforeLoad: requireAdminPage,
-  component: function TeamRoute() {
+  component: withPage(TeamPage, function TeamRoute() {
     return <TeamPage id={teamRoute.useParams().id} />;
-  },
+  }),
 });
 
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/settings",
   beforeLoad: requireAdminPage,
-  component: SettingsPage,
+  component: lazyPage(() => import("./pages/settings-page"), "SettingsPage"),
 });
 
 const auditLogRoute = createRoute({
@@ -75,24 +74,24 @@ const auditLogRoute = createRoute({
     to: day,
     page,
   }),
-  component: function AuditLogRoute() {
+  component: withPage(AuditLogPage, function AuditLogRoute() {
     return <AuditLogPage search={auditLogRoute.useSearch()} />;
-  },
+  }),
 });
 
 const statusRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/status",
   beforeLoad: requireAdminPage,
-  component: StatusPage,
+  component: lazyPage(() => import("./pages/status-page"), "StatusPage"),
 });
 
 const invitationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invite/$token",
-  component: function InvitationRoute() {
+  component: withPage(InvitationPage, function InvitationRoute() {
     return <InvitationPage token={invitationRoute.useParams().token} />;
-  },
+  }),
 });
 
 /** Routes of the admin module (children of the signed-in app route). */

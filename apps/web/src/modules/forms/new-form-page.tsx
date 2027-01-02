@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { createRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import type { FormContactMode, FormCreate } from "@crm/shared/api/forms";
@@ -26,7 +26,6 @@ import { useMe } from "@/hooks/use-me";
 import { translate, useLocale, useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, errorMessage } from "@/lib/api";
-import { appRoute } from "@/routes/app";
 import { useCreateForm } from "./api";
 import { messages, type FormsT } from "./messages";
 import { newFieldId } from "./lib";
@@ -56,7 +55,7 @@ export function newFormBody(
   return body;
 }
 
-function NewFormPage() {
+export function NewFormPage() {
   const t = useT(messages);
   const tc = useT(common);
   const id = useId();
@@ -197,9 +196,3 @@ function NewFormPage() {
     </Page>
   );
 }
-
-export const newFormRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/forms/new",
-  component: NewFormPage,
-});

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,7 +12,6 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { FORM_STATUSES, type FormStatus, type FormSummary } from "@crm/shared/api/forms";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Button } from "@meldgrove/ui/button";
@@ -35,7 +34,7 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { errorMessage } from "@/lib/api";
-import { appRoute } from "@/routes/app";
+import { formsRoute } from "./routes";
 import { useDeleteForm, useFormAction, useForms } from "./api";
 import { messages } from "./messages";
 import { FormStatusBadge } from "./components/labels";
@@ -130,7 +129,7 @@ function RowActions({ form }: { form: FormSummary }) {
   );
 }
 
-function FormsListPage() {
+export function FormsListPage() {
   const t = useT(messages);
   const tc = useT(common);
   const format = useFormatter();
@@ -294,14 +293,3 @@ function FormsListPage() {
     </Page>
   );
 }
-
-export const formsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/forms",
-  validateSearch: z.object({
-    q: z.string().max(200).optional().catch(undefined),
-    status: z.enum(FORM_STATUSES).optional().catch(undefined),
-    page: z.coerce.number().int().min(1).optional().catch(undefined),
-  }),
-  component: FormsListPage,
-});

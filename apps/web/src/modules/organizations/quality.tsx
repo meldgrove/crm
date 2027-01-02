@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Copy, ListChecks, Mail, Globe } from "lucide-react";
 import type { FilterState } from "@crm/shared/filters";
@@ -13,7 +13,6 @@ import { useFormatter, useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { duplicatesQuery } from "@/modules/contacts/api";
-import { appRoute } from "@/routes/app";
 import { OrganizationMergeDialog } from "./merge-dialog";
 import { organizationMessages } from "./messages";
 
@@ -38,7 +37,7 @@ export function QualityLink() {
   );
 }
 
-function QualityPage() {
+export function QualityPage() {
   const t = useT(organizationMessages);
   const format = useFormatter();
   const member = useHasRole("member");
@@ -150,9 +149,3 @@ function QualityPage() {
     </Page>
   );
 }
-
-export const qualityRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/data-quality",
-  component: QualityPage,
-});

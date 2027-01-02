@@ -1,17 +1,17 @@
 import { QualityLink } from "../organizations/quality";
 import { useCallback } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { Copy, Plus } from "lucide-react";
 import { Button } from "@meldgrove/ui/button";
 import { RecordListPage } from "@/components/records/record-list-page";
 import { useHasRole } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { parseListSearch, type ListSearch } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { type ListSearch } from "@/lib/records";
+import { contactsRoute } from "./routes";
 import { AddToSegmentButton } from "@/modules/segments/add-to-segment";
 import { contactMessages } from "./messages";
 
-function ContactsListPage() {
+export function ContactsListPage() {
   const t = useT(contactMessages);
   const search = contactsRoute.useSearch();
   const navigate = contactsRoute.useNavigate();
@@ -52,10 +52,3 @@ function ContactsListPage() {
     />
   );
 }
-
-export const contactsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/contacts",
-  validateSearch: parseListSearch,
-  component: ContactsListPage,
-});

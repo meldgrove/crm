@@ -1,10 +1,9 @@
 import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
 import { MergePicker } from "./merge-dialog";
-import { createRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
 import type { Organization } from "@crm/shared/api/organizations";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
@@ -26,14 +25,13 @@ import { api, errorMessage } from "@/lib/api";
 import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
-import { appRoute } from "@/routes/app";
+import { organizationRoute, type ORGANIZATION_TABS } from "./routes";
 import { DETAIL_FIELDS, organizationKeys, organizationQuery, websiteDomain, websiteHref } from "./api";
 import { OrganizationContacts } from "./organization-contacts";
 import { OrganizationStructure } from "./organization-structure";
 import { organizationMessages } from "./messages";
 
-const TABS = ["overview", "timeline", "history"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = (typeof ORGANIZATION_TABS)[number];
 
 /** Up to two initials of an organization's name ("Riverside Garden Club" → "RG"). */
 export function organizationInitials(name: string): string {
@@ -71,7 +69,7 @@ function WebsiteButton({ website }: { website: string | null }) {
   );
 }
 
-function OrganizationPage() {
+export function OrganizationPage() {
   const t = useT(organizationMessages);
   const { id } = organizationRoute.useParams();
   const { tab = "overview" } = organizationRoute.useSearch();
@@ -283,10 +281,3 @@ function PartOf({ parent }: { parent: NonNullable<Organization["parent"]> }) {
     </span>
   );
 }
-
-export const organizationRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/organizations/$id",
-  validateSearch: z.object({ tab: z.enum(TABS).optional().catch(undefined) }),
-  component: OrganizationPage,
-});

@@ -1,7 +1,7 @@
 import { ROLES, type Role } from "@crm/shared/roles";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@meldgrove/ui/select";
 import { useT } from "@/i18n";
-import { roleMessages } from "../messages";
+import { roleMessages } from "../role-messages";
 
 /** A role picker with a short explanation of each role. */
 export function RoleSelect(props: {

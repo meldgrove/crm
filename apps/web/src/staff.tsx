@@ -24,6 +24,12 @@ setUnauthorizedHandler(() => {
   }
 });
 
+// Fetch the code of the page to show now, next to the session, not after it.
+const [firstRoutes] = router.getMatchedRoutes(router.latestLocation.pathname);
+for (const route of firstRoutes) {
+  void router.loadRouteChunk(route);
+}
+
 createRoot(document.getElementById("root")!, {
   // Errors that an error screen caught never reach window.onerror. Log them as
   // React does by default, and report them.

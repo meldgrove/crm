@@ -66,9 +66,12 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   writes call `requireAccess(ctx, type, id, level)`, which answers 404 for
   invisible records. Viewers are read-only. API keys need the matching scope
   (`requireScope`); administration endpoints use `requireAdmin`/`requireUser`
-  (never API keys). Field-level restrictions: `assertFieldsWritable`. A
-  shareable item an API key creates gets `grantCreatorAccess` (keys own
-  nothing, so the key keeps manage access through a grant).
+  (never API keys). To count readable records use `visibleCount`; add
+  `fewVisible` ids to queries that walk a large index in order, for people
+  who can read next to nothing. Field-level restrictions:
+  `assertFieldsWritable`. A shareable item an API key creates gets
+  `grantCreatorAccess` (keys own nothing, so the key keeps manage access
+  through a grant).
   Contacts shown inside other records (deal contacts,
   participants, submissions) use `readableContact`/`seesContacts`
   (`access/contacts.ts`; `readableBy` applies it), so API keys see them only
@@ -132,6 +135,10 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
   (`getParentRoute: () => appRoute`); `modules/index.ts` collects them. Use
   the route object's hooks (`route.useParams()`, `route.useSearch()`); search
   params are validated with zod (`validateSearch`).
+- `routes.tsx` stays light: it loads its pages with `lazyPage`/`withPage`
+  (`lib/lazy-page.ts`) and never imports one directly, or every visitor
+  downloads it with the first page. Large libraries (charts, editor) load with
+  the component that needs them, through `lazyPart` (`components/lazy-part.tsx`).
 - Data: TanStack Query with the `api` client (`lib/api.ts`) and types from
   `@crm/shared/api/*`. Query keys start with the module name
   (`["contacts", "list", params]`). Invalidate after mutations; show success
@@ -161,8 +168,10 @@ packages/shared/src/ roles, entities, custom-fields, filters, format, api/<modul
 Change the schema in `apps/server/src/db/schema/`, then run
 `npm run db:generate` and commit the migration. Integration tests build their
 database from the TypeScript schema directly, so they work before a
-migration exists. `src/db/sql/bootstrap.sql` holds extensions and the
-`crm_fold()` search function.
+migration exists. An index for "newest first" lists uses `newestFirst(column)`
+(`db/schema/columns.ts`): plain `.desc()` sorts nulls differently from the
+queries, and PostgreSQL then ignores the index. `src/db/sql/bootstrap.sql`
+holds extensions and the `crm_fold()` search function.
 
 ## Tests
 
@@ -224,7 +233,8 @@ docs/records.md):
   sort, pages, columns, row access in one query plus a count),
   `prepareList`/`selectRows` (reuse for other projections) and
   `filterCondition(ctx, type, state)` — the SQL condition of a FilterState
-  on the type's (unaliased) table, for dynamic segments.
+  on the type's (unaliased) table, for dynamic segments. Add a condition to a
+  prepared list with `narrowList`.
 - `filters.ts`: the filter compiler (`checkRule` validates a rule against a
   field kind; `compileFilter`); `export.ts`: `exportRecords` (CSV);
   `custom-values.ts`: `applyCustomValues` (validates and merges submitted

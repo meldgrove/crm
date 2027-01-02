@@ -8,12 +8,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@meldgrove/ui/dialog";
+import { LoadingState } from "@meldgrove/ui/states";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/lib/query";
 import { useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
 import { securityMessages } from "./messages";
-import { TwoFactorSetup } from "./components/two-factor-setup";
+import { lazyPart } from "@/components/lazy-part";
+
+/** Few people ever see it, so it is no part of the signed-in layout's code. */
+const TwoFactorSetup = lazyPart(() => import("./components/two-factor-setup"), "TwoFactorSetup", {
+  loading: <LoadingState />,
+});
 
 /**
  * A blocking prompt while the organization requires two-factor

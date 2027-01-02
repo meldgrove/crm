@@ -7,7 +7,8 @@ import type { Role } from "@crm/shared/roles";
 import type { Mailing, MailingAudienceInput } from "@crm/shared/api/mailings";
 import { renderWithApp, stubApi, type ApiCall } from "@/components/records/test-utils";
 import { useMailing } from "./api";
-import { MailingEditor, type MailingStep } from "./mailing-editor";
+import { MailingEditor } from "./mailing-editor";
+import type { MailingStep } from "./steps";
 
 const ID = "00000000-0000-4000-8000-0000000000e1";
 const person = (n: number) => `00000000-0000-4000-8000-0000000000a${n}`;

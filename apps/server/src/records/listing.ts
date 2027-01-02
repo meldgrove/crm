@@ -6,7 +6,7 @@ import type { AccessLevel } from "@crm/shared/roles";
 import type { RecordType } from "@crm/shared/entities";
 import { requireScope, type ServiceContext } from "../core/context";
 import { accessWhere } from "../access/rule";
-import { visibleWhere } from "../access/records";
+import { fewVisible, visibleCount, visibleWhere } from "../access/records";
 import { searchCondition } from "../core/search-text";
 import { forbidden, validationError } from "../http/errors";
 import type { DbOrTx } from "../db/client";
@@ -43,6 +43,10 @@ export type PreparedList = {
   set: FieldSet;
   env: SqlEnv;
   where: SQL;
+  /** Set when the list shows everything the principal can read: a faster way to count it. */
+  total?: SQL<number>;
+  /** The principal can read only a few records: `where` picks them by id. */
+  few: boolean;
   order: SQL;
   columns: ResolvedField[];
 };
@@ -99,7 +103,8 @@ function orderSql(set: FieldSet, env: SqlEnv, input: ListInput): SQL {
     (input.direction ?? (input.sort ? "asc" : definition.defaultSort.direction)) === "desc"
       ? sql.raw("desc")
       : sql.raw("asc");
-  const parts = expressions.map((expression) => sql`${expression} ${direction} nulls last`);
+  const nulls = field.core && "neverNull" in field.core && field.core.neverNull ? sql`` : sql` nulls last`;
+  const parts = expressions.map((expression) => sql`${expression} ${direction}${nulls}`);
   parts.push(sql`${definition.table.id} asc`);
   return sql.join(parts, sql`, `);
 }
@@ -138,14 +143,23 @@ export async function prepareList(
     if (invalid) throw validationError({ ids: [`Not a valid id: ${invalid}`] }, `Not a valid id: ${invalid}`);
     conditions.push(sql`${definition.table.id} = any(${param.uuidArray(input.ids)})`);
   }
+  const few = input.deleted ? undefined : await fewVisible(ctx, definition.type);
+  const everything = !few && !input.deleted && conditions.filter(Boolean).length === 1;
   return {
     definition,
     set,
     env,
-    where: and(...conditions)!,
+    where: and(...conditions, few && sql`${definition.table.id} = any(${few})`)!,
+    few: few !== undefined,
+    total: everything ? visibleCount(ctx, definition.type) : undefined,
     order: orderSql(set, env, input),
     columns: resolveColumns(set, input.columns),
   };
+}
+
+/** The same list with one more condition. */
+export function narrowList(list: PreparedList, condition: SQL): PreparedList {
+  return { ...list, where: and(list.where, condition)!, total: undefined };
 }
 
 type RawRow = { id: string; version: number; access: AccessLevel } & Record<string, unknown>;
@@ -178,7 +192,9 @@ export async function selectRows(
 
 export async function countRows(db: DbOrTx, list: PreparedList): Promise<number> {
   const result = await db.execute<{ total: number }>(
-    sql`select count(*)::int as total from ${list.definition.table} where ${list.where}`,
+    list.total
+      ? sql`select ${list.total} as total`
+      : sql`select count(*)::int as total from ${list.definition.table} where ${list.where}`,
   );
   return Number(result.rows[0]?.total ?? 0);
 }

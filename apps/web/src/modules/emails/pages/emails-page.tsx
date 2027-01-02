@@ -13,7 +13,7 @@ import { common } from "@/i18n/common";
 import { useEmails } from "../api";
 import { messages } from "../messages";
 import { EmailStatusBadge, formatAddress } from "../components/labels";
-import { useComposeEmail } from "../components/compose-email-dialog";
+import { useComposeEmail } from "../compose";
 import { useUrlSearchText } from "../components/url-search";
 
 export type EmailsSearch = { q?: string; direction?: EmailDirection; page?: number };
@@ -86,7 +86,7 @@ export function EmailsPage({ search }: { search: EmailsSearch }) {
     });
   });
   const canSend = useHasRole("member");
-  const compose = useComposeEmail();
+  const compose = useComposeEmail({ available: canSend });
   const page = search.page ?? 1;
   const emails = useEmails({ q: search.q, direction: search.direction, page, pageSize: PAGE_SIZE });
 

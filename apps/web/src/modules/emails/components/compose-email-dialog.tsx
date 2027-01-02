@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Send, TriangleAlert } from "lucide-react";
-import { MERGE_FIELDS } from "@crm/shared/api/email-merge";
 import type { SendEmailResult } from "@crm/shared/api/email";
 import type { EmailPreview } from "@crm/shared/api/email-templates";
-import { RichTextEditor, type MergeFieldOption } from "@/components/rich-text-editor";
+import { RichTextEditor } from "@/components/rich-text-editor";
 import { ConfirmDialog } from "@meldgrove/ui/confirm-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
@@ -22,11 +21,12 @@ import { Spinner } from "@meldgrove/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@meldgrove/ui/tabs";
 import { LoadingState } from "@meldgrove/ui/states";
 import { ApiError, errorMessage } from "@/lib/api";
-import { useLocale, useT } from "@/i18n";
+import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { DraftDialog } from "@/components/draft";
 import { useUnsavedChanges } from "@/lib/unsaved";
 import { usePreview, useRecipientSuggestions, useSendEmail, useSenderAccounts, useTemplates } from "../api";
+import { useMergeFieldOptions } from "../merge-field-options";
 import { messages } from "../messages";
 import { EmailFrame } from "./email-frame";
 import { RecipientInput, type Recipient } from "./recipient-input";
@@ -42,20 +42,6 @@ export type ComposeEmailOptions = {
   /** Answer to a logged email (keeps the thread). */
   inReplyToEmailId?: string | null;
 };
-
-/** The merge fields for the editor's insert menu, labelled in the current language. */
-export function useMergeFieldOptions(): MergeFieldOption[] {
-  const locale = useLocale();
-  return useMemo(
-    () =>
-      MERGE_FIELDS.map((field) => ({
-        key: field.key,
-        label: field.label[locale],
-        group: field.key.split(".")[0],
-      })),
-    [locale],
-  );
-}
 
 const toRecipient = (recipient: ComposeRecipient, index: number): Recipient => ({
   key: `initial-${index}-${recipient.email}`,
@@ -419,37 +405,4 @@ export function ComposeEmailDialog(props: {
       ) : null}
     </DraftDialog>
   );
-}
-
-/**
- * Opens the compose dialog from anywhere:
- *
- *   const compose = useComposeEmail();
- *   <Button onClick={() => compose.open({ to: [{ contactId, email, name }] })}>Send email</Button>
- *   {compose.dialog}
- */
-export function useComposeEmail(defaults: { onSent?: (result: SendEmailResult) => void } = {}): {
-  open: (options?: ComposeEmailOptions) => void;
-  dialog: ReactNode;
-} {
-  const [state, setState] = useState<{ open: boolean; options: ComposeEmailOptions; key: number }>({
-    open: false,
-    options: {},
-    key: 0,
-  });
-  const open = useCallback(
-    (options: ComposeEmailOptions = {}) =>
-      setState((current) => ({ open: true, options, key: current.key + 1 })),
-    [],
-  );
-  const dialog = (
-    <ComposeEmailDialog
-      key={state.key}
-      open={state.open}
-      onOpenChange={(value) => setState((current) => ({ ...current, open: value }))}
-      options={state.options}
-      onSent={defaults.onSent}
-    />
-  );
-  return { open, dialog };
 }

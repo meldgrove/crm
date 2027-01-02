@@ -122,7 +122,7 @@ function cursorOf(row: CardRow, open: boolean): string {
 /** Access, search and filter of the board (the list's), limited to a pipeline. */
 async function boardWhere(ctx: ServiceContext, pipelineId: string, query: { q?: string; filter?: string }) {
   const list = await prepareList(ctx, dealType, { q: query.q, filter: query.filter });
-  return and(list.where, eq(deals.pipelineId, pipelineId))!;
+  return { where: and(list.where, eq(deals.pipelineId, pipelineId))!, few: list.few };
 }
 
 const OPEN_ORDER = sql`${deals.position} asc, ${deals.updatedAt} desc, ${deals.id} asc`;
@@ -138,20 +138,29 @@ function money(rows: { currency: string; amount: string | null }[]): Money[] {
 /** `GET /deals/board`. */
 export async function dealBoard(ctx: ServiceContext, query: DealBoardQuery): Promise<DealBoard> {
   const pipeline = await getPipeline(ctx.db, query.pipelineId);
-  const where = await boardWhere(ctx, query.pipelineId, query);
-  const ranked = await ctx.db.execute<CardRow & { rank: number }>(sql`
-    select * from (
-      select ${cardColumns(ctx)},
-        row_number() over (partition by ${deals.stageId} order by
-          case when board_stage.kind = 'open' then ${deals.position} end asc,
-          case when board_stage.kind = 'open' then ${deals.updatedAt} end desc,
-          case when board_stage.kind <> 'open' then ${deals.stageChangedAt} end desc,
-          ${deals.id} asc) as rank
-      from ${deals} join pipeline_stages board_stage on board_stage.id = ${deals.stageId}
-      where ${where}
-    ) ranked
-    where ranked.rank <= ${BOARD_PAGE_SIZE + 1}
-    order by ranked.stage_id, ranked.rank`);
+  const { where, few } = await boardWhere(ctx, query.pipelineId, query);
+  // One short, indexed query per stage, so a stage with thousands of deals
+  // costs no more than its first page of cards. They share one copy of the
+  // conditions (a long filter times many stages would be too many parameters),
+  // which PostgreSQL works into each of them (`not materialized`). For someone
+  // who can read only a few deals it is faster to collect those once.
+  const cards = (stage: BoardColumn["stage"]) => {
+    const order = stage.kind === "open" ? OPEN_ORDER : CLOSED_ORDER;
+    return sql`(
+      select ${deals}.*, row_number() over (order by ${order}) as rank
+      from matching as ${deals}
+      where ${deals.stageId} = ${stage.id}::uuid
+      order by ${order}
+      limit ${BOARD_PAGE_SIZE + 1})`;
+  };
+  const ranked =
+    pipeline.stages.length > 0
+      ? await ctx.db.execute<CardRow & { rank: number }>(sql`
+          with matching as ${few ? sql`materialized` : sql`not materialized`} (select * from ${deals} where ${where})
+          select ${cardColumns(ctx)}, rank
+          from (${sql.join(pipeline.stages.map(cards), sql` union all `)}) as ${deals}
+          order by stage_id, rank`)
+      : { rows: [] };
   const sums = await ctx.db.execute<{
     stage_id: string;
     currency: string;
@@ -192,7 +201,7 @@ export async function boardStagePage(
   const stage = await loadStageRow(ctx.db, stageId);
   const open = stage.kind === "open";
   const cursor = decodeCursor(query.cursor, open);
-  const where = await boardWhere(ctx, stage.pipelineId, query);
+  const { where } = await boardWhere(ctx, stage.pipelineId, query);
   const after = cursor.open
     ? sql`(${deals.position} > ${cursor.p} or (${deals.position} = ${cursor.p} and (${deals.updatedAt} < ${cursor.u}::timestamptz or (${deals.updatedAt} = ${cursor.u}::timestamptz and ${deals.id} > ${cursor.i}::uuid))))`
     : sql`(${deals.stageChangedAt} < ${cursor.c}::timestamptz or (${deals.stageChangedAt} = ${cursor.c}::timestamptz and ${deals.id} > ${cursor.i}::uuid))`;

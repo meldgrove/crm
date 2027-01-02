@@ -9,11 +9,11 @@ import type {
 } from "@crm/shared/api/dashboard";
 import { ACTOR_KINDS, type ActorKind } from "@crm/shared/attribution";
 import { RECORD_TYPES, type RecordType } from "@crm/shared/entities";
-import { activities, contacts, deals, organizations, pipelineStages, pipelines } from "../../db/schema";
+import { activities, deals, organizations, pipelineStages, pipelines } from "../../db/schema";
 import type { UserPrincipal } from "../../auth/principal";
 import { requireUser, type ServiceContext } from "../../core/context";
 import { relatedActivityVisible } from "../../core/activities";
-import { SHAREABLE_TABLES, visibleWhere } from "../../access/records";
+import { fewVisible, SHAREABLE_TABLES, visibleCount, visibleWhere } from "../../access/records";
 import { readableBy } from "../../records/sql";
 import { contactNameSql } from "../../records/types/contact";
 
@@ -26,21 +26,23 @@ import { contactNameSql } from "../../records/types/contact";
 
 const NEXT_DEALS = 5;
 const ACTIVITY = 15;
+/** How many of the newest entries of everyone to look through first. */
+const NEWEST_ACTIVITY = 100;
+/** People who can read at most this many records of each type skip that. */
+const FEW_RECORDS = 200;
 const MY_RECORDS = 8;
 
 const toNumber = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value));
 
 async function counts(ctx: ServiceContext): Promise<Dashboard["counts"]> {
-  const count = (table: SQL, where: SQL | undefined) =>
-    sql<number>`(select count(*)::int from ${table} where ${where ?? sql`true`})`;
+  const open = sql`${deals.stageId} in (select ${pipelineStages.id} from ${pipelineStages} where ${pipelineStages.kind} = 'open')`;
   const [row] = await ctx.db
     .execute<{ contacts: number; organizations: number; open_deals: number }>(
       sql`
     select
-      ${count(sql`${contacts}`, visibleWhere(ctx, "contact"))} as contacts,
-      ${count(sql`${organizations}`, visibleWhere(ctx, "organization"))} as organizations,
-      (select count(*)::int from ${deals} join ${pipelineStages} on ${pipelineStages.id} = ${deals.stageId}
-        where ${pipelineStages.kind} = 'open' and ${visibleWhere(ctx, "deal")}) as open_deals`,
+      ${visibleCount(ctx, "contact")} as contacts,
+      ${visibleCount(ctx, "organization")} as organizations,
+      ${visibleCount(ctx, "deal", open)} as open_deals`,
     )
     .then((result) => result.rows);
   return {
@@ -176,10 +178,18 @@ function actorKind(kind: string): ActorKind {
 }
 
 async function recentActivity(ctx: ServiceContext): Promise<DashboardActivity[]> {
-  const readable = RECORD_TYPES.map((type) => {
-    const table = SHAREABLE_TABLES[type];
-    return sql`(${activities.entityType} = ${type} and exists (select 1 from ${table} where ${table.id} = ${activities.entityId} and ${visibleWhere(ctx, type)}))`;
-  });
+  const visible = (few: (SQL | undefined)[]) => {
+    const readable = RECORD_TYPES.map((type, index) => {
+      const table = SHAREABLE_TABLES[type];
+      const ids = few[index];
+      return and(
+        eq(activities.entityType, type),
+        ids && sql`${activities.entityId} = any(${ids})`,
+        sql`exists (select 1 from ${table} where ${table.id} = ${activities.entityId} and ${visibleWhere(ctx, type)})`,
+      );
+    });
+    return and(isNull(activities.deletedAt), or(...readable), relatedActivityVisible(ctx));
+  };
   const label = sql.join(
     RECORD_TYPES.map((type) => {
       const table = SHAREABLE_TABLES[type];
@@ -187,26 +197,52 @@ async function recentActivity(ctx: ServiceContext): Promise<DashboardActivity[]>
     }),
     sql` `,
   );
+  const columns = {
+    id: activities.id,
+    type: activities.type,
+    title: activities.title,
+    occurredAt: activities.occurredAt,
+    entityType: activities.entityType,
+    entityId: activities.entityId,
+    actorKind: activities.actorKind,
+    actorId: activities.actorId,
+    actorLabel: activities.actorLabel,
+    label: sql<string | null>`case ${activities.entityType} ${label} end`,
+  };
+  const order = [desc(activities.occurredAt), desc(activities.id)];
   // The many visibility checks cause PostgreSQL to compile hundreds of
   // functions for just 15 entries. Keep the setting local to this query.
   const rows = await ctx.db.transaction(async (tx) => {
     await tx.execute(sql`set local jit = off`);
+    // Most people can read enough of the newest entries. Checking only those
+    // saves collecting the ids of every readable record first. Someone who
+    // can read next to nothing gets the entries of just those records.
+    const few: (SQL | undefined)[] = [];
+    for (const type of RECORD_TYPES) {
+      few.push(await fewVisible(ctx, type, { db: tx, limit: FEW_RECORDS }));
+      if (!few.at(-1)) break;
+    }
+    if (few.includes(undefined)) {
+      const newest = tx
+        .select()
+        .from(activities)
+        .where(isNull(activities.deletedAt))
+        .orderBy(...order)
+        .limit(NEWEST_ACTIVITY)
+        .as("activities");
+      const recent = await tx
+        .select(columns)
+        .from(newest)
+        .where(visible([]))
+        .orderBy(...order)
+        .limit(ACTIVITY);
+      if (recent.length === ACTIVITY) return recent;
+    }
     return tx
-      .select({
-        id: activities.id,
-        type: activities.type,
-        title: activities.title,
-        occurredAt: activities.occurredAt,
-        entityType: activities.entityType,
-        entityId: activities.entityId,
-        actorKind: activities.actorKind,
-        actorId: activities.actorId,
-        actorLabel: activities.actorLabel,
-        label: sql<string | null>`case ${activities.entityType} ${label} end`,
-      })
+      .select(columns)
       .from(activities)
-      .where(and(isNull(activities.deletedAt), or(...readable), relatedActivityVisible(ctx)))
-      .orderBy(desc(activities.occurredAt), desc(activities.id))
+      .where(visible(few))
+      .orderBy(...order)
       .limit(ACTIVITY);
   });
   return rows.map((row) => ({
@@ -224,7 +260,7 @@ async function myRecords(ctx: ServiceContext, user: UserPrincipal): Promise<Dash
     const table = SHAREABLE_TABLES[type];
     return sql`(select ${type}::text as type, ${table.id} as id, ${LABELS[type]} as label, ${table.updatedAt} as updated_at
       from ${table} where ${table.ownerId} = ${user.id} and ${visibleWhere(ctx, type)}
-      order by ${table.updatedAt} desc limit ${MY_RECORDS})`;
+      order by ${table.updatedAt} desc nulls last limit ${MY_RECORDS})`;
   });
   const result = await ctx.db.execute<{
     type: RecordType;

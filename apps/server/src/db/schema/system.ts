@@ -1,6 +1,7 @@
 import { index, inet, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
+import { newestFirst } from "./columns";
 
 /** Organization-wide settings (src/modules/settings): one JSON value per key. */
 export const settings = pgTable("settings", {
@@ -35,9 +36,9 @@ export const auditLog = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index("idx_audit_entity").on(table.entityType, table.entityId, table.createdAt.desc()),
-    index("idx_audit_created").on(table.createdAt.desc()),
-    index("idx_audit_category").on(table.category, table.createdAt.desc()),
+    index("idx_audit_entity").on(table.entityType, table.entityId, newestFirst(table.createdAt)),
+    index("idx_audit_created").on(newestFirst(table.createdAt), newestFirst(table.id)),
+    index("idx_audit_category").on(table.category, newestFirst(table.createdAt), newestFirst(table.id)),
   ],
 );
 
@@ -58,7 +59,7 @@ export const notifications = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index("idx_notifications_user").on(table.userId, table.createdAt.desc()),
+    index("idx_notifications_user").on(table.userId, newestFirst(table.createdAt)),
     index("idx_notifications_unread")
       .on(table.userId)
       .where(sql`${table.readAt} is null`),

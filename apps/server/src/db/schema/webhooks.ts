@@ -11,7 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
-import { timestamps } from "./columns";
+import { timestamps, newestFirst } from "./columns";
 
 /** An HTTPS endpoint that receives signed JSON events. */
 export const webhookSubscriptions = pgTable("webhook_subscriptions", {
@@ -55,6 +55,6 @@ export const webhookDeliveries = pgTable(
   },
   (table) => [
     uniqueIndex("idx_webhook_deliveries_event").on(table.eventId, table.subscriptionId),
-    index("idx_webhook_deliveries_subscription").on(table.subscriptionId, table.createdAt.desc()),
+    index("idx_webhook_deliveries_subscription").on(table.subscriptionId, newestFirst(table.createdAt)),
   ],
 );

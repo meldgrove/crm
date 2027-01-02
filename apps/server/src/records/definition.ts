@@ -78,6 +78,11 @@ export type ScalarFieldDefinition = FieldBase & {
   currency?: string;
   /** Sort by these expressions instead of `sql`. */
   sortSql?: SQL[];
+  /**
+   * The database guarantees a value (a check or not null), so the sort needs
+   * no rule for empty ones and one index serves both directions.
+   */
+  neverNull?: boolean;
 };
 
 /** A uuid column referencing a user (`user`) or a team (`team`). */

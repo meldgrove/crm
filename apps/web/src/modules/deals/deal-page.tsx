@@ -1,9 +1,8 @@
 import { RecordFollowUp } from "@/modules/follow-ups/record-follow-up";
-import { createRoute, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HandCoins } from "lucide-react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { levelAtLeast } from "@crm/shared/roles";
 import { Alert, AlertDescription } from "@meldgrove/ui/alert";
 import { Button } from "@meldgrove/ui/button";
@@ -22,7 +21,7 @@ import { api, errorMessage } from "@/lib/api";
 import { recordUnavailable, detailValues } from "@/lib/records";
 import { RecordTimeline } from "@/modules/activities/components/record-timeline";
 import { RecordHistory } from "@/modules/admin/components/record-history";
-import { appRoute } from "@/routes/app";
+import { dealRoute, type DEAL_TABS } from "./routes";
 import { DETAIL_FIELDS, dealKeys, dealQuery, pipelinesQuery } from "./api";
 import { DealContacts } from "./deal-contacts";
 import { dealMessages } from "./messages";
@@ -30,10 +29,9 @@ import { StageBadge } from "./stage-badge";
 import { StageHistory } from "./stage-history";
 import { StageProgress } from "./stage-progress";
 
-const TABS = ["overview", "stages", "timeline", "history"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = (typeof DEAL_TABS)[number];
 
-function DealPage() {
+export function DealPage() {
   const t = useT(dealMessages);
   const format = useFormatter();
   const { id } = dealRoute.useParams();
@@ -217,10 +215,3 @@ function DealPage() {
     </RecordDetailLayout>
   );
 }
-
-export const dealRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/deals/$id",
-  validateSearch: z.object({ tab: z.enum(TABS).optional().catch(undefined) }),
-  component: DealPage,
-});

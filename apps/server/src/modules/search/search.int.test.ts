@@ -53,6 +53,62 @@ describe("global search", () => {
     expect(await search("annapolis")).toEqual(["Anna Berg"]);
   });
 
+  it("fills a full page with names that start with the query, and a short one with the rest", async () => {
+    const { token } = await createApiKey({ role: "admin" });
+    await seedContacts([
+      { firstName: "Joanna", lastName: "Stone" },
+      { firstName: "Annika", lastName: "Berg" },
+      { firstName: "Paul", lastName: "Annas" },
+      { firstName: "Änne", lastName: "Kern" },
+      { firstName: "Rita", lastName: "Kern", jobTitle: "Annual reports" },
+    ]);
+    const search = async (limit: number) =>
+      (await request("GET", `/api/v1/search?q=ann&types=contact&limit=${limit}`, { token })).body.results.map(
+        (result: { title: string }) => result.title,
+      );
+    const all = await search(10);
+    expect(all).toHaveLength(5);
+    expect(all.slice(0, 3).sort()).toEqual(["Annika Berg", "Paul Annas", "Änne Kern"]);
+    expect(all.slice(3)).toEqual(["Joanna Stone", "Rita Kern"]);
+    // However many are asked for, they are the first ones of the whole ranking.
+    for (const limit of [1, 3, 4]) expect(await search(limit)).toEqual(all.slice(0, limit));
+  });
+
+  it("puts an exact match first whatever signs it contains and however few are asked for", async () => {
+    const { token } = await createApiKey({ role: "admin" });
+    // Folding turns the fullwidth backslash into one that escapes in patterns.
+    await seedContacts([{ lastName: "＼a" }, { lastName: "Anna" }, { lastName: "100% Aid" }]);
+    for (const q of ["＼a", "100% aid"]) {
+      const search = async (limit: number) =>
+        (
+          await request("GET", `/api/v1/search?q=${encodeURIComponent(q)}&types=contact&limit=${limit}`, {
+            token,
+          })
+        ).body.results[0].title;
+      expect((await search(1)).toLowerCase()).toBe(q);
+      expect((await search(5)).toLowerCase()).toBe(q);
+    }
+  });
+
+  it("saves and finds contacts with names as long as the database takes", async () => {
+    const { token } = await createApiKey({ role: "admin" });
+    // Different characters, so that PostgreSQL can't compress them.
+    const long = (from: number) =>
+      String.fromCodePoint(...Array.from({ length: 440 }, (_, i) => 0x4e00 + ((from + i * 7919) % 20_000)));
+    await seedContacts([{ firstName: long(1), lastName: long(2) }, { lastName: "Short" }]);
+    const found = await request(
+      "GET",
+      `/api/v1/search?q=${encodeURIComponent(long(1).slice(0, 190))}&types=contact&limit=1`,
+      { token },
+    );
+    expect(found.body.results).toHaveLength(1);
+    const list = await request("GET", "/api/v1/contacts?columns=lastName", { token });
+    expect(list.body.items.map((row: { values: { lastName: string } }) => row.values.lastName)).toEqual([
+      "Short",
+      long(2),
+    ]);
+  });
+
   it("searches every readable type, honours access and scopes, and searchable custom fields", async () => {
     const member = await createUser();
     await getDb()

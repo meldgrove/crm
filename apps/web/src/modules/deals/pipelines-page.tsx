@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { createRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Workflow } from "lucide-react";
 import { toast } from "sonner";
@@ -29,8 +28,6 @@ import { useT } from "@/i18n";
 import { common } from "@/i18n/common";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { loadFailed } from "@/lib/records";
-import { appRoute } from "@/routes/app";
-import { requireAdminPage } from "@/modules/admin/guard";
 import { dealKeys, pipelineKeys, pipelinesQuery } from "./api";
 import { pipelineMessages } from "./messages";
 import { StageEditor, useStorePipeline } from "./stage-editor";
@@ -369,10 +366,3 @@ export function PipelinesPage() {
     </Page>
   );
 }
-
-export const pipelinesRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/admin/pipelines",
-  beforeLoad: requireAdminPage,
-  component: PipelinesPage,
-});

@@ -1,12 +1,14 @@
 import { createRoute, type AnyRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { EMAIL_DIRECTIONS, SUPPRESSION_REASONS } from "@crm/shared/api/email";
+import { lazyPage, withPage } from "@/lib/lazy-page";
 import { appRoute } from "@/routes/app";
 import { requireAdminPage } from "@/modules/admin/guard";
-import { EmailsPage } from "./pages/emails-page";
-import { EmailDetailPage } from "./pages/email-detail-page";
-import { TemplatesPage } from "./pages/templates-page";
-import { EmailAccountsPage } from "./pages/email-accounts-page";
+
+const EmailsPage = lazyPage(() => import("./pages/emails-page"), "EmailsPage");
+const EmailDetailPage = lazyPage(() => import("./pages/email-detail-page"), "EmailDetailPage");
+const TemplatesPage = lazyPage(() => import("./pages/templates-page"), "TemplatesPage");
+const EmailAccountsPage = lazyPage(() => import("./pages/email-accounts-page"), "EmailAccountsPage");
 
 const page = z.coerce.number().int().min(1).max(100_000).optional().catch(undefined);
 const text = z.string().trim().max(200).optional().catch(undefined);
@@ -19,9 +21,9 @@ const emailsRoute = createRoute({
     direction: z.enum(EMAIL_DIRECTIONS).optional().catch(undefined),
     page,
   }),
-  component: function EmailsRoute() {
+  component: withPage(EmailsPage, function EmailsRoute() {
     return <EmailsPage search={emailsRoute.useSearch()} />;
-  },
+  }),
 });
 
 const templatesRoute = createRoute({
@@ -32,18 +34,18 @@ const templatesRoute = createRoute({
     category: z.string().trim().max(100).optional().catch(undefined),
     page,
   }),
-  component: function TemplatesRoute() {
+  component: withPage(TemplatesPage, function TemplatesRoute() {
     return <TemplatesPage search={templatesRoute.useSearch()} />;
-  },
+  }),
 });
 
 const emailRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/emails/$id",
-  component: function EmailRoute() {
+  component: withPage(EmailDetailPage, function EmailRoute() {
     const { id } = emailRoute.useParams();
     return <EmailDetailPage key={id} id={id} />;
-  },
+  }),
 });
 
 const accountsRoute = createRoute({
@@ -56,9 +58,9 @@ const accountsRoute = createRoute({
     reason: z.enum(SUPPRESSION_REASONS).optional().catch(undefined),
     page,
   }),
-  component: function EmailAccountsRoute() {
+  component: withPage(EmailAccountsPage, function EmailAccountsRoute() {
     return <EmailAccountsPage search={accountsRoute.useSearch()} />;
-  },
+  }),
 });
 
 /** Routes of the emails module (children of the signed-in app route). */

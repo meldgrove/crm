@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { createRoute, Link } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Columns3, List, Plus, Search, Workflow } from "lucide-react";
 import { ruleCount } from "@crm/shared/filters";
@@ -23,23 +23,12 @@ import { useDebounced, useFieldCatalog } from "@/components/records/hooks";
 import { RecordListPage } from "@/components/records/record-list-page";
 import { useHasRole, useMe } from "@/hooks/use-me";
 import { useT } from "@/i18n";
-import { EMPTY_FILTER, parseListSearch, type ListSearch } from "@/lib/records";
-import { appRoute } from "@/routes/app";
+import { EMPTY_FILTER, type ListSearch } from "@/lib/records";
+import { dealsRoute } from "./routes";
 import { pipelinesQuery } from "./api";
 import { DealBoardView } from "./deal-board";
+import type { DealsSearch } from "./deals-search";
 import { dealMessages } from "./messages";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** `/deals` search params: the list's, plus the mode (board unless `list`) and the pipeline. */
-export type DealsSearch = ListSearch & { mode?: "list"; pipelineId?: string };
-
-export function parseDealsSearch(raw: Record<string, unknown>): DealsSearch {
-  const search: DealsSearch = parseListSearch(raw);
-  if (raw.mode === "list") search.mode = "list";
-  if (typeof raw.pipelineId === "string" && UUID.test(raw.pipelineId)) search.pipelineId = raw.pipelineId;
-  return search;
-}
 
 const storageKey = (userId: string) => `crm.deals.pipeline.${userId}`;
 
@@ -186,7 +175,7 @@ function BoardToolbar({
   );
 }
 
-function DealsPage() {
+export function DealsPage() {
   const t = useT(dealMessages);
   const search = dealsRoute.useSearch();
   const navigate = dealsRoute.useNavigate();
@@ -313,10 +302,3 @@ function DealsPage() {
     </Page>
   );
 }
-
-export const dealsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: "/deals",
-  validateSearch: parseDealsSearch,
-  component: DealsPage,
-});

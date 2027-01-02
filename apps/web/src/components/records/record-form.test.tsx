@@ -6,9 +6,9 @@ import { TooltipProvider } from "@meldgrove/ui/tooltip";
 import { LocaleContext } from "@/i18n";
 import { recordKeys } from "@/lib/records";
 import { appRoute } from "@/routes/app";
-import { editContactRoute, newContactRoute } from "@/modules/contacts/contact-form";
-import { editOrganizationRoute, newOrganizationRoute } from "@/modules/organizations/organization-form";
-import { editDealRoute, newDealRoute } from "@/modules/deals/deal-form";
+import { editContactRoute, newContactRoute } from "@/modules/contacts/routes";
+import { editOrganizationRoute, newOrganizationRoute } from "@/modules/organizations/routes";
+import { editDealRoute, newDealRoute } from "@/modules/deals/routes";
 import { testMe, stubApi, field } from "./test-utils";
 
 vi.mock("@/routes/app", async () => ({

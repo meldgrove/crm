@@ -27,6 +27,41 @@ describe("dashboard API", () => {
     });
   });
 
+  it("finds older activity behind many newer entries of others", async () => {
+    const db = getDb();
+    const { user, cookie } = await session();
+    const other = await createUser();
+    const [mine, hidden] = await db
+      .insert(contacts)
+      .values([
+        { lastName: "Mine", ownerId: user.id },
+        { lastName: "Hidden", ownerId: other.id },
+      ])
+      .returning();
+    const entry = (entityId: string, title: string, minutesAgo: number) => ({
+      entityType: "contact" as const,
+      entityId,
+      type: "note" as const,
+      title,
+      actorKind: "user" as const,
+      occurredAt: new Date(Date.now() - minutesAgo * 60_000),
+    });
+    await db
+      .insert(activities)
+      .values([
+        entry(mine!.id, "Newest", 1),
+        ...Array.from({ length: 150 }, (_, i) => entry(hidden!.id, "Secret", 2 + i)),
+        entry(mine!.id, "Older", 1000),
+        entry(mine!.id, "Oldest", 2000),
+      ]);
+    const response = await request("GET", "/api/v1/dashboard", { cookie });
+    expect(response.body.recentActivity.map((item: { title: string }) => item.title)).toEqual([
+      "Newest",
+      "Older",
+      "Oldest",
+    ]);
+  });
+
   it("shows only what the person can read", async () => {
     const db = getDb();
     const team = await createTeam("Field Team");

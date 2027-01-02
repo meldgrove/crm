@@ -10,12 +10,28 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { emailStatus } from "./enums";
 import { users } from "./auth";
 import { teams } from "./identity";
 import { organizations } from "./organizations";
 import { attribution, recordLifecycle, searchText, timestamps } from "./columns";
+
+/**
+ * How many characters of a name the indexes hold. First and last name
+ * together can be longer than an index entry may be (2,704 bytes), and
+ * PostgreSQL would then refuse to save the contact. This many always fit, at
+ * four bytes each. Names that differ only later sort by the rest.
+ */
+const INDEXED_NAME = sql.raw("660");
+export const indexedName = (name: SQL): SQL => sql`left(${name}, ${INDEXED_NAME})`;
+
+/**
+ * SQL: `crm_fold(concat_ws(' ', a, b))`, spelled so that an index can hold it
+ * (PostgreSQL takes no concat_ws there).
+ */
+export const foldedName = (a: SQLWrapper, b: SQLWrapper): SQL =>
+  sql`crm_fold(case when ${a} is null then coalesce(${b}, '') when ${b} is null then ${a} else ${a} || ' ' || ${b} end)`;
 
 export const contacts = pgTable(
   "contacts",
@@ -72,11 +88,32 @@ export const contacts = pgTable(
     index("idx_contacts_name")
       .on(table.lastName, table.firstName)
       .where(sql`${table.deletedAt} is null`),
+    // The default sort of the contact list (contactNameSql in records/types/contact.ts).
+    index("idx_contacts_sort_name")
+      .on(
+        indexedName(
+          sql`lower(nullif(trim(coalesce(${table.firstName}, '') || ' ' || coalesce(${table.lastName}, '')), ''))`,
+        ),
+        table.id,
+      )
+      .where(sql`${table.deletedAt} is null`),
+    // Global search: names that start with the query, in either order (modules/search/service.ts).
+    index("idx_contacts_first_last").using(
+      "btree",
+      sql`${indexedName(foldedName(table.firstName, table.lastName))} text_pattern_ops`,
+    ),
+    index("idx_contacts_last_first").using(
+      "btree",
+      sql`${indexedName(foldedName(table.lastName, table.firstName))} text_pattern_ops`,
+    ),
     index("idx_contacts_search").using("gin", sql`${table.searchText} gin_trgm_ops`),
     index("idx_contacts_updated")
       .on(table.updatedAt.desc())
       .where(sql`${table.deletedAt} is null`),
-    index("idx_contacts_owner").on(table.ownerId),
+    // Also counts, and the start page: a person's records, last changed first.
+    index("idx_contacts_owner")
+      .on(table.ownerId, table.updatedAt.desc())
+      .where(sql`${table.deletedAt} is null`),
     index("idx_contacts_team").on(table.teamId),
     index("idx_contacts_tags").using("gin", table.tags),
     index("idx_contacts_additional_emails").using("gin", table.additionalEmails),
