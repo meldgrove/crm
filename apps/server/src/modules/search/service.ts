@@ -1,10 +1,11 @@
-import { and, sql, type SQL } from "drizzle-orm";
+import { and, sql, type Name, type SQL } from "drizzle-orm";
 import { SEARCH_TYPES, type SearchResult, type SearchType } from "@crm/shared/api/search";
 import type { ApiScope } from "@crm/shared/roles";
 import { contacts, deals, organizations, segments } from "../../db/schema";
+import { foldedName, indexedName } from "../../db/schema/contacts";
 import type { ServiceContext } from "../../core/context";
 import { searchCondition } from "../../core/search-text";
-import { visibleWhere } from "../../access/records";
+import { fewVisible, visibleWhere } from "../../access/records";
 import { validationError } from "../../http/errors";
 import { hasScope, TYPE_SCOPES } from "../../records/scopes";
 import { param } from "../../records/sql";
@@ -23,8 +24,10 @@ type Source = {
   scope: ApiScope;
   title: SQL;
   subtitle: SQL;
-  /** Names compared for the exact and prefix tiers (contacts: both name orders). */
+  /** Folded names compared for the exact and prefix tiers (contacts: both name orders). */
   names: SQL[];
+  /** The names are indexed by how they start. */
+  namesIndexed?: boolean;
   /** Matched exactly for the email tier. */
   emails: SQL[];
   /** Extra exact-email condition (contacts: additional emails). */
@@ -43,7 +46,11 @@ function sources(): Source[] {
       scope: TYPE_SCOPES.contact.read,
       title: sql`coalesce(nullif(trim(${contactName}), ''), ${contacts.email}, '')`,
       subtitle: sql`${contacts.email}`,
-      names: [contactName, sql`concat_ws(' ', ${contacts.lastName}, ${contacts.firstName})`],
+      names: [
+        foldedName(contacts.firstName, contacts.lastName),
+        foldedName(contacts.lastName, contacts.firstName),
+      ],
+      namesIndexed: true,
       emails: [sql`${contacts.email}`],
       extraEmail: (lower) => sql`${lower} = any(${contacts.additionalEmails})`,
       match: (q) => searchCondition(contacts.searchText, q),
@@ -54,7 +61,7 @@ function sources(): Source[] {
       scope: TYPE_SCOPES.organization.read,
       title: sql`${organizations.name}`,
       subtitle: sql`coalesce(${organizations.addressCity}, ${organizations.email}, ${organizations.type})`,
-      names: [sql`${organizations.name}`, sql`${organizations.legalName}`],
+      names: [sql`crm_fold(${organizations.name})`, sql`crm_fold(${organizations.legalName})`],
       emails: [sql`${organizations.email}`],
       match: (q) => searchCondition(organizations.searchText, q),
     },
@@ -64,7 +71,7 @@ function sources(): Source[] {
       scope: TYPE_SCOPES.deal.read,
       title: sql`${deals.title}`,
       subtitle: sql`case when ${deals.amount} is not null then ${deals.amount}::text || ' ' || ${deals.currency} end`,
-      names: [sql`${deals.title}`],
+      names: [sql`crm_fold(${deals.title})`],
       emails: [],
       match: (q) => searchCondition(deals.searchText, q),
     },
@@ -74,7 +81,7 @@ function sources(): Source[] {
       scope: TYPE_SCOPES.segment.read,
       title: sql`${segments.name}`,
       subtitle: sql`${segments.description}`,
-      names: [sql`${segments.name}`],
+      names: [sql`crm_fold(${segments.name})`],
       emails: [],
       match: (q) =>
         searchCondition(
@@ -87,24 +94,27 @@ function sources(): Source[] {
 
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
-function scoreSql(source: Source, q: string): SQL {
-  const folded = sql`crm_fold(${param.text(q)})`;
-  const prefix = sql`crm_fold(${param.text(escapeLike(q))}) || '%'`;
-  const words = q.split(/\s+/).filter(Boolean).slice(0, 8);
-  const exact = sql.join(
-    source.names.map((name) => sql`crm_fold(${name}) = ${folded}`),
+const nameColumn = (_name: SQL, index: number) => sql.identifier(`folded_name${index}`);
+
+/** SQL: one of the names starts with the query. */
+const startsWith = (names: (SQL | Name)[], q: string) =>
+  sql.join(
+    names.map((name) => sql`${name} like crm_fold(${param.text(escapeLike(q))}) || '%'`),
     sql` or `,
   );
-  const startsWith = sql.join(
-    source.names.map((name) => sql`crm_fold(${name}) like ${prefix}`),
+
+function scoreSql(source: Source, q: string): SQL {
+  const names = source.names.map(nameColumn);
+  const folded = sql`crm_fold(${param.text(q)})`;
+  const words = q.split(/\s+/).filter(Boolean).slice(0, 8);
+  const exact = sql.join(
+    names.map((name) => sql`${name} = ${folded}`),
     sql` or `,
   );
   const allWords = sql.join(
-    source.names.map((name) =>
+    names.map((name) =>
       sql.join(
-        words.map(
-          (word) => sql`crm_fold(${name}) like '%' || crm_fold(${param.text(escapeLike(word))}) || '%'`,
-        ),
+        words.map((word) => sql`${name} like '%' || crm_fold(${param.text(escapeLike(word))}) || '%'`),
         sql` and `,
       ),
     ),
@@ -120,13 +130,13 @@ function scoreSql(source: Source, q: string): SQL {
       ? sql`case when ${sql.join(emailConditions, sql` or `)} then 95 else 0 end`
       : sql`0`;
   const similarity = sql`greatest(${sql.join(
-    source.names.map((name) => sql`coalesce(similarity(crm_fold(${name}), ${folded}), 0)`),
+    names.map((name) => sql`coalesce(similarity(${name}, ${folded}), 0)`),
     sql`, `,
   )})`;
   return sql`(greatest(
     case when coalesce(${exact}, false) then 100 else 0 end,
     ${email},
-    case when coalesce(${startsWith}, false) then 80 else 0 end,
+    case when coalesce(${startsWith(names, q)}, false) then 80 else 0 end,
     case when coalesce(${allWords}, false) then 65 else 0 end,
     40
   ) + floor(9 * ${similarity}))::int`;
@@ -134,15 +144,17 @@ function scoreSql(source: Source, q: string): SQL {
 
 type Row = { id: string; title: string | null; subtitle: string | null; score: number };
 
-async function searchSource(ctx: ServiceContext, source: Source, q: string, limit: number) {
-  const match = source.match(q);
-  if (!match) return [];
+async function rankSource(ctx: ServiceContext, source: Source, q: string, limit: number, where?: SQL) {
+  const names = source.names.map((name, index) => sql`${name} as ${nameColumn(name, index)}`);
+  // `offset 0` keeps PostgreSQL from folding a name again wherever the score
+  // uses it: folding is the expensive part.
   const result = await ctx.db.execute<Row>(sql`
     select id, title, subtitle, score from (
       select ${source.table}.id as id, ${source.title} as title, ${source.subtitle} as subtitle,
         ${scoreSql(source, q)} as score
-      from ${source.table}
-      where ${and(visibleWhere(ctx, source.type, "read"), match)}
+      from (
+        select *, ${sql.join(names, sql`, `)} from ${source.table} where ${where} offset 0
+      ) ${source.table}
     ) ranked
     order by score desc, lower(title) asc, id asc
     limit ${limit}`);
@@ -153,6 +165,29 @@ async function searchSource(ctx: ServiceContext, source: Source, q: string, limi
     subtitle: row.subtitle || null,
     score: Number(row.score),
   }));
+}
+
+async function searchSource(ctx: ServiceContext, source: Source, q: string, limit: number) {
+  const match = source.match(q);
+  if (!match) return [];
+  const few = source.type === "contact" ? await fewVisible(ctx, source.type) : undefined;
+  const where = and(visibleWhere(ctx, source.type, "read"), few && sql`${contacts.id} = any(${few})`, match);
+  // One or two letters match a large part of all contacts. When enough names
+  // start with them, nothing else can make it into the result: every lower
+  // tier ends below 80. Only an exact email address ranks higher, and it
+  // contains an @. Other signs take the long way too: folding can turn them
+  // into signs that mean something in a pattern.
+  if (source.namesIndexed && !few && /^[\p{L}\p{N} ]+$/u.test(q)) {
+    const best = await rankSource(
+      ctx,
+      source,
+      q,
+      limit,
+      and(where, sql`(${startsWith(source.names.map(indexedName), q)})`),
+    );
+    if (best.length === limit) return best;
+  }
+  return rankSource(ctx, source, q, limit, where);
 }
 
 /** `GET /search`: up to `limit` results per type, best first. */

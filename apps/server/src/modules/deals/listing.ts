@@ -1,4 +1,4 @@
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import type {
   DealExportRequest,
   DealListQuery,
@@ -18,6 +18,7 @@ import {
   accessLevelSql,
   countRows,
   listInputFromQuery,
+  narrowList,
   prepareList,
   selectRows,
   type ListInput,
@@ -33,7 +34,7 @@ import { dealType } from "../../records/types/deal";
 
 async function prepareDeals(ctx: ServiceContext, input: ListInput, pipelineId: string | undefined) {
   const list = await prepareList(ctx, dealType, input);
-  return pipelineId ? { ...list, where: and(list.where, eq(deals.pipelineId, pipelineId))! } : list;
+  return pipelineId ? narrowList(list, eq(deals.pipelineId, pipelineId)) : list;
 }
 
 /** Adds the currency column when an amount column needs it. */

@@ -1,5 +1,5 @@
 import { moduleVisible } from "../core/modules";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { AccessLevel } from "@crm/shared/roles";
 import type { ShareableType } from "@crm/shared/entities";
 import type { DbOrTx } from "../db/client";
@@ -15,8 +15,8 @@ import {
 } from "../db/schema";
 import { forbidden, notFound } from "../http/errors";
 import type { ServiceContext } from "../core/context";
-import { accessWhere, levelFor, type Grant, type RecordScope } from "./rule";
-import { levelAtLeast } from "@crm/shared/roles";
+import { accessParts, accessWhere, grantedIds, levelFor, type Grant, type RecordScope } from "./rule";
+import { levelAtLeast, roleAtLeast } from "@crm/shared/roles";
 
 /** The table behind each shareable type. Every one has id, owner_id, team_id and deleted_at. */
 export const SHAREABLE_TABLES = {
@@ -98,6 +98,48 @@ export function visibleWhere(ctx: ServiceContext, entityType: ShareableType, req
       required,
     ),
   );
+}
+
+/** SQL: how many records of a type the principal can read. `also` is a further condition on them. */
+export function visibleCount(ctx: ServiceContext, entityType: ShareableType, also?: SQL): SQL<number> {
+  const table = SHAREABLE_TABLES[entityType];
+  const columns = { id: table.id, ownerId: table.ownerId, teamId: table.teamId };
+  const counts = accessParts(ctx.principal, entityType, columns, "read").map(
+    (part) =>
+      sql`(select count(*) from ${table} where ${and(isNull(table.deletedAt), moduleFilter(entityType), part, also)})`,
+  );
+  return counts.length > 0 ? sql`(${sql.join(counts, sql` + `)})::int` : sql`0`;
+}
+
+/** How many readable records still count as few. */
+const FEW = 2000;
+
+/**
+ * For a principal who can read only a few records of a type: their ids, as an
+ * SQL array. Undefined for everyone else. Add them (`id = any(…)`) to
+ * `visibleWhere` in queries that may walk a large index in some order:
+ * PostgreSQL can't know that the person may read next to none of its rows.
+ * The query itself looks up the ids, so they are as current as its other
+ * conditions.
+ */
+export async function fewVisible(
+  ctx: ServiceContext,
+  entityType: ShareableType,
+  { db = ctx.db, limit = FEW }: { db?: DbOrTx; limit?: number } = {},
+): Promise<SQL | undefined> {
+  if (ctx.principal.kind === "system" || roleAtLeast(ctx.principal.role, "admin")) return undefined;
+  const table = SHAREABLE_TABLES[entityType];
+  const columns = { id: table.id, ownerId: table.ownerId, teamId: table.teamId };
+  const parts = accessParts(ctx.principal, entityType, columns, "read", { fewGrants: true }).map(
+    (part) => sql`(select ${table.id} as id from ${table} where ${isNull(table.deletedAt)} and ${part})`,
+  );
+  // The last part is what was shared with them. Counting the shares instead of
+  // those records is much faster, and never comes out too low.
+  const atMost = [...parts.slice(0, -1), grantedIds(ctx.principal, entityType, "read")];
+  const result = await db.execute<{ few: boolean }>(sql`
+    select count(*) <= ${limit} as few
+    from (${sql.join(atMost, sql` union all `)} limit ${limit + 1}) readable`);
+  return result.rows[0]?.few ? sql`array(${sql.join(parts, sql` union all `)})` : undefined;
 }
 
 /** Ids among `ids` the principal can access at `required`. Inside a transaction pass it as `db`. */

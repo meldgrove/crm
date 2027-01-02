@@ -17,7 +17,7 @@ import type { FilterState } from "@crm/shared/filters";
 import { users } from "./auth";
 import { teams } from "./identity";
 import { contacts } from "./contacts";
-import { timestamps } from "./columns";
+import { timestamps, newestFirst } from "./columns";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
@@ -104,8 +104,8 @@ export const emailThreads = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index("idx_email_threads_last").on(table.lastMessageAt.desc()),
-    index("idx_email_threads_subject").on(table.normalizedSubject, table.lastMessageAt.desc()),
+    index("idx_email_threads_last").on(newestFirst(table.lastMessageAt)),
+    index("idx_email_threads_subject").on(table.normalizedSubject, newestFirst(table.lastMessageAt)),
   ],
 );
 
@@ -151,8 +151,8 @@ export const emails = pgTable(
       .on(table.messageId)
       .where(sql`${table.messageId} is not null`),
     index("idx_emails_thread").on(table.threadId, table.occurredAt),
-    index("idx_emails_occurred").on(table.occurredAt.desc()),
-    index("idx_emails_user").on(table.userId, table.occurredAt.desc()),
+    index("idx_emails_occurred").on(newestFirst(table.occurredAt), newestFirst(table.id)),
+    index("idx_emails_user").on(table.userId, newestFirst(table.occurredAt)),
   ],
 );
 
@@ -227,7 +227,7 @@ export const mailings = pgTable(
   },
   (table) => [
     index("idx_mailings_status").on(table.status, table.scheduledAt),
-    index("idx_mailings_created").on(table.createdAt.desc()),
+    index("idx_mailings_created").on(newestFirst(table.createdAt)),
   ],
 );
 

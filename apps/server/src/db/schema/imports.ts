@@ -1,6 +1,7 @@
 import { index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { ImportRowResult } from "@crm/shared/api/imports";
 import { users } from "./auth";
+import { newestFirst } from "./columns";
 
 /** A record of each CSV import, for the admin page. */
 export const importRuns = pgTable(
@@ -24,7 +25,7 @@ export const importRuns = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
-  (table) => [index("idx_import_runs_created").on(table.createdAt.desc())],
+  (table) => [index("idx_import_runs_created").on(newestFirst(table.createdAt))],
 );
 
 /** A source ID stays reserved even when the target is soft-deleted. */

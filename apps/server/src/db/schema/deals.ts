@@ -17,7 +17,7 @@ import { users } from "./auth";
 import { teams } from "./identity";
 import { organizations } from "./organizations";
 import { contacts } from "./contacts";
-import { attribution, recordLifecycle, searchText, timestamps } from "./columns";
+import { attribution, newestFirst, recordLifecycle, searchText, timestamps } from "./columns";
 
 export const pipelines = pgTable("pipelines", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -87,14 +87,25 @@ export const deals = pgTable(
       .on(table.pipelineId, table.stageId)
       .where(sql`${table.deletedAt} is null`),
     index("idx_deals_stage_position")
-      .on(table.stageId, table.position)
+      .on(table.stageId, table.position, newestFirst(table.updatedAt), table.id)
+      .where(sql`${table.deletedAt} is null`),
+    // Won and lost stages on the board: last closed first.
+    index("idx_deals_stage_changed")
+      .on(table.stageId, newestFirst(table.stageChangedAt), table.id)
       .where(sql`${table.deletedAt} is null`),
     index("idx_deals_search").using("gin", sql`${table.searchText} gin_trgm_ops`),
     index("idx_deals_updated")
       .on(table.updatedAt.desc())
       .where(sql`${table.deletedAt} is null`),
     index("idx_deals_org").on(table.organizationId),
-    index("idx_deals_owner").on(table.ownerId),
+    // Also counts, and the start page: a person's records, last changed first.
+    index("idx_deals_owner")
+      .on(table.ownerId, table.updatedAt.desc())
+      .where(sql`${table.deletedAt} is null`),
+    // The start page: a person's next deals.
+    index("idx_deals_owner_next")
+      .on(table.ownerId, table.expectedCloseDate, table.createdAt, table.id)
+      .where(sql`${table.deletedAt} is null`),
     index("idx_deals_team").on(table.teamId),
     index("idx_deals_expected_close").on(table.expectedCloseDate),
     index("idx_deals_tags").using("gin", table.tags),

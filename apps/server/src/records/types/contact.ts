@@ -1,9 +1,14 @@
 import { sql } from "drizzle-orm";
 import { contacts } from "../../db/schema";
+import { indexedName } from "../../db/schema/contacts";
 import { lifecycleFields, ownershipFields, type RecordTypeDefinition } from "../definition";
 
-/** The display name of a contact: first and last name. */
-export const contactNameSql = sql<string>`nullif(trim(concat_ws(' ', ${contacts.firstName}, ${contacts.lastName})), '')`;
+/**
+ * The display name of a contact: first and last name. Without concat_ws,
+ * which PostgreSQL doesn't accept in an index: idx_contacts_sort_name holds
+ * the sort expression below and has to match it exactly.
+ */
+export const contactNameSql = sql<string>`nullif(trim(coalesce(${contacts.firstName}, '') || ' ' || coalesce(${contacts.lastName}, '')), '')`;
 
 export const contactType: RecordTypeDefinition = {
   type: "contact",
@@ -13,7 +18,16 @@ export const contactType: RecordTypeDefinition = {
   defaultSort: { field: "name", direction: "asc" },
   customFields: true,
   fields: [
-    { key: "name", label: "Name", kind: "text", sql: contactNameSql, primary: true },
+    {
+      key: "name",
+      label: "Name",
+      kind: "text",
+      sql: contactNameSql,
+      primary: true,
+      // The index holds the start of the name; the rest decides between equal ones.
+      sortSql: [indexedName(sql`lower(${contactNameSql})`), sql`lower(${contactNameSql})`],
+      neverNull: true,
+    },
     { key: "firstName", label: "First name", kind: "text", sql: contacts.firstName, editable: true },
     { key: "lastName", label: "Last name", kind: "text", sql: contacts.lastName, editable: true },
     { key: "salutation", label: "Salutation", kind: "text", sql: contacts.salutation, editable: true },

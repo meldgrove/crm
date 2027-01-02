@@ -16,8 +16,12 @@ export function webApp() {
     "/assets/*",
     serveStatic({
       root: relativeRoot,
+      // The .br and .gz files the web build writes (apps/web/scripts/compress.mjs).
+      precompressed: true,
       onFound: (_path, c) => {
         c.header("cache-control", "public, max-age=31536000, immutable");
+        // Also on uncompressed answers, or a cache in between hands them to everyone.
+        c.header("vary", "Accept-Encoding");
       },
     }),
   );

@@ -1,3 +1,4 @@
+import type { ExtraConfigColumn } from "drizzle-orm/pg-core";
 import { integer, text, timestamp } from "drizzle-orm/pg-core";
 
 /** `created_at` / `updated_at`, both set by the database on insert. */
@@ -25,6 +26,14 @@ export const recordLifecycle = () => ({
   version: integer("version").notNull().default(1),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
+
+/**
+ * An index column for a query that sorts with `desc()`. PostgreSQL uses an
+ * index for a sort only when both agree on where nulls go, also for columns
+ * without nulls: `desc()` in a query puts them first, `.desc()` in an index
+ * last. (The record lists sort `desc nulls last`; their indexes use `.desc()`.)
+ */
+export const newestFirst = (column: ExtraConfigColumn) => column.desc().nullsFirst();
 
 /** Folded, lowercase text of every searchable field (maintained by the record services). */
 export const searchText = () => ({

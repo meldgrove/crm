@@ -89,8 +89,42 @@ export function accessWhere(
   columns: AccessColumns,
   required: AccessLevel,
 ): SQL {
-  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return sql`true`;
-  if (!roleAllows(principal.role, required)) return sql`false`;
+  return or(...accessClauses(principal, entityType, columns, required)) ?? sql`false`;
+}
+
+/**
+ * The same condition split into parts that exclude each other, to count every
+ * row once: a record the person owns and that is also shared with them counts
+ * in the first part only. Each part can use an index of its own, which
+ * PostgreSQL can't do for the parts joined by `or`. `fewGrants` looks up the
+ * shared records one by one, which is fast for a few thousand at most.
+ */
+export function accessParts(
+  principal: Principal,
+  entityType: ShareableType,
+  columns: AccessColumns,
+  required: AccessLevel,
+  options: { fewGrants?: boolean } = {},
+): SQL[] {
+  const clauses = accessClauses(principal, entityType, columns, required, options.fewGrants);
+  return clauses.map((clause, index) =>
+    sql.join(
+      [clause, ...clauses.slice(0, index).map((earlier) => sql`(${earlier}) is not true`)],
+      sql` and `,
+    ),
+  );
+}
+
+/** Any of these conditions gives the access; none of them: no access. */
+function accessClauses(
+  principal: Principal,
+  entityType: ShareableType,
+  columns: AccessColumns,
+  required: AccessLevel,
+  fewGrants = false,
+): SQL[] {
+  if (principal.kind === "system" || roleAtLeast(principal.role, "admin")) return [sql`true`];
+  if (!roleAllows(principal.role, required)) return [];
   const clauses: SQL[] = [];
   if (principal.kind === "user") {
     if (columns.ownerId) clauses.push(sql`${columns.ownerId} = ${principal.id}`);
@@ -100,6 +134,13 @@ export function accessWhere(
       if (teams.length > 0) clauses.push(sql`${columns.teamId} = any(${uuidArray(teams)})`);
     }
   }
+  const granted = grantedIds(principal, entityType, required);
+  clauses.push(fewGrants ? sql`${columns.id} = any(array${granted})` : sql`${columns.id} in ${granted}`);
+  return clauses;
+}
+
+/** SQL subquery: the ids of the records shared with the principal (deleted ones too, some twice). */
+export function grantedIds(principal: Principal, entityType: ShareableType, required: AccessLevel): SQL {
   const levels = ACCESS_LEVELS.filter((level) => levelAtLeast(level, required));
   const levelList = sql.join(
     levels.map((level) => sql`${level}::access_level`),
@@ -110,7 +151,7 @@ export function accessWhere(
       ? sql`(g.principal_id is null or g.principal_id = any(${uuidArray(principal.teamIds)}))`
       : sql`g.principal_id is null`;
   const direct = principal.kind === "user" ? sql`'user'` : sql`'api_key'`;
-  clauses.push(sql`${columns.id} in (
+  return sql`(
     select g.entity_id from object_grants g
     where g.entity_type = ${entityType}
       and g.level in (${levelList})
@@ -118,6 +159,5 @@ export function accessWhere(
         (g.principal_type = ${direct}::grant_principal_type and g.principal_id = ${principal.id})
         or (g.principal_type = 'team' and ${teamGrant})
       )
-  )`);
-  return or(...clauses) ?? sql`false`;
+  )`;
 }

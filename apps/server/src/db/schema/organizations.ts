@@ -49,11 +49,18 @@ export const organizations = pgTable(
     index("idx_organizations_name")
       .on(table.name)
       .where(sql`${table.deletedAt} is null`),
+    // The default sort of the organization list.
+    index("idx_organizations_sort_name")
+      .on(sql`lower(nullif(${table.name}, ''))`, table.id)
+      .where(sql`${table.deletedAt} is null`),
     index("idx_organizations_search").using("gin", sql`${table.searchText} gin_trgm_ops`),
     index("idx_organizations_updated")
       .on(table.updatedAt.desc())
       .where(sql`${table.deletedAt} is null`),
-    index("idx_organizations_owner").on(table.ownerId),
+    // Also counts, and the start page: a person's records, last changed first.
+    index("idx_organizations_owner")
+      .on(table.ownerId, table.updatedAt.desc())
+      .where(sql`${table.deletedAt} is null`),
     index("idx_organizations_team").on(table.teamId),
     index("idx_organizations_parent").on(table.parentId),
     index("idx_organizations_tags").using("gin", table.tags),
